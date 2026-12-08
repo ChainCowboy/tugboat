@@ -3,7 +3,7 @@
 // It reads the Claude window with macOS's Accessibility permission (the same one screen readers use):
 // the message box while you type, and the conversation as Claude replies. It reads nothing outside
 // Claude, sends nothing unless you're live on the Tugboat site, and everything it sends is:
-//   - delayed 3 seconds, so the privacy filter sees a key or password before any viewer does,
+//   - delayed 1 second, a cushion on top of masking half-typed secrets before any viewer sees them,
 //   - scrubbed by the same filter as the rest of Tugboat (with half-typed secrets masked),
 //   - hidden entirely while you're "dark" (⌃⌥D), and never shown live when you paste.
 import AppKit
@@ -13,7 +13,7 @@ import JavaScriptCore
 
 // MARK: - Settings
 
-let DELAY: TimeInterval = 3.0             // viewers see typing and replies this far behind
+let DELAY: TimeInterval = 1.0             // viewers see typing and replies this far behind
 let TICK: TimeInterval = 0.25             // how often the Claude window is read
 let SNAPSHOT_EVERY: TimeInterval = 0.5    // how often a typing snapshot is queued
 let REPLY_READ_EVERY: TimeInterval = 1.0  // how often the conversation is read while Claude replies
@@ -549,7 +549,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     else if !live { state = "Not live: press Go live on the Tugboat site"; badge = "" }
     else if paused { state = "Live, but paused here"; badge = "PAUSED" }
     else if dark { state = "Live and DARK: typing hidden"; badge = "DARK" }
-    else { state = "Live: typing and replies stream 3 s behind"; badge = "LIVE" }
+    else { state = "Live: typing and replies stream 1 s behind"; badge = "LIVE" }
 
     if let b = status.button {
       b.image = NSImage(systemSymbolName: "ferry", accessibilityDescription: "Tugboat")

@@ -85,7 +85,7 @@ Accessibility. Teammates who'd rather not build it can download the app from thi
 
 - Reads only the front Claude window: the message box as you type and the conversation as Claude replies.
 - Sends nothing unless you're live on the site.
-- **Everything is 3 seconds behind**, typing and replies alike, so the filter sees a secret before any viewer.
+- **Everything is 1 second behind**, typing and replies alike. Scrubbing happens on your Mac before anything is sent, and a word that could be the start of a key or password is masked until it is complete.
   Half-typed keys and passwords show as `▒▒▒`; pasted text never streams live.
 - **Go dark: ⌃⌥D** (or the menu). Typing stops streaming and viewers see a "Dark" badge until you press it again.
 - Typing speed is measured from real keystrokes (pastes excluded).

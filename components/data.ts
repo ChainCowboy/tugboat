@@ -20,7 +20,7 @@ export type Draft = { text: string; pasting: boolean; dark?: boolean; at: number
 
 /**
  * Live typing from the Mac helper, over a private Realtime broadcast (never stored).
- * Already 3 seconds behind and scrubbed by the time it arrives.
+ * Already 1 second behind and scrubbed by the time it arrives.
  */
 export function useTyping(id: string | null) {
   const [draft, setDraft] = useState<Draft | null>(null);

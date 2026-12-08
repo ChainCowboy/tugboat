@@ -177,7 +177,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
             <div className="l3 typing">
               <div className="tag"><span>{s.dark ? 'Dark' : 'Typing'}</span><b>{s.dark ? '— —' : `#${pad2(prompts.length + 1)}`}</b></div>
               <div className="txt">
-                <span className="lbl">{name(s.builder_id)} · 3 s delay</span>
+                <span className="lbl">{name(s.builder_id)} · 1 s delay</span>
                 <span className="draft">
                   {s.dark ? 'Typing is hidden for a moment.' : draft?.pasting ? 'Pasting… shown once it’s sent and scrubbed.' : draft?.text.slice(-160)}
                   {!s.dark && <span className="caret" aria-hidden="true" />}
