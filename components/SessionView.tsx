@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { sb } from '@/lib/supabase';
 import { useSession, useTyping, type Chat, type Prompt, type Session } from './data';
 import Artifacts from './Artifacts';
+import RichText, { Inline } from './RichText';
 import { dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI } from './ui';
 
 type Props = {
@@ -19,12 +20,12 @@ function Entry({ p, name }: { p: Prompt; name: (id?: string | null) => string })
   const long = (p.response?.length ?? 0) > 1400;
   return (
     <div className="entry">
-      <div className="p">{p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : p.text}</div>
+      <div className="p">{p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={p.text} />}</div>
       {p.status === 'working' && !p.response ? (
         <div className="r">Claude is working…</div>
       ) : p.response ? (
         <>
-          <div className={`r ${long && !open ? 'clip' : ''}`}>{p.response}</div>
+          <div className={`r rich ${long && !open ? 'clip' : ''}`}><RichText text={p.response} /></div>
           {long && <button className="more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show the whole answer'}</button>}
         </>
       ) : null}
@@ -123,10 +124,21 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
   const { draft, activity } = useTyping(id);
   const name = useNames([s?.builder_id]);
   const [tab, setTab] = useState<'feed' | 'arts'>('feed');
+  const [newArts, setNewArts] = useState(0);
+  const seenArts = useRef<number | null>(null);
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => { setTab('feed'); }, [id]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [prompts.length, prompts.at(-1)?.response, tab]);
   useKeys({ f: () => setTab('feed'), a: () => setTab('arts') }, []);
+  // New file from Claude while you're watching the Feed: the Artifacts tab lights up until you look.
+  useEffect(() => { seenArts.current = null; setNewArts(0); }, [id]);
+  useEffect(() => {
+    if (!loaded) return;
+    const total = artifacts.reduce((n, a) => n + a.edits, 0);
+    if (seenArts.current !== null && total > seenArts.current && tab !== 'arts') setNewArts((n) => n + (total - seenArts.current!));
+    seenArts.current = total;
+  }, [artifacts, loaded, tab]);
+  useEffect(() => { if (tab === 'arts') setNewArts(0); }, [tab]);
 
   if (!loaded) return <div className="wrap"><section className="stage"><div className="empty"><p>Loading…</p></div></section></div>;
   if (!s) return <div className="wrap"><section className="stage"><div className="empty"><h2>This session isn&apos;t available</h2><p>It may have ended, or it&apos;s a private project you weren&apos;t invited to.</p></div></section></div>;
@@ -159,7 +171,9 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
           <div className="sbar">
             <div className="stabs" role="tablist">
               <button role="tab" aria-selected={tab === 'feed'} onClick={() => setTab('feed')}>Feed {prompts.length} <kbd>F</kbd></button>
-              <button role="tab" aria-selected={tab === 'arts'} onClick={() => setTab('arts')}>Artifacts {artifacts.length} <kbd>A</kbd></button>
+              <button role="tab" aria-selected={tab === 'arts'} className={newArts ? 'pulse' : undefined} onClick={() => setTab('arts')}>
+                Artifacts {artifacts.length}{newArts > 0 && <span className="newdot">+{newArts}</span>} <kbd>A</kbd>
+              </button>
             </div>
             {music}
           </div>
@@ -178,10 +192,12 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
               <div className="tag"><span>{s.dark ? 'Dark' : 'Typing'}</span><b>{s.dark ? '— —' : `#${pad2(prompts.length + 1)}`}</b></div>
               <div className="txt">
                 <span className="lbl">{name(s.builder_id)} · live</span>
-                <span className="draft">
-                  {s.dark ? 'Typing is hidden for a moment.' : draft?.pasting ? 'Pasting… shown once it’s sent and scrubbed.' : draft?.text.slice(-160)}
-                  {!s.dark && <span className="caret" aria-hidden="true" />}
-                </span>
+                <div className="draft" aria-live="polite">
+                  <div>
+                    {s.dark ? 'Typing is hidden for a moment.' : draft?.pasting ? 'Pasting… shown once it’s sent and scrubbed.' : <Inline text={draft?.text ?? ''} />}
+                    {!s.dark && <span className="caret" aria-hidden="true" />}
+                  </div>
+                </div>
               </div>
             </div>
           )}
