@@ -10,6 +10,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { scrub } from '../_shared/filter.ts';
 import { liveText } from '../_shared/live.ts';
+import { usedSuggestion } from '../_shared/match.ts';
 
 const MAX_BODY = 600_000;
 const MAX_PROMPT = 20_000;
@@ -168,15 +169,26 @@ Deno.serve(async (req) => {
     const n = session.prompt_count + 1;
     // Close any answer still marked working (e.g. the builder interrupted Claude).
     await db.from('prompts').update({ status: 'done' }).eq('session_id', session.id).eq('status', 'working');
-    const { error } = await db.from('prompts').insert({
-      session_id: session.id,
-      n,
-      text: held ? '' : f.text,
-      held,
-      redactions: f.redactions,
-      status: 'working',
-    });
-    if (error) return json(500, { error: 'could not save prompt' });
+    const { data: inserted, error } = await db
+      .from('prompts')
+      .insert({ session_id: session.id, n, text: held ? '' : f.text, held, redactions: f.redactions, status: 'working' })
+      .select('id')
+      .single();
+    if (error || !inserted) return json(500, { error: 'could not save prompt' });
+
+    // An assist counts once the suggestion shows up in a prompt the builder actually sent (within 30 minutes).
+    const { data: pending } = await db
+      .from('assists')
+      .select('id, created_at, chat_messages(body)')
+      .eq('session_id', session.id)
+      .eq('confirmed', false)
+      .gte('created_at', new Date(Date.now() - 30 * 60_000).toISOString());
+    for (const a of pending ?? []) {
+      const body = (a as unknown as { chat_messages: { body: string } | null }).chat_messages?.body ?? '';
+      if (body && usedSuggestion(body, f.text)) {
+        await db.from('assists').update({ confirmed: true, prompt_id: inserted.id, confirmed_at: now }).eq('id', a.id);
+      }
+    }
     await broadcast(session.id, 'draft', { text: '', pasting: false, sent: true, at: Date.now() });
     let wpm = session.wpm;
     let wpmSource = session.wpm_source ?? 'estimate';

@@ -3,32 +3,39 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { sb, configured } from '@/lib/supabase';
-import { useKeys, useMe, useUI } from './ui';
+import { Avatar, useKeys, useMe, useUI } from './ui';
 
 const NAV = [
-  { href: '/', label: 'Watch', key: '1' },
-  { href: '/team', label: 'Team', key: '2' },
+  { href: '/', label: 'Explore', key: '1' },
+  { href: '/swarm', label: 'Swarm', key: '2' },
   { href: '/build', label: 'Build', key: '3' },
-  { href: '/leaderboard', label: 'Leaderboard', key: '4' },
 ];
 
 const HINTS: Record<string, [string, string][]> = {
-  watch: [['N', 'next build'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['?', 'all shortcuts']],
-  build: [['U', 'use newest suggestion'], ['K', 'ship it'], ['E', 'end session'], ['F', 'feed'], ['A', 'artifacts'], ['?', 'all shortcuts']],
-  other: [['1', 'watch'], ['2', 'team'], ['3', 'build'], ['4', 'leaderboard'], ['?', 'all shortcuts']],
+  explore: [['← →', 'browse streams'], ['Enter', 'drop in'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
+  watch: [['N', 'next build'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
+  build: [['U', 'use newest suggestion'], ['L', 'publish this file'], ['J', 'publish a link'], ['E', 'end session'], ['F', 'feed'], ['A', 'artifacts'], ['?', 'all shortcuts']],
+  swarm: [['a–z', 'open a Swarm'], ['+', 'start a Swarm'], ['?', 'all shortcuts']],
+  other: [['1', 'explore'], ['2', 'swarm'], ['3', 'build'], ['4', 'you'], ['?', 'all shortcuts']],
 };
 
 export const SHORTCUTS: [string, string][] = [
-  ['1 2 3 4', 'Watch, Team, Build, Leaderboard'],
-  ['N or →', 'Next live build'],
+  ['1 2 3 4', 'Explore, Swarm, Build, your profile'],
+  ['← → / Enter', 'Explore: browse live streams, drop into one'],
+  ['N or →', 'In a stream: next live build'],
   ['F / A', 'Feed or Artifacts'],
-  ['[ / ] in artifacts', 'Previous or next file'],
+  ['[ / ]', 'Previous or next file'],
   ['P', 'Preview an HTML artifact'],
+  ['L', 'Publish the open file (Artifacts tab, your session)'],
+  ['J', 'Publish a Claude artifact link (Build)'],
   ['/', 'Jump to chat'],
-  ['S', 'Suggest a prompt'],
-  ['Enter / Esc', 'Send message / leave the box'],
+  ['S', 'Suggest a prompt (in a stream) · Star (on an artifact)'],
+  ['F', 'Follow (on a profile)'],
+  ['a–z / N', 'Swarms: open one, or start a new one'],
+  ['I', 'Invite someone (on a Swarm)'],
+  ['E', 'Edit your profile'],
+  ['Enter / Esc', 'Send message / leave the box or go back'],
   ['U', 'Use newest suggestion (Build)'],
-  ['K', 'Ship it (Build)'],
   ['E', 'End your session (Build)'],
   ['?', 'This list'],
 ];
@@ -70,11 +77,15 @@ export default function Shell({ children }: { children: ReactNode }) {
       </>,
     );
 
-  useKeys({ '1': () => router.push('/'), '2': () => router.push('/team'), '3': () => router.push('/build'), '4': () => router.push('/leaderboard'), '?': help }, [router]);
+  useKeys(
+    { '1': () => router.push('/'), '2': () => router.push('/swarm'), '3': () => router.push('/build'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
+    [router, me?.handle],
+  );
 
   if (bare) return <>{children}</>;
-  const area = path === '/' || path.startsWith('/s/') ? 'watch' : path.startsWith('/build') ? 'build' : 'other';
-  const current = (href: string) => (href === '/' ? path === '/' || path.startsWith('/s/') : path.startsWith(href));
+  const area = path === '/' ? 'explore' : path.startsWith('/s/') ? 'watch' : path.startsWith('/build') ? 'build' : path.startsWith('/swarm') ? 'swarm' : 'other';
+  const current = (href: string) => (href === '/' ? path === '/' || path.startsWith('/s/') || path.startsWith('/a/') : path.startsWith(href));
+  const mine = !!me?.handle && path === `/u/${me.handle}`;
 
   return (
     <>
@@ -88,7 +99,11 @@ export default function Shell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="me">
-          <span>{me?.name}</span>
+          {me?.handle && (
+            <Link className="you" href={`/u/${me.handle}`} aria-current={mine ? 'page' : undefined} title="Your profile (4)">
+              <Avatar p={{ name: me.name, handle: me.handle, avatar: me.avatar }} size={28} /><span>{me.name}</span> <kbd>4</kbd>
+            </Link>
+          )}
           {configured && me && (
             <button onClick={async () => { await sb().auth.signOut(); router.push('/login'); }}>Sign out</button>
           )}
@@ -99,7 +114,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         {HINTS[area].map(([k, t]) => (
           <span key={k}><kbd>{k}</kbd> {t}</span>
         ))}
-        <span style={{ marginLeft: 'auto' }}>Typing and replies from the Claude app stream live, scrubbed before they leave the builder's Mac. Typing speed is measured for app builders and estimated for Claude Code.</span>
+        <span style={{ marginLeft: 'auto' }}>Everything streams live, scrubbed before it leaves the builder's Mac.</span>
       </footer>
     </>
   );

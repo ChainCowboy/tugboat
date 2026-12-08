@@ -4,7 +4,7 @@
 import { build } from 'esbuild';
 import { copyFileSync } from 'node:fs';
 
-for (const f of ['filter.ts', 'live.ts']) copyFileSync(`packages/filter/${f}`, `supabase/functions/_shared/${f}`);
+for (const f of ['filter.ts', 'live.ts', 'match.ts']) copyFileSync(`packages/filter/${f}`, `supabase/functions/_shared/${f}`);
 await build({
   entryPoints: ['supabase/functions/ingest/index.ts'],
   outfile: 'supabase/dashboard/ingest.ts',

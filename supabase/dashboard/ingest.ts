@@ -454,8 +454,8 @@ var SECRET_CONTEXT = /(?:secret|token|passw(?:or)?d|pwd|api[_\- ]?key|access[_\-
 var HEX = /^[0-9a-f]+$/i;
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function looksLikeIdentifier(tok) {
-  const words = tok.match(/[A-Z]?[a-z]{3,}|(?<![A-Za-z0-9])[A-Z]{3,}(?![A-Za-z0-9])/g) ?? [];
-  const covered = words.reduce((n, w) => n + w.length, 0);
+  const words2 = tok.match(/[A-Z]?[a-z]{3,}|(?<![A-Za-z0-9])[A-Z]{3,}(?![A-Za-z0-9])/g) ?? [];
+  const covered = words2.reduce((n, w) => n + w.length, 0);
   return covered / tok.length >= 0.6;
 }
 var detectHighEntropy = (text, ctx) => {
@@ -489,8 +489,8 @@ var detectHighEntropy = (text, ctx) => {
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
-function detectDenylist(text, words) {
-  const terms = words.map((w) => w.trim()).filter(Boolean);
+function detectDenylist(text, words2) {
+  const terms = words2.map((w) => w.trim()).filter(Boolean);
   if (terms.length === 0) return [];
   terms.sort((a, b) => b.length - a.length);
   const body = terms.map((t) => escapeRe(t).replace(/\s+/g, "\\s+")).join("|");
@@ -581,6 +581,23 @@ function liveText(text, opts) {
   const m = t.match(/(\S+)$/);
   if (m && looksRisky(m[1], t)) t = t.slice(0, t.length - m[1].length) + MASK;
   return t;
+}
+
+// supabase/functions/_shared/match.ts
+var STOP = /* @__PURE__ */ new Set(["the", "and", "for", "with", "that", "this", "please", "can", "you", "add", "make"]);
+function words(s) {
+  return new Set((s.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !STOP.has(w)));
+}
+function usedSuggestion(suggestion, prompt) {
+  const squash = (x) => x.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const s = squash(suggestion);
+  if (s.length >= 8 && squash(prompt).includes(s)) return true;
+  const sw = words(suggestion);
+  if (sw.size < 2) return false;
+  const pw = words(prompt);
+  let hit = 0;
+  for (const w of sw) if (pw.has(w)) hit++;
+  return hit / sw.size >= 0.6;
 }
 
 // supabase/functions/ingest/index.ts
@@ -708,15 +725,15 @@ Deno.serve(async (req) => {
     }
     const n = session.prompt_count + 1;
     await db.from("prompts").update({ status: "done" }).eq("session_id", session.id).eq("status", "working");
-    const { error } = await db.from("prompts").insert({
-      session_id: session.id,
-      n,
-      text: held ? "" : f.text,
-      held,
-      redactions: f.redactions,
-      status: "working"
-    });
-    if (error) return json(500, { error: "could not save prompt" });
+    const { data: inserted, error } = await db.from("prompts").insert({ session_id: session.id, n, text: held ? "" : f.text, held, redactions: f.redactions, status: "working" }).select("id").single();
+    if (error || !inserted) return json(500, { error: "could not save prompt" });
+    const { data: pending } = await db.from("assists").select("id, created_at, chat_messages(body)").eq("session_id", session.id).eq("confirmed", false).gte("created_at", new Date(Date.now() - 30 * 6e4).toISOString());
+    for (const a of pending ?? []) {
+      const body2 = a.chat_messages?.body ?? "";
+      if (body2 && usedSuggestion(body2, f.text)) {
+        await db.from("assists").update({ confirmed: true, prompt_id: inserted.id, confirmed_at: now }).eq("id", a.id);
+      }
+    }
     await broadcast(session.id, "draft", { text: "", pasting: false, sent: true, at: Date.now() });
     let wpm = session.wpm;
     let wpmSource = session.wpm_source ?? "estimate";

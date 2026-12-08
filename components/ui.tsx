@@ -31,11 +31,13 @@ export function useTick(ms = 30000) {
 // ---------------------------------------------------------------------------
 // who am I, and names for ids
 // ---------------------------------------------------------------------------
-export type Me = { id: string; name: string } | null;
+export type Me = { id: string; name: string; handle: string; avatar: string | null } | null;
 const MeCtx = createContext<Me>(null);
 export const useMe = () => useContext(MeCtx);
 
+export type Person = { name: string; handle: string | null; avatar: string | null };
 const nameCache = new Map<string, string>();
+const personCache = new Map<string, Person>();
 const listeners = new Set<() => void>();
 const pending = new Set<string>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -46,12 +48,36 @@ function requestNames(ids: (string | null | undefined)[]) {
     const batch = [...pending];
     pending.clear();
     flushTimer = null;
-    const { data } = await sb().from('profiles').select('id, display_name').in('id', batch);
-    for (const p of data ?? []) nameCache.set(p.id, p.display_name || 'Someone');
+    const { data } = await sb().from('profiles').select('id, display_name, handle, avatar_url').in('id', batch);
+    for (const p of data ?? []) {
+      nameCache.set(p.id, p.display_name || 'Someone');
+      personCache.set(p.id, { name: p.display_name || 'Someone', handle: p.handle, avatar: p.avatar_url });
+    }
     for (const id of batch) if (!nameCache.has(id)) nameCache.set(id, 'Someone');
     listeners.forEach((l) => l());
   }, 30);
 }
+/** Name, handle and photo for each id, fetched in batches and cached. */
+export function usePeople(ids: (string | null | undefined)[]) {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const l = () => force((n) => n + 1);
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  }, []);
+  requestNames(ids);
+  return (id?: string | null): Person => (id && personCache.get(id)) || { name: id ? '…' : 'Someone', handle: null, avatar: null };
+}
+
+export function Avatar({ p, size = 32 }: { p: Person; size?: number }) {
+  const initials = p.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  return (
+    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38 }}>
+      {p.avatar ? <img src={p.avatar} alt="" referrerPolicy="no-referrer" /> : initials || '·'}
+    </span>
+  );
+}
+
 export function useNames(ids: (string | null | undefined)[]) {
   const [, force] = useState(0);
   const me = useMe();
@@ -109,9 +135,10 @@ export function Providers({ children }: { children: ReactNode }) {
     if (!configured) return;
     sb().auth.getUser().then(async ({ data }) => {
       if (!data.user) return;
-      const { data: p } = await sb().from('profiles').select('display_name').eq('id', data.user.id).maybeSingle();
+      const { data: p } = await sb().from('profiles').select('display_name, handle, avatar_url').eq('id', data.user.id).maybeSingle();
       nameCache.set(data.user.id, p?.display_name ?? 'You');
-      setMe({ id: data.user.id, name: p?.display_name ?? data.user.email ?? 'You' });
+      personCache.set(data.user.id, { name: p?.display_name ?? 'You', handle: p?.handle ?? null, avatar: p?.avatar_url ?? null });
+      setMe({ id: data.user.id, name: p?.display_name ?? data.user.email ?? 'You', handle: p?.handle ?? '', avatar: p?.avatar_url ?? null });
     });
   }, []);
 

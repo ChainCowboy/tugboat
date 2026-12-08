@@ -1,5 +1,5 @@
-import Feed from '@/components/Feed';
+import Explore from '@/components/Explore';
 
-export default function WatchPage() {
-  return <Feed />;
+export default function ExplorePage() {
+  return <Explore />;
 }

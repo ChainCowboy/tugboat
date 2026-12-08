@@ -3,13 +3,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { sb } from '@/lib/supabase';
 import { useSession, useTyping, type Chat, type Prompt, type Session } from './data';
 import Artifacts from './Artifacts';
+import { PublishForm } from './Publish';
 import RichText, { Inline } from './RichText';
 import { dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI } from './ui';
 
 type Props = {
   id: string;
   mode: 'watch' | 'build';
-  /** Extra controls in the header (Ship it, End…). */
+  /** Extra controls in the header (Publish, End…). */
   actions?: ReactNode;
   /** Watch mode: the bar with Up next and the Next button. */
   nextBar?: ReactNode;
@@ -122,6 +123,16 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
   useTick(15000);
   const { session: s, prompts, artifacts, chat, loaded, isFresh } = useSession(id);
   const { draft, activity } = useTyping(id);
+  const me = useMe();
+  const { modal } = useUI();
+  // Record that you watched, so you can star what comes out of it.
+  useEffect(() => {
+    if (!me || mode !== 'watch') return;
+    const beat = () => sb().from('session_views').upsert({ session_id: id, user_id: me.id, last_seen: new Date().toISOString() }, { onConflict: 'session_id,user_id', ignoreDuplicates: false });
+    beat();
+    const t = setInterval(beat, 60_000);
+    return () => clearInterval(t);
+  }, [id, me, mode]);
   const name = useNames([s?.builder_id]);
   const [tab, setTab] = useState<'feed' | 'arts'>('feed');
   const [newArts, setNewArts] = useState(0);
@@ -185,7 +196,11 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
               )}
             </div>
           ) : (
-            <Artifacts items={artifacts} isFresh={isFresh} />
+            <Artifacts
+              items={artifacts}
+              isFresh={isFresh}
+              onPublish={s.builder_id === me?.id ? (a) => modal(<PublishForm file={a} sessionId={id} defaultPrivate={s.visibility === 'private'} />) : undefined}
+            />
           )}
           {!cur && tab === 'feed' && (draft || s.dark) && (
             <div className="l3 typing">

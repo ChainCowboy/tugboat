@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "build:hook": "esbuild hooks/src/tugboat.ts --bundle --platform=node --target=node20 --format=esm --outfile=public/tugboat.mjs --banner:js=\"// Tugboat hook for Claude Code. Generated from hooks/src; do not edit by hand.\"",
     "sync:filter": "node scripts/sync-filter.mjs",
-    "test": "node --experimental-strip-types --test packages/filter/filter.test.ts packages/filter/live.test.ts hooks/src/tugboat.test.ts",
+    "test": "node --experimental-strip-types --test packages/filter/filter.test.ts packages/filter/live.test.ts packages/filter/match.test.ts hooks/src/tugboat.test.ts",
     "deploy:ingest": "npm run sync:filter && npx supabase functions deploy ingest --no-verify-jwt",
     "bundle:ingest": "node scripts/bundle-ingest.mjs",
     "bundle:helper-filter": "node scripts/bundle-helper-filter.mjs"

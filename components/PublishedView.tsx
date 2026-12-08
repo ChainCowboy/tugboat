@@ -1,0 +1,111 @@
+'use client';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import hljs from 'highlight.js/lib/common';
+import { sb, configured } from '@/lib/supabase';
+import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
+
+type Pub = {
+  id: string; builder_id: string; session_id: string | null; title: string; description: string | null; kind: 'file' | 'link';
+  path: string | null; language: string | null; content: string | null; link: string | null; visibility: string; created_at: string;
+  sessions: { title: string } | null;
+};
+
+export default function PublishedView({ id }: { id: string }) {
+  const me = useMe();
+  const { toast } = useUI();
+  const [p, setP] = useState<Pub | null | undefined>(undefined);
+  const [stars, setStars] = useState<string[]>([]);
+  const [canStar, setCanStar] = useState(false);
+  const [preview, setPreview] = useState(true);
+  const people = usePeople([p?.builder_id, ...stars]);
+
+  const load = useCallback(async () => {
+    const db = sb();
+    const [a, s, c] = await Promise.all([
+      db.from('published').select('*, sessions(title)').eq('id', id).maybeSingle(),
+      db.from('stars').select('user_id').eq('published_id', id),
+      db.rpc('can_star', { pid: id }),
+    ]);
+    setP((a.data as Pub) ?? null);
+    setStars((s.data ?? []).map((x) => x.user_id));
+    setCanStar(!!c.data);
+  }, [id]);
+  useEffect(() => { if (configured) load(); }, [load]);
+
+  const starred = !!me && stars.includes(me.id);
+  const toggleStar = async () => {
+    if (!me || !p) return;
+    if (starred) await sb().from('stars').delete().eq('published_id', id).eq('user_id', me.id);
+    else if (!canStar) return toast(p.builder_id === me.id ? 'You can’t star your own work' : 'Only people who watched this being built can star it');
+    else {
+      const { error } = await sb().from('stars').insert({ published_id: id, user_id: me.id });
+      if (error) return toast('Could not star');
+      toast('Starred');
+    }
+    load();
+  };
+  const isHtml = !!p?.path && /\.html?$/i.test(p.path);
+  useKeys({ s: toggleStar, p: () => isHtml && setPreview((v) => !v) }, [starred, canStar, p, isHtml]);
+
+  const code = useMemo(() => {
+    if (!p?.content) return '';
+    try {
+      return p.language && hljs.getLanguage(p.language) ? hljs.highlight(p.content, { language: p.language, ignoreIllegals: true }).value
+        : hljs.highlightAuto(p.content.slice(0, 60_000)).value;
+    } catch { return ''; }
+  }, [p?.content, p?.language]);
+
+  if (!configured) return <NotConfigured />;
+  if (p === undefined) return <div className="empty"><p>Loading…</p></div>;
+  if (!p) return <div className="empty"><h2>Not found</h2><p>It may have been unpublished, or it’s private.</p></div>;
+  const who = people(p.builder_id);
+
+  return (
+    <main className="page">
+      <div className="pub-head">
+        <div style={{ flex: 1, minWidth: 260 }}>
+          <span className="kicker">{p.kind === 'link' ? 'Claude artifact' : p.path} · published {ago(p.created_at)}{p.visibility === 'private' ? ' · private' : ''}</span>
+          <h1>{p.title}</h1>
+          {p.description && <p className="mute" style={{ margin: '4px 0 0' }}>{p.description}</p>}
+          <p style={{ margin: '10px 0 0', display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Avatar p={who} size={24} />
+            {who.handle ? <Link href={`/u/${who.handle}`}>{who.name}</Link> : who.name}
+            {p.session_id && <span className="lbl">· built live in <Link href={`/s/${p.session_id}`}>{p.sessions?.title ?? 'a session'}</Link></span>}
+          </p>
+        </div>
+        <button className={`btn ${starred ? 'pri' : ''} starbtn`} onClick={toggleStar} aria-pressed={starred}>
+          ★ {starred ? 'Starred' : 'Star'} <span className="mono">{stars.length}</span> <kbd>S</kbd>
+        </button>
+      </div>
+
+      {p.kind === 'link' ? (
+        <a className="linkcard" href={p.link!} target="_blank" rel="noopener noreferrer">
+          <span className="flourish">Open it</span>
+          <span className="linkcard-url">{p.link}</span>
+          <span className="lbl">Opens on claude.ai in a new tab</span>
+        </a>
+      ) : (
+        <div className="screen" style={{ minHeight: 420 }}>
+          <div className="sbar">
+            <span className="mono">{p.path}</span>
+            {isHtml && <button className="btn sm" onClick={() => setPreview((v) => !v)}>{preview ? 'Code' : 'Preview'} <kbd>P</kbd></button>}
+          </div>
+          {isHtml && preview ? (
+            <iframe className="preview" title={`Preview of ${p.title}`} sandbox="allow-scripts" srcDoc={p.content ?? ''} style={{ minHeight: 520 }} />
+          ) : code ? (
+            <pre className="code hljs" dangerouslySetInnerHTML={{ __html: code }} />
+          ) : (
+            <pre className="code">{p.content}</pre>
+          )}
+        </div>
+      )}
+
+      {stars.length > 0 && (
+        <div className="lbl" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          Starred by {stars.slice(0, 12).map((u) => <Avatar key={u} p={people(u)} size={22} />)}
+        </div>
+      )}
+    </main>
+  );
+}

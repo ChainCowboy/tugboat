@@ -30,7 +30,7 @@ function highlight(a: Artifact): string[] {
   return out;
 }
 
-export default function Artifacts({ items, isFresh }: { items: Artifact[]; isFresh: (id: string) => boolean }) {
+export default function Artifacts({ items, isFresh, onPublish }: { items: Artifact[]; isFresh: (id: string) => boolean; onPublish?: (a: Artifact) => void }) {
   const [sel, setSel] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const cur = items.find((a) => a.id === sel) ?? items[0];
@@ -44,7 +44,7 @@ export default function Artifacts({ items, isFresh }: { items: Artifact[]; isFre
     const i = Math.max(0, items.findIndex((a) => a.id === cur?.id));
     setSel(items[(i + d + items.length) % items.length].id);
   };
-  useKeys({ ']': () => step(1), '[': () => step(-1), p: () => isHtml && setPreview((v) => !v) }, [items, cur?.id, isHtml]);
+  useKeys({ ']': () => step(1), '[': () => step(-1), p: () => isHtml && setPreview((v) => !v), l: () => cur && onPublish?.(cur) }, [items, cur?.id, isHtml, onPublish]);
 
   if (!items.length) {
     return <div className="empty"><h2>No artifacts yet</h2><p>Files Claude writes or edits in this session show up here as it works.</p></div>;
@@ -68,6 +68,7 @@ export default function Artifacts({ items, isFresh }: { items: Artifact[]; isFre
               {isHtml && (
                 <button className="btn sm" onClick={() => setPreview((v) => !v)}>{preview ? 'Code' : 'Preview'} <kbd>P</kbd></button>
               )}
+              {onPublish && <button className="btn sm pri" onClick={() => onPublish(cur)}>Publish <kbd>L</kbd></button>}
             </span>
           </div>
           {preview && isHtml ? (

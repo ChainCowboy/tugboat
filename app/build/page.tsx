@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured, INGEST_URL } from '@/lib/supabase';
 import SessionView from '@/components/SessionView';
+import { PublishForm } from '@/components/Publish';
 import { ago, NotConfigured, useKeys, useMe, useUI } from '@/components/ui';
 
 type Key = { id: string; label: string; created_at: string; last_used_at: string | null; revoked_at: string | null };
@@ -156,37 +157,13 @@ export default function Build() {
   }, [me]);
   useEffect(() => { load(); }, [load]);
 
-  const ship = () => {
-    if (!liveId || !me) return;
-    const Form = () => {
-      const [what, setWhat] = useState('');
-      const [link, setLink] = useState('');
-      const save = async () => {
-        if (!what.trim()) return;
-        if (link && !/^https:\/\//.test(link)) return toast('Link must start with https://');
-        const { error } = await sb().from('ships').insert({ session_id: liveId, builder_id: me.id, what: what.trim(), link: link.trim() || null });
-        modal(null);
-        toast(error ? 'Could not save the ship' : 'Shipped. It counts once two teammates vouch.');
-      };
-      return (
-        <>
-          <h3>Ship it</h3>
-          <p className="note" style={{ margin: 0 }}>Say what works now. It counts on the leaderboard once two teammates vouch they saw it work.</p>
-          <label className="lbl" htmlFor="sw">What shipped</label>
-          <input id="sw" className="field" autoFocus maxLength={200} value={what} onChange={(e) => setWhat(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} placeholder="Leaderboard command works in our Discord" />
-          <label className="lbl" htmlFor="sl">Link to see it (optional, https)</label>
-          <input id="sl" className="field" maxLength={300} value={link} onChange={(e) => setLink(e.target.value)} />
-          <div style={{ display: 'flex', gap: 8 }}><button className="btn pri" onClick={save}>Ship it</button><button className="btn" onClick={() => modal(null)}>Cancel</button></div>
-        </>
-      );
-    };
-    modal(<Form />);
-  };
+  // Publish a Claude artifact by its share link. Files Claude wrote are published from the Artifacts tab (L).
+  const publishLink = () => liveId && modal(<PublishForm sessionId={liveId} />);
   const end = () =>
     modal(
       <>
         <h3>End your session?</h3>
-        <p className="note" style={{ margin: 0 }}>Claude Code keeps working as normal; Tugboat just stops showing it. Your prompts, artifacts and ships stay on record.</p>
+        <p className="note" style={{ margin: 0 }}>Claude Code keeps working as normal; Tugboat just stops showing it. Your prompts, artifacts and anything you published stay on record.</p>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn pri" autoFocus onClick={async () => {
             await sb().from('sessions').update({ live: false, ended_at: new Date().toISOString() }).eq('id', liveId!);
@@ -196,7 +173,7 @@ export default function Build() {
         </div>
       </>,
     );
-  useKeys({ k: ship, e: () => liveId && end() }, [liveId, me]);
+  useKeys({ j: publishLink, e: () => liveId && end() }, [liveId, me]);
 
   if (!configured) return <NotConfigured />;
   if (!me || liveId === undefined) return <div className="empty"><p>Loading…</p></div>;
@@ -209,7 +186,7 @@ export default function Build() {
         actions={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Link className="btn" href={`/s/${liveId}`}>Viewer&apos;s view</Link>
-            <button className="btn" onClick={ship}>Ship it <kbd>K</kbd></button>
+            <button className="btn pri" onClick={publishLink}>Publish a link <kbd>J</kbd></button>
             <button className="btn" onClick={end}>End <kbd>E</kbd></button>
           </div>
         }
