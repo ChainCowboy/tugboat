@@ -217,11 +217,35 @@ async function statusLine(cfg: Config | null) {
 async function runCommand(cmd: string) {
   const say = (s: string) => process.stdout.write(s + '\n');
   if (cmd === 'setup') {
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
     const old = readJson<Partial<Config>>(CONFIG, {});
-    const url = arg('url') || (await rl.question(`Tugboat ingest URL${old.url ? ` [${old.url}]` : ''}: `)).trim() || old.url || '';
-    const key = arg('key') || (await rl.question('Your Tugboat key (from the Build page): ')).trim() || old.key || '';
-    rl.close();
+    let url = arg('url') || old.url || '';
+    let key = arg('key') || '';
+    const code = arg('code');
+    if (code && /^https:\/\//.test(url)) {
+      // One-click setup: trade the pairing code from the Build page for a key.
+      try {
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: 'pair', code, confirm: true, label: 'Claude Code' }) });
+        const r = (await res.json()) as { key?: string; name?: string; error?: string };
+        if (!r.key) {
+          say(`Tugboat says: ${r.error ?? 'that code did not work'}. Make a new one on the Build page.`);
+          process.exitCode = 1;
+          return;
+        }
+        key = r.key;
+        say(`Connected as ${r.name}.`);
+      } catch {
+        say('Could not reach Tugboat. Check your connection and try again.');
+        process.exitCode = 1;
+        return;
+      }
+    }
+    if (!key && old.key && old.url === url) key = old.key; // already paired (for example by the Mac helper)
+    if (!url || !key) {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      if (!url) url = (await rl.question('Tugboat ingest URL: ')).trim();
+      if (!key) key = (await rl.question('Your Tugboat key (from the Build page): ')).trim();
+      rl.close();
+    }
     if (!/^https:\/\//.test(url) || !/^tug_[0-9a-f]{48}$/.test(key)) {
       say('That URL or key does not look right. Nothing was changed.');
       process.exitCode = 1;

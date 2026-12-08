@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import hljs from 'highlight.js/lib/common';
 import { sb, configured } from '@/lib/supabase';
+import { sound } from './sound';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
 
 type Pub = {
@@ -41,6 +42,7 @@ export default function PublishedView({ id }: { id: string }) {
     else {
       const { error } = await sb().from('stars').insert({ published_id: id, user_id: me.id });
       if (error) return toast('Could not star');
+      sound.star();
       toast('Starred');
     }
     load();

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { sb } from '@/lib/supabase';
 import { useSession, useTyping, type Chat, type Prompt, type Session } from './data';
 import Artifacts from './Artifacts';
+import { sound } from './sound';
 import { PublishForm } from './Publish';
 import RichText, { Inline } from './RichText';
 import { dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI } from './ui';
@@ -151,6 +152,28 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
   }, [artifacts, loaded, tab]);
   useEffect(() => { if (tab === 'arts') setNewArts(0); }, [tab]);
 
+  // Sounds: a horn as you drop in, key clicks as the builder types, a thunk when a prompt fires, a chime when Claude is done.
+  useEffect(() => { if (mode === 'watch') sound.horn(); }, [id, mode]);
+  const typed = useRef(0);
+  useEffect(() => {
+    const n = draft?.pasting ? typed.current : (draft?.text ?? '').length;
+    const d = n - typed.current;
+    if (mode === 'watch' && d > 0 && d <= 12) sound.keys(d);
+    typed.current = n;
+  }, [draft?.text, draft?.pasting, mode]);
+  const heard = useRef<{ n: number; working: boolean } | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    const now = { n: prompts.length, working: prompts.some((p) => p.status === 'working') };
+    const was = heard.current;
+    if (was) {
+      if (now.n > was.n) sound.send();
+      else if (was.working && !now.working) sound.done();
+    }
+    heard.current = now;
+  }, [prompts, loaded]);
+  useEffect(() => { heard.current = null; typed.current = 0; }, [id]);
+
   if (!loaded) return <div className="wrap"><section className="stage"><div className="empty"><p>Loading…</p></div></section></div>;
   if (!s) return <div className="wrap"><section className="stage"><div className="empty"><h2>This session isn&apos;t available</h2><p>It may have ended, or it&apos;s a private project you weren&apos;t invited to.</p></div></section></div>;
 
@@ -200,6 +223,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
               items={artifacts}
               isFresh={isFresh}
               onPublish={s.builder_id === me?.id ? (a) => modal(<PublishForm file={a} sessionId={id} defaultPrivate={s.visibility === 'private'} />) : undefined}
+              onPublishLink={s.builder_id === me?.id ? () => modal(<PublishForm sessionId={id} defaultPrivate={s.visibility === 'private'} />) : undefined}
             />
           )}
           {!cur && tab === 'feed' && (draft || s.dark) && (

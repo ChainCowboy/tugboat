@@ -1,8 +1,17 @@
 'use client';
+
 import { useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import { Brand } from '@/components/Shell';
 import { NotConfigured } from '@/components/ui';
+
+// Remember where to come back to after Google (an invite link, a stream someone shared). Same-site paths only.
+const rememberNext = () => {
+  const n = new URLSearchParams(window.location.search).get('next');
+  if (n && n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\')) {
+    document.cookie = `tug_next=${encodeURIComponent(n)}; path=/; max-age=900; samesite=lax; secure`;
+  }
+};
 
 export default function Login() {
   const [busy, setBusy] = useState(false);
@@ -10,6 +19,7 @@ export default function Login() {
   if (!configured) return <NotConfigured />;
   const go = async () => {
     setBusy(true);
+    rememberNext();
     await sb().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback` } });
   };
   return (

@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { sb } from '@/lib/supabase';
 import type { Artifact } from './data';
+import { sound } from './sound';
 import { useMe, useUI } from './ui';
 
 /**
@@ -34,6 +35,7 @@ export function PublishForm({ file, sessionId, defaultPrivate }: { file?: Artifa
     setBusy(false);
     if (error || !data) return toast('Could not publish');
     modal(null);
+    sound.star();
     toast('Published. It’s on your profile now.');
     router.push(`/a/${data.id}`);
   };

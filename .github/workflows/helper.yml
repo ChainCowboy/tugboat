@@ -1,9 +1,12 @@
-# Builds the Mac helper on a real Mac for every change to it, and keeps a downloadable copy.
+# Builds the Mac helper on a real Mac for every change to it, and publishes it as a download:
+#   https://github.com/ChainCowboy/tugboat/releases/download/helper-latest/TugboatHelper.zip
 name: Mac helper
 on:
   push:
     paths: ['helper/**', 'packages/filter/**', '.github/workflows/helper.yml']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-latest
@@ -25,3 +28,15 @@ jobs:
         with:
           name: TugboatHelper
           path: helper/TugboatHelper.zip
+      - name: Publish the download
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="Tugboat Helper for Mac, built from ${GITHUB_SHA::7}. Unzip, drag to Applications, open. On first open macOS may ask you to allow it in System Settings → Privacy & Security."
+          if gh release view helper-latest >/dev/null 2>&1; then
+            gh release upload helper-latest helper/TugboatHelper.zip --clobber
+            gh release edit helper-latest --notes "$NOTES"
+          else
+            gh release create helper-latest helper/TugboatHelper.zip --title "Tugboat Helper (latest)" --notes "$NOTES" --latest=false
+          fi

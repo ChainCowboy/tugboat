@@ -676,9 +676,6 @@ function cleanPath(p) {
 }
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "POST only" });
-  const auth = req.headers.get("authorization") ?? "";
-  const key = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (!/^tug_[0-9a-f]{48}$/.test(key)) return json(401, { error: "missing or malformed Tugboat key" });
   const raw = await req.text();
   if (raw.length > MAX_BODY) return json(413, { error: "too large" });
   let body;
@@ -690,11 +687,66 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), {
     auth: { persistSession: false }
   });
+  if (body.event === "pair") {
+    const code = String(body.code ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    if (code.length !== 8) return json(400, { error: "that code doesn\u2019t look right" });
+    if (!body.confirm) {
+      const { data: data2 } = await db.rpc("pairing_code_owner", { p_code: code });
+      const who = data2?.[0];
+      return who ? json(200, { ok: true, name: who.display_name, handle: who.handle }) : json(404, { error: "code expired or already used" });
+    }
+    const { data } = await db.rpc("redeem_pairing_code", { p_code: code, p_label: String(body.label ?? "Mac").slice(0, 60) });
+    const got = data?.[0];
+    return got ? json(200, { ok: true, key: got.key, name: got.display_name, handle: got.handle }) : json(404, { error: "code expired or already used" });
+  }
+  const auth = req.headers.get("authorization") ?? "";
+  const key = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!/^tug_[0-9a-f]{48}$/.test(key)) return json(401, { error: "missing or malformed Tugboat key" });
   const { data: keyRow } = await db.from("builder_keys").select("id, user_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!keyRow || keyRow.revoked_at) return json(401, { error: "unknown or revoked key" });
   await db.from("builder_keys").update({ last_used_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", keyRow.id);
-  const { data: session } = await db.from("sessions").select("id, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark").eq("builder_id", keyRow.user_id).eq("live", true).order("started_at", { ascending: false }).limit(1).maybeSingle();
-  if (body.event === "ping") return json(200, { ok: true, live: !!session, session_id: session?.id ?? null });
+  const { data: session } = await db.from("sessions").select("id, title, visibility, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark").eq("builder_id", keyRow.user_id).eq("live", true).order("started_at", { ascending: false }).limit(1).maybeSingle();
+  if (body.event === "ping") {
+    const { data: sw } = await db.from("swarm_members").select("swarms(slug, name)").eq("user_id", keyRow.user_id);
+    const swarms = (sw ?? []).map((x) => x.swarms).filter(Boolean);
+    return json(200, {
+      ok: true,
+      live: !!session,
+      session_id: session?.id ?? null,
+      title: session?.title ?? null,
+      visibility: session?.visibility ?? null,
+      dark: session?.dark ?? false,
+      swarms
+    });
+  }
+  if (body.event === "go_live") {
+    const title = scrub(String(body.title ?? "").trim()).text.slice(0, 120);
+    if (!title) return json(400, { error: "say what you are building" });
+    const visibility = body.visibility === "private" ? "private" : "public";
+    let members = [];
+    if (visibility === "private" && body.swarm) {
+      const { data: s } = await db.from("swarms").select("id").eq("slug", String(body.swarm)).maybeSingle();
+      if (!s) return json(404, { error: "no such Swarm" });
+      const { data: m } = await db.from("swarm_members").select("user_id").eq("swarm_id", s.id);
+      const ids = (m ?? []).map((x) => x.user_id);
+      if (!ids.includes(keyRow.user_id)) return json(403, { error: "you are not in that Swarm" });
+      members = ids.filter((id) => id !== keyRow.user_id);
+    }
+    const stamp = (/* @__PURE__ */ new Date()).toISOString();
+    await db.from("sessions").update({ live: false, ended_at: stamp, updated_at: stamp }).eq("builder_id", keyRow.user_id).eq("live", true);
+    const { data: made, error } = await db.from("sessions").insert({ builder_id: keyRow.user_id, title, visibility }).select("id").single();
+    if (error || !made) return json(500, { error: "could not go live" });
+    if (members.length) await db.from("session_members").insert(members.map((user_id) => ({ session_id: made.id, user_id })));
+    return json(200, { ok: true, live: true, session_id: made.id, title, visibility });
+  }
+  if (body.event === "end") {
+    if (session) {
+      const stamp = (/* @__PURE__ */ new Date()).toISOString();
+      await db.from("sessions").update({ live: false, ended_at: stamp, updated_at: stamp }).eq("id", session.id);
+      await broadcast(session.id, "draft", { text: "", pasting: false, at: Date.now() });
+    }
+    return json(200, { ok: true, live: false });
+  }
   if (!session) return json(202, { ok: true, live: false, note: "not live on Tugboat; nothing was shown" });
   const now = (/* @__PURE__ */ new Date()).toISOString();
   if (body.event === "draft") {

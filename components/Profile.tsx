@@ -2,7 +2,10 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
+import Artifacts from './Artifacts';
+import type { Artifact } from './data';
 import { ArtifactCard, type PublishedRow } from './Explore';
+import { PublishForm } from './Publish';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
 
 type Prof = { id: string; display_name: string; handle: string; bio: string | null; website: string | null; avatar_url: string | null; created_at: string };
@@ -97,6 +100,8 @@ export default function Profile({ handle }: { handle: string }) {
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [swarms, setSwarms] = useState<{ slug: string; name: string }[]>([]);
   const [following, setFollowing] = useState(false);
+  const [arts, setArts] = useState<(Artifact & { sessions: { title: string; visibility: string } })[]>([]);
+  const [tab, setTab] = useState<'published' | 'all'>('published');
   const people = usePeople([prof?.id]);
 
   const load = useCallback(async () => {
@@ -104,14 +109,18 @@ export default function Profile({ handle }: { handle: string }) {
     const { data: p } = await db.from('profiles').select('id, display_name, handle, bio, website, avatar_url, created_at').eq('handle', handle).maybeSingle();
     setProf((p as Prof) ?? null);
     if (!p) return;
-    const [s, c, pb, se, sw, f] = await Promise.all([
+    const [s, c, pb, se, sw, f, ar] = await Promise.all([
       db.rpc('profile_stats', { p_user: p.id }),
       db.rpc('profile_calendar', { p_user: p.id }),
       db.from('published').select('id, builder_id, title, kind, path, language, created_at, stars(count)').eq('builder_id', p.id).order('created_at', { ascending: false }).limit(24),
       db.from('sessions').select('id, title, started_at, prompt_count, live, visibility').eq('builder_id', p.id).order('started_at', { ascending: false }).limit(8),
       db.from('swarm_members').select('swarms(slug, name)').eq('user_id', p.id),
       me ? db.from('follows').select('follower_id').eq('follower_id', me.id).eq('followee_id', p.id).maybeSingle() : Promise.resolve({ data: null }),
+      // Every file Claude wrote in their sessions (only the sessions you're allowed to see).
+      db.from('artifacts').select('id, session_id, path, language, content, bytes, edits, last_prompt_n, updated_at, sessions!inner(title, visibility, builder_id)')
+        .eq('sessions.builder_id', p.id).order('updated_at', { ascending: false }).limit(100),
     ]);
+    setArts((ar.data as unknown as (Artifact & { sessions: { title: string; visibility: string } })[]) ?? []);
     setStats(((s.data as Stats[]) ?? [])[0] ?? null);
     setDays((c.data as Day[]) ?? []);
     setPubs((pb.data as unknown as PublishedRow[]) ?? []);
@@ -130,7 +139,11 @@ export default function Profile({ handle }: { handle: string }) {
     load();
   };
   const edit = () => prof && modal(<EditProfile prof={prof} done={() => { modal(null); load(); }} />);
-  useKeys({ f: toggleFollow, e: () => isMe && edit() }, [following, prof, isMe]);
+  const publishFile = (a: Artifact) => {
+    const x = arts.find((y) => y.id === a.id);
+    modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={x?.sessions.visibility === 'private'} />);
+  };
+  useKeys({ f: toggleFollow, e: () => isMe && edit(), a: () => setTab((t) => (t === 'all' ? 'published' : 'all')) }, [following, prof, isMe]);
 
   if (!configured) return <NotConfigured />;
   if (prof === undefined) return <div className="empty"><p>Loading…</p></div>;
@@ -168,9 +181,28 @@ export default function Profile({ handle }: { handle: string }) {
           <div><span className="lbl">Assists</span><span className="stat">{stats?.assists_given ?? 0}</span></div>
         </div>
 
-        <h2 className="band-h">Published artifacts</h2>
-        {pubs.length ? <div className="art-grid">{pubs.map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div>
-          : <p className="note">{isMe ? 'Nothing published yet. In a live session, open Artifacts and press L, or publish a Claude artifact link from Build.' : 'Nothing published yet.'}</p>}
+        <div className="band-row">
+          <h2 className="band-h">Artifacts</h2>
+          <div className="stabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Published {pubs.length}</button>
+            <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>Everything Claude made {arts.length} <kbd>A</kbd></button>
+          </div>
+        </div>
+        {tab === 'published' ? (
+          pubs.length ? <div className="art-grid">{pubs.map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div>
+            : <p className="note">{isMe ? <>Nothing published yet. Open <button className="btn sm" onClick={() => setTab('all')}>Everything Claude made</button>, pick a file and press Publish.</> : 'Nothing published yet.'}</p>
+        ) : (
+          <div className="prof-arts">
+            <Artifacts
+              items={arts}
+              isFresh={() => false}
+              sub={(a) => arts.find((x) => x.id === a.id)?.sessions.title ?? ''}
+              onPublish={isMe ? publishFile : undefined}
+              onPublishLink={isMe ? () => modal(<PublishForm />) : undefined}
+              empty={isMe ? 'Files Claude writes while you’re live on Tugboat land here, from every session.' : 'Nothing here yet.'}
+            />
+          </div>
+        )}
 
         <Calendar days={days} />
 

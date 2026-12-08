@@ -22,7 +22,9 @@ export async function middleware(req: NextRequest) {
   if (!data.user && !open) {
     const to = req.nextUrl.clone();
     to.pathname = '/login';
-    to.search = '';
+    // Come back here after signing in (an invite link, a stream someone shared).
+    const back = req.nextUrl.pathname + req.nextUrl.search;
+    to.search = back !== '/' ? `?next=${encodeURIComponent(back)}` : '';
     return NextResponse.redirect(to);
   }
   return res;

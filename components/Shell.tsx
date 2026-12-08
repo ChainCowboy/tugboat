@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { sb, configured } from '@/lib/supabase';
+import { isMuted, onMute, setMuted } from './sound';
 import { Avatar, useKeys, useMe, useUI } from './ui';
 
 const NAV = [
@@ -14,7 +15,7 @@ const NAV = [
 const HINTS: Record<string, [string, string][]> = {
   explore: [['← →', 'browse streams'], ['Enter', 'drop in'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
   watch: [['N', 'next build'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
-  build: [['U', 'use newest suggestion'], ['L', 'publish this file'], ['J', 'publish a link'], ['E', 'end session'], ['F', 'feed'], ['A', 'artifacts'], ['?', 'all shortcuts']],
+  build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to publish'], ['E', 'end session'], ['F', 'feed'], ['A', 'artifacts'], ['?', 'all shortcuts']],
   swarm: [['a–z', 'open a Swarm'], ['+', 'start a Swarm'], ['?', 'all shortcuts']],
   other: [['1', 'explore'], ['2', 'swarm'], ['3', 'build'], ['4', 'you'], ['?', 'all shortcuts']],
 };
@@ -27,7 +28,7 @@ export const SHORTCUTS: [string, string][] = [
   ['[ / ]', 'Previous or next file'],
   ['P', 'Preview an HTML artifact'],
   ['L', 'Publish the open file (Artifacts tab, your session)'],
-  ['J', 'Publish a Claude artifact link (Build)'],
+  ['J', 'Publish a claude.ai artifact by link (Artifacts tab)'],
   ['/', 'Jump to chat'],
   ['S', 'Suggest a prompt (in a stream) · Star (on an artifact)'],
   ['F', 'Follow (on a profile)'],
@@ -37,6 +38,8 @@ export const SHORTCUTS: [string, string][] = [
   ['Enter / Esc', 'Send message / leave the box or go back'],
   ['U', 'Use newest suggestion (Build)'],
   ['E', 'End your session (Build)'],
+  ['M', 'Sound on or off'],
+  ['⌃⌥L / ⌃⌥D', 'Mac helper: go live or end / go dark'],
   ['?', 'This list'],
 ];
 
@@ -60,6 +63,8 @@ export default function Shell({ children }: { children: ReactNode }) {
   const me = useMe();
   const { modal } = useUI();
   const bare = path.startsWith('/login');
+  const [mutedNow, setMutedNow] = useState(false);
+  useEffect(() => { setMutedNow(isMuted()); return onMute(setMutedNow); }, []);
 
   const help = () =>
     modal(
@@ -78,7 +83,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     );
 
   useKeys(
-    { '1': () => router.push('/'), '2': () => router.push('/swarm'), '3': () => router.push('/build'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
+    { m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/swarm'), '3': () => router.push('/build'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
     [router, me?.handle],
   );
 
@@ -114,6 +119,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         {HINTS[area].map(([k, t]) => (
           <span key={k}><kbd>{k}</kbd> {t}</span>
         ))}
+        <button className="soundbtn" onClick={() => setMuted(!mutedNow)} aria-pressed={!mutedNow}><kbd>M</kbd> sound {mutedNow ? 'off' : 'on'}</button>
         <span style={{ marginLeft: 'auto' }}>Everything streams live, scrubbed before it leaves the builder's Mac.</span>
       </footer>
     </>

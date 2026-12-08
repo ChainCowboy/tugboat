@@ -129,22 +129,53 @@ export default function SwarmPage({ slug }: { slug: string }) {
 function InviteForm({ swarm, done }: { swarm: Swarm; done: () => void }) {
   const me = useMe();
   const { toast } = useUI();
+  const [link, setLink] = useState<string | null>(null);
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [who, setWho] = useState('');
-  const send = async () => {
+
+  useEffect(() => {
+    sb().rpc('create_swarm_invite_link', { p_swarm: swarm.id }).then(({ data, error }) => {
+      if (error || !data) return toast('Could not make an invite link');
+      setLink(`${window.location.origin}/join/${data}`);
+    });
+  }, [swarm.id, toast]);
+
+  const message = link ? `Join ${swarm.name} on Tugboat, where we watch each other build with Claude: ${link}` : '';
+  const mail = `mailto:${encodeURIComponent(email.trim())}?subject=${encodeURIComponent(`Join ${swarm.name} on Tugboat`)}&body=${encodeURIComponent(message)}`;
+  const text = `sms:${phone.replace(/[^0-9+]/g, '')}${/iPhone|iPad|Mac/.test(typeof navigator !== 'undefined' ? navigator.userAgent : '') ? '&' : '?'}body=${encodeURIComponent(message)}`;
+  const copy = async () => { try { await navigator.clipboard.writeText(link!); toast('Link copied'); } catch { toast('Select and copy it'); } };
+  const byHandle = async () => {
     const h = who.trim().replace(/^@/, '').toLowerCase();
     const { data: p } = await sb().from('profiles').select('id, display_name').eq('handle', h).maybeSingle();
-    if (!p) return toast('No teammate with that handle');
+    if (!p) return toast('No one with that handle yet. Send them the link instead.');
     const { error } = await sb().from('swarm_invites').insert({ swarm_id: swarm.id, user_id: p.id, invited_by: me!.id });
     if (error) return toast(/duplicate/i.test(error.message) ? 'Already invited' : 'They may already be in');
     toast(`Invited ${p.display_name}`);
     done();
   };
+
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); send(); }}>
+    <div className="form">
       <h3 style={{ margin: 0 }}>Invite to {swarm.name}</h3>
-      <label>Their handle<input className="field" autoFocus value={who} onChange={(e) => setWho(e.target.value)} placeholder="@benortiz" /></label>
-      <p className="note" style={{ margin: 0 }}>They’ll see the invite on their Swarm page (press 2).</p>
-      <div><button className="btn pri">Send invite</button></div>
-    </form>
+      <p className="note" style={{ margin: 0 }}>Anyone who opens this link and signs in joins the Swarm. It works for 14 days, for as many people as you send it to.</p>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input className="field mono" readOnly value={link ?? 'Making a link…'} onFocus={(e) => e.currentTarget.select()} />
+        <button className="btn" disabled={!link} onClick={copy}>Copy</button>
+      </div>
+      <form style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (link) window.location.href = mail; }}>
+        <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Their email (optional)" autoFocus />
+        <button className="btn pri" disabled={!link}>Email</button>
+      </form>
+      <form style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (link) window.location.href = text; }}>
+        <input className="field" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Their phone number (optional)" />
+        <button className="btn pri" disabled={!link}>Text</button>
+      </form>
+      <form style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); byHandle(); }}>
+        <input className="field" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Already on Tugboat? @handle" />
+        <button className="btn">Invite</button>
+      </form>
+      <p className="note" style={{ margin: 0 }}>Email and Text open your own mail and Messages apps with the invite written for you.</p>
+    </div>
   );
 }

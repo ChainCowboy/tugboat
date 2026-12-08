@@ -2,7 +2,7 @@
 //
 // It reads the Claude window with macOS's Accessibility permission (the same one screen readers use):
 // the message box while you type, and the conversation as Claude replies. It reads nothing outside
-// Claude, sends nothing unless you're live on the Tugboat site, and everything it sends is:
+// Claude, sends nothing unless you're live (from its ferry menu, ⌃⌥L, or the site), and everything it sends is:
 //   - scrubbed on this Mac by the same filter as the rest of Tugboat, with half-typed secrets masked,
 //   - hidden entirely while you're "dark" (⌃⌥D), and never shown live when you paste.
 import AppKit
@@ -29,6 +29,10 @@ let BROWSER_IDS: Set<String> = [
   "com.brave.Browser", "com.microsoft.edgemac", "com.apple.Safari",
 ]
 let TUG_DIR = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tugboat")
+// Where this Tugboat lives. Pairing only ever talks to this address, so a link from some other website
+// can't point the helper at a server that isn't yours.
+let DEFAULT_INGEST = URL(string: "https://fvgyrguqeclcaqfkfjkx.supabase.co/functions/v1/ingest")!
+let DEFAULT_SITE = URL(string: "https://tugboat-topaz.vercel.app")!
 
 // MARK: - Config (shared with the Claude Code hook: ~/.tugboat/config.json)
 
@@ -44,8 +48,36 @@ func loadConfig() -> Config? {
         let u = obj["url"] as? String, let url = URL(string: u),
         let key = obj["key"] as? String, key.hasPrefix("tug_")
   else { return nil }
-  let site = (obj["site"] as? String).flatMap { URL(string: $0) }
+  let site = (obj["site"] as? String).flatMap { URL(string: $0) } ?? (url == DEFAULT_INGEST ? DEFAULT_SITE : nil)
   return Config(url: url, key: key, site: site)
+}
+
+/// Saves the key from pairing, keeping anything else in the file (the Claude Code hook's settings).
+func saveConfig(url: URL, key: String, site: URL) {
+  let file = TUG_DIR.appendingPathComponent("config.json")
+  var obj = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+  obj["url"] = url.absoluteString
+  obj["key"] = key
+  obj["site"] = site.absoluteString
+  obj["paused"] = false
+  try? FileManager.default.createDirectory(at: TUG_DIR, withIntermediateDirectories: true)
+  if let data = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted]) {
+    FileManager.default.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600])
+    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+  }
+}
+
+/// A request without a key (pairing).
+func postJSON(_ url: URL, _ body: [String: Any], key: String? = nil, done: @escaping ([String: Any]?) -> Void) {
+  var req = URLRequest(url: url, timeoutInterval: 10)
+  req.httpMethod = "POST"
+  req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+  if let key = key { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+  req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+  URLSession.shared.dataTask(with: req) { data, _, _ in
+    let obj = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    DispatchQueue.main.async { done(obj) }
+  }.resume()
 }
 
 // MARK: - Privacy filter (same JavaScript as the hook, server and site; see FilterJS.swift)
@@ -315,19 +347,25 @@ func extractReply(_ texts: [String], prompt: String) -> (text: String, model: St
   return (lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), model, activity)
 }
 
-// MARK: - Global hotkey ⌃⌥D (no extra permission needed)
+// MARK: - Global hotkeys ⌃⌥D (go dark) and ⌃⌥L (go live / end). No extra permission needed.
 
-var onHotKey: (() -> Void)?
+var onHotKey: ((UInt32) -> Void)?
 
 func installHotKey() {
   var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-  InstallEventHandler(GetApplicationEventTarget(), { (_: EventHandlerCallRef?, _: EventRef?, _: UnsafeMutableRawPointer?) -> OSStatus in
-    DispatchQueue.main.async { onHotKey?() }
+  InstallEventHandler(GetApplicationEventTarget(), { (_: EventHandlerCallRef?, event: EventRef?, _: UnsafeMutableRawPointer?) -> OSStatus in
+    var hk = EventHotKeyID()
+    GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                      MemoryLayout<EventHotKeyID>.size, nil, &hk)
+    let which = hk.id
+    DispatchQueue.main.async { onHotKey?(which) }
     return noErr
   }, 1, &spec, nil, nil)
-  var ref: EventHotKeyRef?
-  let id = EventHotKeyID(signature: OSType(0x5455_4742), id: 1) // "TUGB"
-  RegisterEventHotKey(UInt32(kVK_ANSI_D), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &ref)
+  for (n, key) in [(UInt32(1), kVK_ANSI_D), (UInt32(2), kVK_ANSI_L)] {
+    var ref: EventHotKeyRef?
+    let id = EventHotKeyID(signature: OSType(0x5455_4742), id: n) // "TUGB"
+    RegisterEventHotKey(UInt32(key), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &ref)
+  }
 }
 
 // MARK: - The helper
@@ -340,6 +378,9 @@ final class Helper: NSObject, NSApplicationDelegate {
 
   // State
   var live = false
+  var sessionId: String? = nil
+  var sessionTitle: String? = nil
+  var swarms: [(slug: String, name: String)] = []
   var dark = false
   var paused = false
   var trusted = false
@@ -372,11 +413,24 @@ final class Helper: NSObject, NSApplicationDelegate {
   var lastActivity = ""
   var lastSentActivity = ""
 
+  // tugboat://pair?code=ABCD-EFGH, opened by the Connect button on the Build page.
+  func applicationWillFinishLaunching(_ note: Notification) {
+    NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(openLink(_:reply:)),
+                                                 forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+  }
+
+  @objc func openLink(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+    guard let s = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+          let c = URLComponents(string: s), c.scheme == "tugboat", c.host == "pair",
+          let code = c.queryItems?.first(where: { $0.name == "code" })?.value else { return }
+    pair(code)
+  }
+
   func applicationDidFinishLaunching(_ note: Notification) {
     status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     trusted = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
     sender.cfg = loadConfig()
-    onHotKey = { [weak self] in self?.toggleDark() }
+    onHotKey = { [weak self] which in which == 2 ? self?.toggleLive() : self?.toggleDark() }
     installHotKey()
     Timer.scheduledTimer(withTimeInterval: TICK, repeats: true) { [weak self] _ in self?.tick() }
     ping()
@@ -391,10 +445,17 @@ final class Helper: NSObject, NSApplicationDelegate {
     sender.cfg = loadConfig()
     guard sender.cfg != nil else { live = false; refreshMenu(); return }
     sender.post(["event": "ping"]) { [weak self] r in
-      guard let self = self else { return }
-      let wasLive = self.live
-      self.live = (r?["live"] as? Bool) ?? false
-      if wasLive != self.live { self.resetTyping(); self.refreshMenu() }
+      guard let self = self, let r = r else { return }
+      let wasLive = self.live, wasTitle = self.sessionTitle
+      self.live = (r["live"] as? Bool) ?? false
+      self.sessionId = r["session_id"] as? String
+      self.sessionTitle = r["title"] as? String
+      self.swarms = ((r["swarms"] as? [[String: Any]]) ?? []).compactMap {
+        guard let s = $0["slug"] as? String, let n = $0["name"] as? String else { return nil }
+        return (s, n)
+      }
+      if wasLive != self.live { self.resetTyping() }
+      if wasLive != self.live || wasTitle != self.sessionTitle { self.refreshMenu() }
     }
   }
 
@@ -594,6 +655,144 @@ final class Helper: NSObject, NSApplicationDelegate {
     if let s = sender.cfg?.site { NSWorkspace.shared.open(s) }
   }
 
+  @objc func openStream() {
+    guard let site = sender.cfg?.site else { return }
+    NSWorkspace.shared.open(sessionId.map { site.appendingPathComponent("s").appendingPathComponent($0) } ?? site)
+  }
+
+  // MARK: Pairing (one-click setup)
+
+  @objc func askForCode() {
+    let a = NSAlert()
+    a.messageText = "Connect to Tugboat"
+    a.informativeText = "On the Tugboat site, open Build and press Connect this Mac. If the button didn't open this app, type the code it shows."
+    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+    field.placeholderString = "ABCD-EFGH"
+    a.accessoryView = field
+    a.addButton(withTitle: "Connect")
+    a.addButton(withTitle: "Cancel")
+    a.window.initialFirstResponder = field
+    NSApp.activate(ignoringOtherApps: true)
+    if a.runModal() == .alertFirstButtonReturn { pair(field.stringValue) }
+  }
+
+  /// Ask whose code it is, confirm with the person, then trade the code for a key.
+  func pair(_ raw: String) {
+    let code = raw.uppercased().filter { $0.isLetter || $0.isNumber }
+    guard code.count == 8 else { alert("That code doesn't look right. It's 8 letters and numbers, like ABCD-EFGH."); return }
+    let url = DEFAULT_INGEST
+    postJSON(url, ["event": "pair", "code": code]) { [weak self] r in
+      guard let self = self else { return }
+      guard let name = r?["name"] as? String else {
+        self.alert((r?["error"] as? String).map { "Tugboat says: \($0). Make a new code on the Build page." } ?? "Couldn't reach Tugboat. Check your connection and try again.")
+        return
+      }
+      let handle = (r?["handle"] as? String).map { " (@\($0))" } ?? ""
+      let a = NSAlert()
+      a.messageText = "Connect this Mac as \(name)\(handle)?"
+      a.informativeText = "When you go live, what you do in Claude streams to Tugboat under this name. If this isn't you, press Cancel."
+        + (self.sender.cfg != nil ? "\n\nThis replaces the account this Mac is connected to now." : "")
+      a.addButton(withTitle: "Connect")
+      a.addButton(withTitle: "Cancel")
+      NSApp.activate(ignoringOtherApps: true)
+      guard a.runModal() == .alertFirstButtonReturn else { return }
+      let label = (Host.current().localizedName ?? "Mac").prefix(60)
+      postJSON(url, ["event": "pair", "code": code, "confirm": true, "label": "Mac helper: \(label)"]) { r in
+        guard let key = r?["key"] as? String, key.hasPrefix("tug_") else {
+          self.alert("That code expired or was already used. Make a new one on the Build page.")
+          return
+        }
+        saveConfig(url: url, key: key, site: DEFAULT_SITE)
+        Log.note("paired")
+        self.ping()
+        self.alert("Connected. Press ⌃⌥L (or Go live in the ferry menu) when you're ready to stream."
+          + (self.trusted ? "" : "\n\nOne more step: allow Tugboat Helper under Accessibility in System Settings, so it can read the Claude window."))
+        if !self.trusted { self.openAccessibility() }
+      }
+    }
+  }
+
+  // MARK: Going live from the menu bar
+
+  @objc func toggleLive() {
+    guard sender.cfg != nil else { askForCode(); return }
+    live ? endSession() : goLive()
+  }
+
+  /// The title of the Claude conversation in front, to suggest as the session title.
+  func claudeTitle() -> String {
+    for app in NSWorkspace.shared.runningApplications where app.bundleIdentifier.map(CLAUDE_APP_IDS.contains) == true {
+      let el = AXUIElementCreateApplication(app.processIdentifier)
+      if let w = axElement(el, kAXMainWindowAttribute as String), let t = axString(w, kAXTitleAttribute as String) {
+        let clean = t.replacingOccurrences(of: #"\s*[-–—|]\s*Claude$"#, with: "", options: .regularExpression)
+          .trimmingCharacters(in: .whitespaces)
+        if !clean.isEmpty, clean != "Claude" { return filter.scrub(clean).text }
+      }
+    }
+    return ""
+  }
+
+  @objc func goLive() {
+    let a = NSAlert()
+    a.messageText = "Go live on Tugboat"
+    a.informativeText = "What are you building? Teammates see this on Explore."
+    let field = NSTextField(frame: NSRect(x: 0, y: 30, width: 300, height: 24))
+    field.placeholderString = "A Slack bot that summarizes our standups"
+    field.stringValue = trusted ? claudeTitle() : ""
+    let who = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26), pullsDown: false)
+    who.addItem(withTitle: "Public: anyone at the company can watch")
+    for s in swarms { who.addItem(withTitle: "Private: only \(s.name)") }
+    let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 56))
+    box.addSubview(field)
+    box.addSubview(who)
+    a.accessoryView = box
+    a.addButton(withTitle: "Go live")
+    a.addButton(withTitle: "Cancel")
+    a.window.initialFirstResponder = field
+    NSApp.activate(ignoringOtherApps: true)
+    guard a.runModal() == .alertFirstButtonReturn else { return }
+    let title = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !title.isEmpty else { alert("Give it a title so teammates know what you're building."); return }
+    var body: [String: Any] = ["event": "go_live", "title": String(title.prefix(120)), "visibility": "public"]
+    let pick = who.indexOfSelectedItem
+    if pick > 0, pick - 1 < swarms.count {
+      body["visibility"] = "private"
+      body["swarm"] = swarms[pick - 1].slug
+    }
+    sender.post(body) { [weak self] r in
+      guard let self = self else { return }
+      guard (r?["live"] as? Bool) == true else {
+        self.alert((r?["error"] as? String).map { "Tugboat says: \($0)" } ?? "Couldn't go live. Check your connection and try again.")
+        return
+      }
+      self.live = true
+      self.sessionId = r?["session_id"] as? String
+      self.sessionTitle = r?["title"] as? String
+      self.resetTyping()
+      self.refreshMenu()
+      Log.note("went live from the menu")
+    }
+  }
+
+  @objc func endSession() {
+    let a = NSAlert()
+    a.messageText = "End your session?"
+    a.informativeText = "Claude keeps working as normal; Tugboat just stops showing it."
+    a.addButton(withTitle: "End session")
+    a.addButton(withTitle: "Keep going")
+    NSApp.activate(ignoringOtherApps: true)
+    guard a.runModal() == .alertFirstButtonReturn else { return }
+    sender.post(["event": "end"]) { [weak self] _ in
+      guard let self = self else { return }
+      self.live = false
+      self.sessionId = nil
+      self.sessionTitle = nil
+      self.resetTyping()
+      self.refreshMenu()
+      Log.note("ended from the menu")
+    }
+  }
+
   @objc func openAccessibility() {
     if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
       NSWorkspace.shared.open(u)
@@ -650,9 +849,9 @@ final class Helper: NSObject, NSApplicationDelegate {
   func refreshMenu() {
     let state: String
     let badge: String
-    if sender.cfg == nil { state = "Not set up: run the Tugboat setup command first"; badge = "!" }
+    if sender.cfg == nil { state = "Not connected to Tugboat yet"; badge = "!" }
     else if !trusted { state = "Needs Accessibility permission"; badge = "!" }
-    else if !live { state = "Not live: press Go live on the Tugboat site"; badge = "" }
+    else if !live { state = "Not live: nothing is shown"; badge = "" }
     else if paused { state = "Live, but paused here"; badge = "PAUSED" }
     else if dark { state = "Live and DARK: typing hidden"; badge = "DARK" }
     else { state = "Live: typing and replies stream as you work"; badge = "LIVE" }
@@ -666,6 +865,28 @@ final class Helper: NSObject, NSApplicationDelegate {
     let s = NSMenuItem(title: state, action: nil, keyEquivalent: "")
     s.isEnabled = false
     m.addItem(s)
+    if live, let t = sessionTitle {
+      let ti = NSMenuItem(title: "“\(t.prefix(48))”", action: nil, keyEquivalent: "")
+      ti.isEnabled = false
+      m.addItem(ti)
+    }
+    m.addItem(.separator())
+    if sender.cfg == nil {
+      let c = NSMenuItem(title: "Connect to Tugboat…", action: #selector(askForCode), keyEquivalent: "")
+      c.target = self
+      m.addItem(c)
+    } else if live {
+      let o = NSMenuItem(title: "Open my stream", action: #selector(openStream), keyEquivalent: "")
+      o.target = self
+      m.addItem(o)
+      let e = NSMenuItem(title: "End session (⌃⌥L)", action: #selector(endSession), keyEquivalent: "")
+      e.target = self
+      m.addItem(e)
+    } else {
+      let g = NSMenuItem(title: "Go live… (⌃⌥L)", action: #selector(goLive), keyEquivalent: "")
+      g.target = self
+      m.addItem(g)
+    }
     m.addItem(.separator())
     let d = NSMenuItem(title: dark ? "Stop going dark (⌃⌥D)" : "Go dark (⌃⌥D)", action: #selector(toggleDark), keyEquivalent: "")
     d.target = self
@@ -683,6 +904,11 @@ final class Helper: NSObject, NSApplicationDelegate {
       let a = NSMenuItem(title: "Grant Accessibility permission…", action: #selector(openAccessibility), keyEquivalent: "")
       a.target = self
       m.addItem(a)
+    }
+    if sender.cfg != nil {
+      let c = NSMenuItem(title: "Connect a different account…", action: #selector(askForCode), keyEquivalent: "")
+      c.target = self
+      m.addItem(c)
     }
     let lg = NSMenuItem(title: "Show diagnostic log", action: #selector(showLog), keyEquivalent: "")
     lg.target = self

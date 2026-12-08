@@ -1,7 +1,7 @@
 // Tugboat ingest: the only way prompts, answers and artifacts get into Tugboat.
 //
 // The Claude Code hook on a builder's machine POSTs here with their Tugboat key.
-// Nothing is broadcast unless the builder has gone live on the Tugboat site.
+// Nothing is broadcast unless the builder has gone live (on the site, or from the helper's ferry menu).
 // Every text is scrubbed again here, because a filter that only runs on the
 // builder's machine can be bypassed.
 //
@@ -36,7 +36,7 @@ const LANG: Record<string, string> = {
 };
 
 type Body = {
-  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity';
+  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity' | 'pair' | 'go_live' | 'end';
   claude_session_id?: string;
   /** Where it came from: the Claude Code hook, or the Mac helper reading the Claude app or claude.ai. */
   source?: 'claude-code' | 'claude-app' | 'claude-web';
@@ -55,6 +55,15 @@ type Body = {
   dark?: boolean;
   /** Claude's status line while it works, e.g. "Reviewing the tests · 11s" (Mac helper). */
   activity?: string;
+  /** Pairing: the code shown on the Build page. Without confirm, only says whose code it is. */
+  code?: string;
+  confirm?: boolean;
+  label?: string;
+  /** Going live from the Mac helper. */
+  title?: string;
+  visibility?: 'public' | 'private';
+  /** Private sessions: let everyone in this Swarm watch. */
+  swarm?: string;
 };
 
 /** Live typing goes out over a private Realtime broadcast: nothing is stored. */
@@ -89,10 +98,6 @@ function cleanPath(p: string) {
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'POST only' });
 
-  const auth = req.headers.get('authorization') ?? '';
-  const key = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!/^tug_[0-9a-f]{48}$/.test(key)) return json(401, { error: 'missing or malformed Tugboat key' });
-
   const raw = await req.text();
   if (raw.length > MAX_BODY) return json(413, { error: 'too large' });
   let body: Body;
@@ -106,6 +111,24 @@ Deno.serve(async (req) => {
     auth: { persistSession: false },
   });
 
+  // One-click setup: trade a pairing code from the Build page for a key. No key needed yet.
+  if (body.event === 'pair') {
+    const code = String(body.code ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    if (code.length !== 8) return json(400, { error: 'that code doesn’t look right' });
+    if (!body.confirm) {
+      const { data } = await db.rpc('pairing_code_owner', { p_code: code });
+      const who = (data as { display_name: string; handle: string }[] | null)?.[0];
+      return who ? json(200, { ok: true, name: who.display_name, handle: who.handle }) : json(404, { error: 'code expired or already used' });
+    }
+    const { data } = await db.rpc('redeem_pairing_code', { p_code: code, p_label: String(body.label ?? 'Mac').slice(0, 60) });
+    const got = (data as { key: string; display_name: string; handle: string }[] | null)?.[0];
+    return got ? json(200, { ok: true, key: got.key, name: got.display_name, handle: got.handle }) : json(404, { error: 'code expired or already used' });
+  }
+
+  const auth = req.headers.get('authorization') ?? '';
+  const key = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!/^tug_[0-9a-f]{48}$/.test(key)) return json(401, { error: 'missing or malformed Tugboat key' });
+
   const { data: keyRow } = await db
     .from('builder_keys')
     .select('id, user_id, revoked_at')
@@ -117,14 +140,52 @@ Deno.serve(async (req) => {
   // The builder's live session. Not live = nothing is shown to anyone.
   const { data: session } = await db
     .from('sessions')
-    .select('id, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark')
+    .select('id, title, visibility, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark')
     .eq('builder_id', keyRow.user_id)
     .eq('live', true)
     .order('started_at', { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  if (body.event === 'ping') return json(200, { ok: true, live: !!session, session_id: session?.id ?? null });
+  if (body.event === 'ping') {
+    // The helper's menu offers "Private: <Swarm>" for each Swarm you're in.
+    const { data: sw } = await db.from('swarm_members').select('swarms(slug, name)').eq('user_id', keyRow.user_id);
+    const swarms = ((sw ?? []) as unknown as { swarms: { slug: string; name: string } | null }[]).map((x) => x.swarms).filter(Boolean);
+    return json(200, {
+      ok: true, live: !!session, session_id: session?.id ?? null, title: session?.title ?? null,
+      visibility: session?.visibility ?? null, dark: session?.dark ?? false, swarms,
+    });
+  }
+
+  // Go live, or end, from the Mac helper's menu.
+  if (body.event === 'go_live') {
+    const title = scrub(String(body.title ?? '').trim()).text.slice(0, 120);
+    if (!title) return json(400, { error: 'say what you are building' });
+    const visibility = body.visibility === 'private' ? 'private' : 'public';
+    let members: string[] = [];
+    if (visibility === 'private' && body.swarm) {
+      const { data: s } = await db.from('swarms').select('id').eq('slug', String(body.swarm)).maybeSingle();
+      if (!s) return json(404, { error: 'no such Swarm' });
+      const { data: m } = await db.from('swarm_members').select('user_id').eq('swarm_id', s.id);
+      const ids = (m ?? []).map((x) => x.user_id as string);
+      if (!ids.includes(keyRow.user_id)) return json(403, { error: 'you are not in that Swarm' });
+      members = ids.filter((id) => id !== keyRow.user_id);
+    }
+    const stamp = new Date().toISOString();
+    await db.from('sessions').update({ live: false, ended_at: stamp, updated_at: stamp }).eq('builder_id', keyRow.user_id).eq('live', true);
+    const { data: made, error } = await db.from('sessions').insert({ builder_id: keyRow.user_id, title, visibility }).select('id').single();
+    if (error || !made) return json(500, { error: 'could not go live' });
+    if (members.length) await db.from('session_members').insert(members.map((user_id) => ({ session_id: made.id, user_id })));
+    return json(200, { ok: true, live: true, session_id: made.id, title, visibility });
+  }
+  if (body.event === 'end') {
+    if (session) {
+      const stamp = new Date().toISOString();
+      await db.from('sessions').update({ live: false, ended_at: stamp, updated_at: stamp }).eq('id', session.id);
+      await broadcast(session.id, 'draft', { text: '', pasting: false, at: Date.now() });
+    }
+    return json(200, { ok: true, live: false });
+  }
   if (!session) return json(202, { ok: true, live: false, note: 'not live on Tugboat; nothing was shown' });
 
   const now = new Date().toISOString();

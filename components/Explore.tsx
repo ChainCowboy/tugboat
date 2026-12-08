@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import { useLiveSessions, useSession, useTyping, type Session } from './data';
 import RichText, { Inline } from './RichText';
+import { sound } from './sound';
 import { ago, Avatar, dur, NotConfigured, pad2, prettyModel, useKeys, usePeople, useTick } from './ui';
 
 type Builder = { user_id: string; display_name: string; handle: string; published: number; stars: number };
@@ -90,6 +91,7 @@ export default function Explore() {
   const go = (n: number) => {
     if (!list.length) return;
     const next = (n + list.length) % list.length;
+    if (next !== idx) sound.tick();
     setI(next);
     track.current?.children[next]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   };
@@ -104,7 +106,7 @@ export default function Explore() {
       const d = Math.abs(h.offsetLeft + h.offsetWidth / 2 - mid);
       if (d < dist) { dist = d; best = k; }
     });
-    if (best !== idx) setI(best);
+    if (best !== idx) { sound.tick(); setI(best); }
   };
   useKeys(
     {

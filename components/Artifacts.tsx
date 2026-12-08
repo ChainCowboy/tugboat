@@ -30,7 +30,19 @@ function highlight(a: Artifact): string[] {
   return out;
 }
 
-export default function Artifacts({ items, isFresh, onPublish }: { items: Artifact[]; isFresh: (id: string) => boolean; onPublish?: (a: Artifact) => void }) {
+type Props = {
+  items: Artifact[];
+  isFresh: (id: string) => boolean;
+  /** Builder only: publish the open file (L). */
+  onPublish?: (a: Artifact) => void;
+  /** Builder only: publish something made in the Claude app or claude.ai, by its share link (J). */
+  onPublishLink?: () => void;
+  /** Extra line under each file, e.g. which session it came from. */
+  sub?: (a: Artifact) => string;
+  empty?: string;
+};
+
+export default function Artifacts({ items, isFresh, onPublish, onPublishLink, sub, empty }: Props) {
   const [sel, setSel] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const cur = items.find((a) => a.id === sel) ?? items[0];
@@ -44,10 +56,16 @@ export default function Artifacts({ items, isFresh, onPublish }: { items: Artifa
     const i = Math.max(0, items.findIndex((a) => a.id === cur?.id));
     setSel(items[(i + d + items.length) % items.length].id);
   };
-  useKeys({ ']': () => step(1), '[': () => step(-1), p: () => isHtml && setPreview((v) => !v), l: () => cur && onPublish?.(cur) }, [items, cur?.id, isHtml, onPublish]);
+  useKeys({ ']': () => step(1), '[': () => step(-1), p: () => isHtml && setPreview((v) => !v), l: () => cur && onPublish?.(cur), j: () => onPublishLink?.() }, [items, cur?.id, isHtml, onPublish, onPublishLink]);
 
   if (!items.length) {
-    return <div className="empty"><h2>No artifacts yet</h2><p>Files Claude writes or edits in this session show up here as it works.</p></div>;
+    return (
+      <div className="empty">
+        <h2>No artifacts yet</h2>
+        <p>{empty ?? 'Files Claude writes or edits in this session show up here as it works.'}</p>
+        {onPublishLink && <button className="btn" onClick={onPublishLink}>Publish a claude.ai artifact by link <kbd>J</kbd></button>}
+      </div>
+    );
   }
   return (
     <div className="arts">
@@ -55,9 +73,16 @@ export default function Artifacts({ items, isFresh, onPublish }: { items: Artifa
         {items.map((a) => (
           <button key={a.id} role="option" aria-selected={a.id === cur?.id} onClick={() => setSel(a.id)}>
             <span className={`path ${isFresh(a.id) ? 'fresh' : ''}`}>{a.path}</span>
+            {sub && <span className="lbl asub">{sub(a)}</span>}
             <span className="lbl">{a.edits > 1 ? `${a.edits} edits` : 'new'} · {ago(a.updated_at)}{a.last_prompt_n ? ` · after #${String(a.last_prompt_n).padStart(2, '0')}` : ''}</span>
           </button>
         ))}
+        {onPublishLink && (
+          <button className="alink" onClick={onPublishLink}>
+            <span className="path">+ Publish a claude.ai artifact</span>
+            <span className="lbl">Made in the Claude app? Paste its share link. <kbd>J</kbd></span>
+          </button>
+        )}
       </div>
       {cur && (
         <div className="aview">
