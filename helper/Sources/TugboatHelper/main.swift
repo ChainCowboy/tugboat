@@ -3,8 +3,7 @@
 // It reads the Claude window with macOS's Accessibility permission (the same one screen readers use):
 // the message box while you type, and the conversation as Claude replies. It reads nothing outside
 // Claude, sends nothing unless you're live on the Tugboat site, and everything it sends is:
-//   - delayed 1 second, a cushion on top of masking half-typed secrets before any viewer sees them,
-//   - scrubbed by the same filter as the rest of Tugboat (with half-typed secrets masked),
+//   - scrubbed on this Mac by the same filter as the rest of Tugboat, with half-typed secrets masked,
 //   - hidden entirely while you're "dark" (⌃⌥D), and never shown live when you paste.
 import AppKit
 import ApplicationServices
@@ -13,11 +12,14 @@ import JavaScriptCore
 
 // MARK: - Settings
 
-let DELAY: TimeInterval = 1.0             // viewers see typing and replies this far behind
-let TICK: TimeInterval = 0.25             // how often the Claude window is read
-let SNAPSHOT_EVERY: TimeInterval = 0.5    // how often a typing snapshot is queued
-let REPLY_READ_EVERY: TimeInterval = 1.0  // how often the conversation is read while Claude replies
-let REPLY_SEND_EVERY: TimeInterval = 2.0  // most often a partial reply is sent
+// No added delay: privacy comes from masking, not waiting. A word that could be the start of a key or
+// password is hidden until it is complete and scrubbed; pastes never stream; everything is scrubbed here
+// before it is sent. Raise DELAY to add a cushion on top.
+let DELAY: TimeInterval = 0.0             // extra time viewers are kept behind
+let TICK: TimeInterval = 0.1              // how often the Claude window is read
+let SNAPSHOT_EVERY: TimeInterval = 0.1    // how often a typing snapshot is taken
+let REPLY_READ_EVERY: TimeInterval = 0.75 // how often the conversation is read while Claude replies
+let REPLY_SEND_EVERY: TimeInterval = 0.75 // most often a partial reply is sent
 let REPLY_DONE_AFTER: TimeInterval = 5.0  // reply unchanged this long = Claude has finished
 let CONFIRM_WITHIN: TimeInterval = 6.0    // a sent prompt must show up in the conversation within this
 let PASTE_JUMP = 8                        // more characters than this at once = pasted, not typed
@@ -82,11 +84,13 @@ final class Sender {
   var cfg: Config?
   private var busy = Set<String>()
 
-  /// `lane`: at most one request per lane at a time; extra ones are dropped (for typing and partial replies).
-  func post(_ body: [String: Any], lane: String? = nil, done: (([String: Any]?) -> Void)? = nil) {
-    guard let cfg = cfg, let data = try? JSONSerialization.data(withJSONObject: body) else { done?(nil); return }
+  /// `lane`: at most one request per lane at a time (typing, partial replies). Returns false when the lane
+  /// is busy, so the caller keeps the newest text and tries again on the next tick.
+  @discardableResult
+  func post(_ body: [String: Any], lane: String? = nil, done: (([String: Any]?) -> Void)? = nil) -> Bool {
+    guard let cfg = cfg, let data = try? JSONSerialization.data(withJSONObject: body) else { done?(nil); return false }
     if let lane = lane {
-      if busy.contains(lane) { done?(nil); return }
+      if busy.contains(lane) { return false }
       busy.insert(lane)
     }
     var req = URLRequest(url: cfg.url, timeoutInterval: 8)
@@ -101,6 +105,7 @@ final class Sender {
         done?(obj)
       }
     }.resume()
+    return true
   }
 }
 
@@ -436,7 +441,8 @@ final class Helper: NSObject, NSApplicationDelegate {
     }
   }
 
-  /// Send the newest typing snapshot that is at least DELAY old.
+  /// Send the newest typing snapshot that is at least DELAY old. If the last send is still on its way,
+  /// keep that snapshot and try again next tick, so the final state of what you typed always arrives.
   func flushDraft(now: Date) {
     guard !dark else { draftQueue.removeAll(); return }
     var ready: (at: Date, text: String, pasting: Bool)?
@@ -445,8 +451,11 @@ final class Helper: NSObject, NSApplicationDelegate {
     }
     guard let r = ready else { return }
     if let last = lastSentDraft, last.text == r.text, last.pasting == r.pasting { return }
-    lastSentDraft = (r.text, r.pasting)
-    sender.post(["event": "draft", "draft": ["text": r.text, "pasting": r.pasting]], lane: "draft")
+    if sender.post(["event": "draft", "draft": ["text": r.text, "pasting": r.pasting]], lane: "draft") {
+      lastSentDraft = (r.text, r.pasting)
+    } else {
+      draftQueue.insert(r, at: 0)
+    }
   }
 
   func followPromptAndReply(_ t: Target, now: Date) {
@@ -501,8 +510,11 @@ final class Helper: NSObject, NSApplicationDelegate {
     var act: String?
     while let first = activityQueue.first, now.timeIntervalSince(first.at) >= DELAY { act = activityQueue.removeFirst().text }
     if let a = act, a != lastSentActivity {
-      lastSentActivity = a
-      sender.post(["event": "activity", "activity": a.isEmpty ? "" : filter.live(a)], lane: "activity")
+      if sender.post(["event": "activity", "activity": a.isEmpty ? "" : filter.live(a)], lane: "activity") {
+        lastSentActivity = a
+      } else {
+        activityQueue.insert((now, a), at: 0)
+      }
     }
     let quietFor = now.timeIntervalSince(replyChangedAt)
     if (!replyText.isEmpty && quietFor >= max(REPLY_DONE_AFTER, DELAY)) || now.timeIntervalSince(replyStartedAt) > 600 {
@@ -513,10 +525,9 @@ final class Helper: NSObject, NSApplicationDelegate {
     var ready: (at: Date, text: String)?
     while let first = replyQueue.first, now.timeIntervalSince(first.at) >= DELAY { ready = replyQueue.removeFirst() }
     guard let r = ready, !r.text.isEmpty else { return }
-    lastReplySent = now
     var body: [String: Any] = ["event": "response", "partial": true, "response": filter.live(r.text)]
     if let m = replyModel { body["model"] = m }
-    sender.post(body, lane: "reply")
+    if sender.post(body, lane: "reply") { lastReplySent = now } else { replyQueue.insert(r, at: 0) }
   }
 
   func finishReply() {
@@ -626,7 +637,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     else if !live { state = "Not live: press Go live on the Tugboat site"; badge = "" }
     else if paused { state = "Live, but paused here"; badge = "PAUSED" }
     else if dark { state = "Live and DARK: typing hidden"; badge = "DARK" }
-    else { state = "Live: typing and replies stream 1 s behind"; badge = "LIVE" }
+    else { state = "Live: typing and replies stream as you work"; badge = "LIVE" }
 
     if let b = status.button {
       b.image = NSImage(systemSymbolName: "ferry", accessibilityDescription: "Tugboat")
