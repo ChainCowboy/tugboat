@@ -14,8 +14,9 @@ export default function Login() {
   };
   return (
     <main className="empty" style={{ minHeight: '100vh' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 700, fontSize: 22, color: 'var(--ink)' }}><Brand />Tugboat</div>
-      <p style={{ maxWidth: 420 }}>Watch teammates build with Claude Code, suggest the next prompt, and vouch for what they ship.</p>
+      <span className="flourish">Welcome aboard</span>
+      <div className="brand" style={{ fontSize: 'clamp(40px, 8vw, 72px)', gap: 16 }}><Brand />Tugboat</div>
+      <p style={{ maxWidth: 440 }}>Watch teammates build with Claude, suggest the next prompt, and vouch for what they ship.</p>
       <button className="btn pri" onClick={go} disabled={busy}>{busy ? 'Opening Google…' : 'Sign in with Google'}</button>
       {err && <p style={{ color: 'var(--acc)' }}>Sign-in failed: {err}</p>}
     </main>

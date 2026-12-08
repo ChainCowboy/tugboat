@@ -34,13 +34,15 @@ export const SHORTCUTS: [string, string][] = [
 ];
 
 export function Brand() {
+  // A neon-tube tugboat under an eight-point star: original drawing, in the sign's colors.
   return (
-    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M3 20h26l-3 6H7z" fill="var(--acc)" />
-      <rect x="10" y="12" width="11" height="8" rx="1" fill="var(--ink)" />
-      <rect x="13" y="7" width="4" height="5" fill="var(--ink)" />
-      <rect x="12" y="14" width="3" height="3" fill="var(--bg)" />
-      <rect x="16.5" y="14" width="3" height="3" fill="var(--bg)" />
+    <svg width="30" height="30" viewBox="0 0 32 32" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M24 3.5v6M21 6.5h6M22 4.5l4 4M26 4.5l-4 4" stroke="var(--gold)" strokeWidth="1.4" />
+      <path d="M3 20h26l-3.5 6h-19z" stroke="var(--acc)" strokeWidth="1.8" />
+      <path d="M9 20v-7h10v7" stroke="var(--blue)" strokeWidth="1.8" />
+      <path d="M12 13V9h4v4" stroke="var(--blue)" strokeWidth="1.8" />
+      <circle cx="12.5" cy="16.5" r="1.1" fill="var(--bulb)" />
+      <circle cx="16" cy="16.5" r="1.1" fill="var(--bulb)" />
     </svg>
   );
 }

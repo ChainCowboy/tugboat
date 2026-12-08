@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
+import '@fontsource/monoton';
+import '@fontsource/yellowtail';
 import { Providers } from '@/components/ui';
 import Shell from '@/components/Shell';
 import './globals.css';
