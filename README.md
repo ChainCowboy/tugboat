@@ -40,6 +40,11 @@ Nothing is shown unless the builder has pressed **Go live** on the site, and `no
    ```
    `deploy:ingest` copies the privacy filter into the function, then deploys it with JWT checks off.
 
+   **No terminal?** Paste it in the browser instead: Supabase → Edge Functions → Deploy a new function →
+   Via Editor. Name it `ingest`, replace the starter code with all of `supabase/dashboard/ingest.ts`
+   (a one-file build of the same function), deploy, then open the function's **Details** and turn **off**
+   "Verify JWT". After changing the function or the filter, run `npm run bundle:ingest` and commit.
+
 ### 2. Vercel
 
 1. Import this GitHub repo as a new project (framework: Next.js; defaults are fine).
