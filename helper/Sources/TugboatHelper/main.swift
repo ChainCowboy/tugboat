@@ -232,7 +232,13 @@ func readDraft(_ t: Target) -> String? {
   var el: AXUIElement? = focused
   var hops = 0
   while let cur = el, hops < 60 {
-    if CFEqual(cur, t.web) { return axString(focused, kAXValueAttribute as String) ?? "" }
+    if CFEqual(cur, t.web) {
+      let value = axString(focused, kAXValueAttribute as String) ?? ""
+      // An "empty" message box can still hold a stray line break, or report its placeholder as its value.
+      if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "" }
+      if let ph = axString(focused, kAXPlaceholderValueAttribute as String), !ph.isEmpty, value == ph { return "" }
+      return value
+    }
     el = axElement(cur, kAXParentAttribute as String)
     hops += 1
   }
@@ -350,6 +356,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   var lastSnapshotAt = Date.distantPast
   var lastSentDraft: (text: String, pasting: Bool)? = nil
   var source: Source = .app
+  var sawBox = false
 
   // Sending a prompt, then following the reply
   var pendingPrompt: (text: String, at: Date, wpm: Int?)? = nil
@@ -405,7 +412,15 @@ final class Helper: NSObject, NSApplicationDelegate {
 
     if let t = finder.current() {
       source = t.source
-      if let draft = readDraft(t) { observeDraft(draft, now: now) }
+      if let draft = readDraft(t) {
+        if !sawBox { sawBox = true; Log.note("message box found") }
+        observeDraft(draft, now: now)
+      } else if lastDraft.count >= 2 {
+        // The cursor left the box with text in it: often it moves when you press Enter.
+        // Only counts if that text then shows up in the conversation.
+        Log.note("message box lost focus with \(lastDraft.count) characters in it")
+        observeDraft("", now: now)
+      }
       followPromptAndReply(t, now: now)
     }
     flushDraft(now: now)
@@ -420,8 +435,11 @@ final class Helper: NSObject, NSApplicationDelegate {
       lastKeyAt = now
       typedChars += delta
     }
-    // Sent: the box went from text to empty in one step, and wasn't just cleared long ago.
-    if draft.isEmpty && lastDraft.count >= 2 && now.timeIntervalSince(lastDraftAt) < 1.0 {
+    if draft.isEmpty && lastDraft.count >= 2 {
+      Log.note("message box emptied (\(lastDraft.count) characters, \(String(format: "%.1f", now.timeIntervalSince(lastDraftAt))) s after last change)")
+    }
+    // Sent: the box went from text to empty, and wasn't just cleared long ago.
+    if draft.isEmpty && lastDraft.count >= 2 && now.timeIntervalSince(lastDraftAt) < 3.0 {
       let wpm: Int? = (typedChars >= 20 && typingSeconds > 2) ? Int((Double(typedChars) / 5.0) / (typingSeconds / 60.0)) : nil
       pendingPrompt = (lastDraft, now, wpm)
       Log.note("send detected (\(lastDraft.count) characters)")
