@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { sb } from '@/lib/supabase';
-import { useSession, type Chat, type Prompt, type Session } from './data';
+import { useSession, useTyping, type Chat, type Prompt, type Session } from './data';
 import Artifacts from './Artifacts';
 import { dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI } from './ui';
 
@@ -110,7 +110,7 @@ function ChatRail({ sessionId, chat, builder }: { sessionId: string; chat: Chat[
 export function Stats({ s }: { s: Session }) {
   return (
     <div className="stats">
-      <div><span className="lbl">Typing speed (est.)</span><span className="stat">{s.wpm ?? '—'} <small>wpm</small></span></div>
+      <div><span className="lbl">{s.wpm_source === 'keystrokes' ? 'Typing speed' : 'Typing speed (est.)'}</span><span className="stat">{s.wpm ?? '—'} <small>wpm</small></span></div>
       <div><span className="lbl">Session prompts</span><span className="stat">{s.prompt_count}</span></div>
       <div><span className="lbl">Model</span><span className="stat word">{prettyModel(s.model)}</span></div>
     </div>
@@ -120,6 +120,7 @@ export function Stats({ s }: { s: Session }) {
 export default function SessionView({ id, mode, actions, nextBar }: Props) {
   useTick(15000);
   const { session: s, prompts, artifacts, chat, loaded, isFresh } = useSession(id);
+  const draft = useTyping(id);
   const name = useNames([s?.builder_id]);
   const [tab, setTab] = useState<'feed' | 'arts'>('feed');
   const log = useRef<HTMLDivElement>(null);
@@ -143,6 +144,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
             <span className="kicker">
               {s.live ? <><span className="live" /> {mode === 'build' ? "You're live" : 'Live'} · {dur(s.started_at)}</> : <>Ended {ago(s.updated_at)}</>}
               <span className="pill">{s.visibility === 'private' ? 'Private' : 'Public'}</span>
+              {s.dark && <span className="pill dark">Dark: typing hidden</span>}
             </span>
             <h1>{s.title}</h1>
             <span className="mute">{name(s.builder_id)}</span>
@@ -170,6 +172,18 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
             </div>
           ) : (
             <Artifacts items={artifacts} isFresh={isFresh} />
+          )}
+          {!cur && tab === 'feed' && (draft || s.dark) && (
+            <div className="l3 typing">
+              <div className="tag"><span>{s.dark ? 'Dark' : 'Typing'}</span><b>{s.dark ? '— —' : `#${pad2(prompts.length + 1)}`}</b></div>
+              <div className="txt">
+                <span className="lbl">{name(s.builder_id)} · 3 s delay</span>
+                <span className="draft">
+                  {s.dark ? 'Typing is hidden for a moment.' : draft?.pasting ? 'Pasting… shown once it’s sent and scrubbed.' : draft?.text.slice(-160)}
+                  {!s.dark && <span className="caret" aria-hidden="true" />}
+                </span>
+              </div>
+            </div>
           )}
           {cur && tab === 'feed' && (
             <div className="l3" key={cur.id}>

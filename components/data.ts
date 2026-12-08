@@ -6,6 +6,7 @@ export type Session = {
   id: string; builder_id: string; title: string; visibility: 'public' | 'private'; live: boolean;
   started_at: string; updated_at: string; model: string | null; wpm: number | null; prompt_count: number;
   held_count: number; playlist_name: string | null; playlist_url: string | null;
+  dark: boolean; wpm_source: 'estimate' | 'keystrokes';
 };
 export type Prompt = {
   id: string; session_id: string; n: number; text: string; held: boolean; response: string | null;
@@ -15,6 +16,43 @@ export type Artifact = {
   id: string; session_id: string; path: string; language: string | null; content: string; bytes: number;
   edits: number; last_prompt_n: number | null; updated_at: string;
 };
+export type Draft = { text: string; pasting: boolean; dark?: boolean; at: number };
+
+/**
+ * Live typing from the Mac helper, over a private Realtime broadcast (never stored).
+ * Already 3 seconds behind and scrubbed by the time it arrives.
+ */
+export function useTyping(id: string | null) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  useEffect(() => {
+    setDraft(null);
+    if (!id || !configured) return;
+    const db = sb();
+    let ch: ReturnType<typeof db.channel> | null = null;
+    let stale: ReturnType<typeof setTimeout> | null = null;
+    let alive = true;
+    (async () => {
+      await db.realtime.setAuth(); // lets Realtime check this viewer may watch the session
+      if (!alive) return;
+      ch = db
+        .channel(`typing:${id}`, { config: { private: true } })
+        .on('broadcast', { event: 'draft' }, ({ payload }) => {
+          const d = payload as Draft;
+          setDraft(d.text || d.pasting ? d : null);
+          if (stale) clearTimeout(stale);
+          stale = setTimeout(() => setDraft(null), 20_000); // the builder walked away mid-sentence
+        })
+        .subscribe();
+    })();
+    return () => {
+      alive = false;
+      if (stale) clearTimeout(stale);
+      if (ch) db.removeChannel(ch);
+    };
+  }, [id]);
+  return draft;
+}
+
 export type Chat = { id: string; session_id: string; user_id: string; body: string; is_suggestion: boolean; used: boolean; created_at: string };
 
 const STALE_MS = 30 * 60_000;

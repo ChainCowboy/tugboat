@@ -564,6 +564,25 @@ function scrub(text, opts = {}) {
   return { text: outText, redactions, risk, hold: holdReasons.length > 0, holdReasons };
 }
 
+// supabase/functions/_shared/live.ts
+var MASK = "\u2592\u2592\u2592";
+var KEY_START = /^(sk-|sk_|rk_|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[abprse]-|AKIA|ASIA|AIza|ya29\.|eyJ|SG\.|npm_|pypi-|whsec_|tug_|AC[0-9a-f]{4}|-----BEGIN|BEGIN)/i;
+var ASSIGNMENT = /(pass(word|wd|phrase)?|secret|token|api[_-]?key|apikey|private[_-]?key|access[_-]?key|auth)\s*["']?\s*[:=]\s*["']?\S*$/i;
+function looksRisky(tail, before) {
+  if (KEY_START.test(tail)) return true;
+  if (ASSIGNMENT.test(before.slice(-80))) return true;
+  if (tail.length >= 10 && /[a-z]/i.test(tail) && /\d/.test(tail) && !/[\/\\.:@]/.test(tail) && !/^\d+$/.test(tail)) return true;
+  return false;
+}
+function liveText(text, opts) {
+  let t = scrub(text, opts).text;
+  const pem = t.search(/-----BEGIN [A-Z ]*PRIVATE KEY-----/);
+  if (pem >= 0) t = t.slice(0, pem) + MASK;
+  const m = t.match(/(\S+)$/);
+  if (m && looksRisky(m[1], t)) t = t.slice(0, t.length - m[1].length) + MASK;
+  return t;
+}
+
 // supabase/functions/ingest/index.ts
 var MAX_BODY = 6e5;
 var MAX_PROMPT = 2e4;
@@ -617,6 +636,19 @@ var LANG = {
   svelte: "xml",
   txt: "plaintext"
 };
+async function broadcast(sessionId, event, payload) {
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const topic = encodeURIComponent(`typing:${sessionId}`);
+  try {
+    await fetch(`${url}/realtime/v1/api/broadcast/${topic}/events/${event}?private=true`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+  } catch {
+  }
+}
 var json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 async function sha256Hex(s) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -644,14 +676,31 @@ Deno.serve(async (req) => {
   const { data: keyRow } = await db.from("builder_keys").select("id, user_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!keyRow || keyRow.revoked_at) return json(401, { error: "unknown or revoked key" });
   await db.from("builder_keys").update({ last_used_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", keyRow.id);
-  const { data: session } = await db.from("sessions").select("id, prompt_count, held_count, wpm, claude_session_id").eq("builder_id", keyRow.user_id).eq("live", true).order("started_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: session } = await db.from("sessions").select("id, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark").eq("builder_id", keyRow.user_id).eq("live", true).order("started_at", { ascending: false }).limit(1).maybeSingle();
   if (body.event === "ping") return json(200, { ok: true, live: !!session, session_id: session?.id ?? null });
   if (!session) return json(202, { ok: true, live: false, note: "not live on Tugboat; nothing was shown" });
   const now = (/* @__PURE__ */ new Date()).toISOString();
+  if (body.event === "draft") {
+    if (session.dark) return json(200, { ok: true, live: true, dark: true });
+    const pasting = !!body.draft?.pasting;
+    const text = pasting ? "" : liveText(String(body.draft?.text ?? "").slice(-2e3));
+    await broadcast(session.id, "draft", { text, pasting, at: Date.now() });
+    return json(200, { ok: true, live: true });
+  }
+  if (body.event === "dark") {
+    const dark = !!body.dark;
+    await db.from("sessions").update({ dark, updated_at: now }).eq("id", session.id);
+    await broadcast(session.id, "draft", { text: "", pasting: false, dark, at: Date.now() });
+    return json(200, { ok: true, live: true, dark });
+  }
   if (body.event === "prompt") {
     const text = String(body.prompt ?? "").slice(0, MAX_PROMPT);
     const f = scrub(text);
     const held = !!body.held || f.hold;
+    const { data: recent } = await db.from("prompts").select("text, created_at").eq("session_id", session.id).order("n", { ascending: false }).limit(1).maybeSingle();
+    if (recent && !held && recent.text === f.text && Date.now() - new Date(recent.created_at).getTime() < 3e4) {
+      return json(200, { ok: true, live: true, duplicate: true });
+    }
     const n = session.prompt_count + 1;
     await db.from("prompts").update({ status: "done" }).eq("session_id", session.id).eq("status", "working");
     const { error } = await db.from("prompts").insert({
@@ -663,25 +712,35 @@ Deno.serve(async (req) => {
       status: "working"
     });
     if (error) return json(500, { error: "could not save prompt" });
+    await broadcast(session.id, "draft", { text: "", pasting: false, sent: true, at: Date.now() });
     let wpm = session.wpm;
+    let wpmSource = session.wpm_source ?? "estimate";
     if (typeof body.wpm === "number" && body.wpm > 5 && body.wpm < 220) {
-      wpm = wpm ? Math.round(wpm * 0.5 + body.wpm * 0.5) : Math.round(body.wpm);
+      const measured = body.wpm_source === "keystrokes";
+      if (measured || wpmSource !== "keystrokes") {
+        const prev = measured === (wpmSource === "keystrokes") ? wpm : null;
+        wpm = prev ? Math.round(prev * 0.5 + body.wpm * 0.5) : Math.round(body.wpm);
+        wpmSource = measured ? "keystrokes" : "estimate";
+      }
     }
     await db.from("sessions").update({
       prompt_count: n,
       held_count: session.held_count + (held ? 1 : 0),
       wpm,
+      wpm_source: wpmSource,
       updated_at: now,
       claude_session_id: body.claude_session_id?.slice(0, 100) ?? session.claude_session_id
     }).eq("id", session.id);
     return json(200, { ok: true, live: true, n, held, redactions: f.redactions.length });
   }
   if (body.event === "response") {
-    const f = scrub(String(body.response ?? "").slice(0, MAX_RESPONSE));
+    const raw2 = String(body.response ?? "").slice(0, MAX_RESPONSE);
+    const f = body.partial ? { text: liveText(raw2) } : scrub(raw2);
     const model = body.model ? String(body.model).slice(0, 60) : null;
     const { data: last } = await db.from("prompts").select("id").eq("session_id", session.id).order("n", { ascending: false }).limit(1).maybeSingle();
     if (last) {
-      await db.from("prompts").update({ response: f.text, model, status: "done", responded_at: now }).eq("id", last.id);
+      const done = !body.partial;
+      await db.from("prompts").update(done ? { response: f.text, model, status: "done", responded_at: now } : { response: f.text, ...model ? { model } : {} }).eq("id", last.id).in("status", done ? ["working", "done"] : ["working"]);
     }
     await db.from("sessions").update({ model: model ?? void 0, updated_at: now }).eq("id", session.id);
     return json(200, { ok: true, live: true });

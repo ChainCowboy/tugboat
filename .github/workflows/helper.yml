@@ -1,0 +1,27 @@
+# Builds the Mac helper on a real Mac for every change to it, and keeps a downloadable copy.
+name: Mac helper
+on:
+  push:
+    paths: ['helper/**', 'packages/filter/**', '.github/workflows/helper.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        working-directory: helper
+        run: swift build -c release
+      - name: Package app
+        working-directory: helper
+        run: |
+          APP="Tugboat Helper.app"
+          mkdir -p "$APP/Contents/MacOS"
+          cp .build/release/TugboatHelper "$APP/Contents/MacOS/TugboatHelper"
+          cp Info.plist "$APP/Contents/Info.plist"
+          codesign --force --sign - "$APP"
+          ditto -c -k --keepParent "$APP" TugboatHelper.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TugboatHelper
+          path: helper/TugboatHelper.zip

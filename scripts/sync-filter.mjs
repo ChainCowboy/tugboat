@@ -1,5 +1,5 @@
 // Copies the one privacy filter into the edge function's shared folder.
-// Run `npm run sync:filter` after changing packages/filter/filter.ts.
+// Run `npm run sync:filter` after changing anything in packages/filter.
 import { copyFileSync } from 'node:fs';
-copyFileSync('packages/filter/filter.ts', 'supabase/functions/_shared/filter.ts');
-console.log('filter synced to supabase/functions/_shared/filter.ts');
+for (const f of ['filter.ts', 'live.ts']) copyFileSync(`packages/filter/${f}`, `supabase/functions/_shared/${f}`);
+console.log('filter synced to supabase/functions/_shared/');

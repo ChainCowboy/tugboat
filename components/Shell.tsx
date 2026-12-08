@@ -97,7 +97,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         {HINTS[area].map(([k, t]) => (
           <span key={k}><kbd>{k}</kbd> {t}</span>
         ))}
-        <span style={{ marginLeft: 'auto' }}>Typing speed is an estimate from prompt length and time between prompts.</span>
+        <span style={{ marginLeft: 'auto' }}>Typing and replies from the Claude app stream 3 s behind, scrubbed. Typing speed is measured for app builders and estimated for Claude Code.</span>
       </footer>
     </>
   );

@@ -9,5 +9,5 @@ supabase/.temp
 
 # Generated: built on deploy
 public/tugboat.mjs
-supabase/functions/_shared/filter.ts
+supabase/functions/_shared/
 package-lock.json

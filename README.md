@@ -39,6 +39,8 @@ Nothing is shown unless the builder has pressed **Go live** on the site, and `no
    npm run deploy:ingest
    ```
    `deploy:ingest` copies the privacy filter into the function, then deploys it with JWT checks off.
+7. **Live typing** (for the Mac helper): run `supabase/migrations/20261208100000_live_typing.sql` in the SQL Editor
+   too. It's safe to run more than once.
 
    **No terminal?** Paste it in the browser instead: Supabase → Edge Functions → Deploy a new function →
    Via Editor. Name it `ingest`, replace the starter code with all of `supabase/dashboard/ingest.ts`
@@ -66,6 +68,29 @@ downloads `tugboat.mjs` from your Tugboat site, asks for the key, and adds three
 | `node ~/.tugboat/tugboat.mjs uninstall` | Removes the hooks |
 
 ---
+
+### 4. Stream from the Claude app or claude.ai (Mac helper, optional)
+
+The hooks cover Claude Code. To stream from the **Claude desktop app** or **claude.ai in Chrome, Arc, Brave,
+Edge or Safari**, including live typing, each builder installs the Tugboat Helper (Mac only for now):
+
+```bash
+git clone https://github.com/ChainCowboy/tugboat.git && cd tugboat/helper && ./install.sh
+```
+
+It builds on your Mac (macOS asks once to install Apple's free command line tools), puts **Tugboat Helper** in
+`~/Applications`, and shows a ferry icon in the menu bar. Turn it on under System Settings → Privacy & Security →
+Accessibility. Teammates who'd rather not build it can download the app from this repo's **Actions** tab
+("Mac helper" → latest run → TugboatHelper) and approve the "unidentified developer" warning once.
+
+- Reads only the front Claude window: the message box as you type and the conversation as Claude replies.
+- Sends nothing unless you're live on the site.
+- **Everything is 3 seconds behind**, typing and replies alike, so the filter sees a secret before any viewer.
+  Half-typed keys and passwords show as `▒▒▒`; pasted text never streams live.
+- **Go dark: ⌃⌥D** (or the menu). Typing stops streaming and viewers see a "Dark" badge until you press it again.
+- Typing speed is measured from real keystrokes (pastes excluded).
+- If it stops picking things up after a Claude app update, choose **Save window layout for troubleshooting** in its
+  menu. It saves the window's structure, with button labels but no conversation text, to `~/.tugboat/ax-outline.txt`.
 
 ## What gets sent, and what doesn't
 

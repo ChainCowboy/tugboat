@@ -9,6 +9,7 @@
 //   supabase functions deploy ingest --no-verify-jwt
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { scrub } from '../_shared/filter.ts';
+import { liveText } from '../_shared/live.ts';
 
 const MAX_BODY = 600_000;
 const MAX_PROMPT = 20_000;
@@ -34,15 +35,40 @@ const LANG: Record<string, string> = {
 };
 
 type Body = {
-  event: 'prompt' | 'response' | 'artifact' | 'ping';
+  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark';
   claude_session_id?: string;
+  /** Where it came from: the Claude Code hook, or the Mac helper reading the Claude app or claude.ai. */
+  source?: 'claude-code' | 'claude-app' | 'claude-web';
   prompt?: string;
   held?: boolean;
   wpm?: number | null;
+  /** 'keystrokes' when the Mac helper measured real typing speed. */
+  wpm_source?: 'estimate' | 'keystrokes';
   response?: string;
+  /** true while Claude is still writing; the final version comes without it. */
+  partial?: boolean;
   model?: string;
   artifact?: { path?: string; content?: string };
+  /** Live typing (Mac helper). Already delayed and masked on the builder's machine; masked again here. */
+  draft?: { text?: string; pasting?: boolean };
+  dark?: boolean;
 };
+
+/** Live typing goes out over a private Realtime broadcast: nothing is stored. */
+async function broadcast(sessionId: string, event: string, payload: Record<string, unknown>) {
+  const url = Deno.env.get('SUPABASE_URL')!;
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const topic = encodeURIComponent(`typing:${sessionId}`);
+  try {
+    await fetch(`${url}/realtime/v1/api/broadcast/${topic}/events/${event}?private=true`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Typing is best-effort; a dropped frame is fine.
+  }
+}
 
 const json = (status: number, data: unknown) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -88,7 +114,7 @@ Deno.serve(async (req) => {
   // The builder's live session. Not live = nothing is shown to anyone.
   const { data: session } = await db
     .from('sessions')
-    .select('id, prompt_count, held_count, wpm, claude_session_id')
+    .select('id, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark')
     .eq('builder_id', keyRow.user_id)
     .eq('live', true)
     .order('started_at', { ascending: false })
@@ -100,10 +126,37 @@ Deno.serve(async (req) => {
 
   const now = new Date().toISOString();
 
+  if (body.event === 'draft') {
+    if (session.dark) return json(200, { ok: true, live: true, dark: true });
+    const pasting = !!body.draft?.pasting;
+    const text = pasting ? '' : liveText(String(body.draft?.text ?? '').slice(-2000));
+    await broadcast(session.id, 'draft', { text, pasting, at: Date.now() });
+    return json(200, { ok: true, live: true });
+  }
+
+  if (body.event === 'dark') {
+    const dark = !!body.dark;
+    await db.from('sessions').update({ dark, updated_at: now }).eq('id', session.id);
+    await broadcast(session.id, 'draft', { text: '', pasting: false, dark, at: Date.now() });
+    return json(200, { ok: true, live: true, dark });
+  }
+
   if (body.event === 'prompt') {
     const text = String(body.prompt ?? '').slice(0, MAX_PROMPT);
     const f = scrub(text);
     const held = !!body.held || f.hold;
+    // The Claude app's Code tab runs Claude Code too, so the hook and the Mac helper can both report
+    // the same prompt. Keep the first one.
+    const { data: recent } = await db
+      .from('prompts')
+      .select('text, created_at')
+      .eq('session_id', session.id)
+      .order('n', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (recent && !held && recent.text === f.text && Date.now() - new Date(recent.created_at).getTime() < 30_000) {
+      return json(200, { ok: true, live: true, duplicate: true });
+    }
     const n = session.prompt_count + 1;
     // Close any answer still marked working (e.g. the builder interrupted Claude).
     await db.from('prompts').update({ status: 'done' }).eq('session_id', session.id).eq('status', 'working');
@@ -116,9 +169,17 @@ Deno.serve(async (req) => {
       status: 'working',
     });
     if (error) return json(500, { error: 'could not save prompt' });
+    await broadcast(session.id, 'draft', { text: '', pasting: false, sent: true, at: Date.now() });
     let wpm = session.wpm;
+    let wpmSource = session.wpm_source ?? 'estimate';
     if (typeof body.wpm === 'number' && body.wpm > 5 && body.wpm < 220) {
-      wpm = wpm ? Math.round(wpm * 0.5 + body.wpm * 0.5) : Math.round(body.wpm);
+      const measured = body.wpm_source === 'keystrokes';
+      // A real measurement replaces estimates; estimates never overwrite a real measurement.
+      if (measured || wpmSource !== 'keystrokes') {
+        const prev = measured === (wpmSource === 'keystrokes') ? wpm : null;
+        wpm = prev ? Math.round(prev * 0.5 + body.wpm * 0.5) : Math.round(body.wpm);
+        wpmSource = measured ? 'keystrokes' : 'estimate';
+      }
     }
     await db
       .from('sessions')
@@ -126,6 +187,7 @@ Deno.serve(async (req) => {
         prompt_count: n,
         held_count: session.held_count + (held ? 1 : 0),
         wpm,
+        wpm_source: wpmSource,
         updated_at: now,
         claude_session_id: body.claude_session_id?.slice(0, 100) ?? session.claude_session_id,
       })
@@ -134,7 +196,9 @@ Deno.serve(async (req) => {
   }
 
   if (body.event === 'response') {
-    const f = scrub(String(body.response ?? '').slice(0, MAX_RESPONSE));
+    const raw = String(body.response ?? '').slice(0, MAX_RESPONSE);
+    // While Claude is still writing, also hide a trailing fragment that could be the start of a secret.
+    const f = body.partial ? { text: liveText(raw) } : scrub(raw);
     const model = body.model ? String(body.model).slice(0, 60) : null;
     const { data: last } = await db
       .from('prompts')
@@ -144,10 +208,13 @@ Deno.serve(async (req) => {
       .limit(1)
       .maybeSingle();
     if (last) {
+      const done = !body.partial;
       await db
         .from('prompts')
-        .update({ response: f.text, model, status: 'done', responded_at: now })
-        .eq('id', last.id);
+        .update(done ? { response: f.text, model, status: 'done', responded_at: now } : { response: f.text, ...(model ? { model } : {}) })
+        .eq('id', last.id)
+        // A partial reply that arrives late must not overwrite the finished one.
+        .in('status', done ? ['working', 'done'] : ['working']);
     }
     await db.from('sessions').update({ model: model ?? undefined, updated_at: now }).eq('id', session.id);
     return json(200, { ok: true, live: true });
