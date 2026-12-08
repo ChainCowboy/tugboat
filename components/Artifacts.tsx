@@ -1,0 +1,85 @@
+'use client';
+import { useEffect, useMemo, useState } from 'react';
+import hljs from 'highlight.js/lib/common';
+import type { Artifact } from './data';
+import { ago, useKeys } from './ui';
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** Highlighted lines. Falls back to escaped plain text for unknown languages or huge files. */
+function highlight(a: Artifact): string[] {
+  let html: string;
+  try {
+    html = a.content.length < 120_000 && a.language && a.language !== 'plaintext' && hljs.getLanguage(a.language)
+      ? hljs.highlight(a.content, { language: a.language, ignoreIllegals: true }).value
+      : escapeHtml(a.content);
+  } catch {
+    html = escapeHtml(a.content);
+  }
+  // Split highlighted HTML into lines, re-opening spans that cross line breaks.
+  const out: string[] = [];
+  let open: string[] = [];
+  for (const raw of html.split('\n')) {
+    const line = open.join('') + raw;
+    for (const m of raw.matchAll(/<span[^>]*>|<\/span>/g)) {
+      if (m[0] === '</span>') open.pop();
+      else open.push(m[0]);
+    }
+    out.push(line + '</span>'.repeat(open.length));
+  }
+  return out;
+}
+
+export default function Artifacts({ items, isFresh }: { items: Artifact[]; isFresh: (id: string) => boolean }) {
+  const [sel, setSel] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
+  const cur = items.find((a) => a.id === sel) ?? items[0];
+  useEffect(() => { if (!sel && items[0]) setSel(items[0].id); }, [items, sel]);
+  const isHtml = !!cur && /\.html?$/i.test(cur.path);
+  useEffect(() => setPreview(false), [cur?.id]);
+  const lines = useMemo(() => (cur ? highlight(cur) : []), [cur?.id, cur?.content]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const step = (d: number) => {
+    if (!items.length) return;
+    const i = Math.max(0, items.findIndex((a) => a.id === cur?.id));
+    setSel(items[(i + d + items.length) % items.length].id);
+  };
+  useKeys({ ']': () => step(1), '[': () => step(-1), p: () => isHtml && setPreview((v) => !v) }, [items, cur?.id, isHtml]);
+
+  if (!items.length) {
+    return <div className="empty"><h2>No artifacts yet</h2><p>Files Claude writes or edits in this session show up here as it works.</p></div>;
+  }
+  return (
+    <div className="arts">
+      <div className="alist" role="listbox" aria-label="Files">
+        {items.map((a) => (
+          <button key={a.id} role="option" aria-selected={a.id === cur?.id} onClick={() => setSel(a.id)}>
+            <span className={`path ${isFresh(a.id) ? 'fresh' : ''}`}>{a.path}</span>
+            <span className="lbl">{a.edits > 1 ? `${a.edits} edits` : 'new'} · {ago(a.updated_at)}{a.last_prompt_n ? ` · after #${String(a.last_prompt_n).padStart(2, '0')}` : ''}</span>
+          </button>
+        ))}
+      </div>
+      {cur && (
+        <div className="aview">
+          <div className="ahead">
+            <span className="mono" style={{ fontSize: 13 }}>{cur.path}</span>
+            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span className="lbl">{(cur.bytes / 1024).toFixed(1)} KB · <kbd>[</kbd> <kbd>]</kbd> files</span>
+              {isHtml && (
+                <button className="btn sm" onClick={() => setPreview((v) => !v)}>{preview ? 'Code' : 'Preview'} <kbd>P</kbd></button>
+              )}
+            </span>
+          </div>
+          {preview && isHtml ? (
+            // Sandboxed: scripts may run but cannot reach Tugboat, cookies or the page around it.
+            <iframe className="preview" title={`Preview of ${cur.path}`} sandbox="allow-scripts" srcDoc={cur.content} />
+          ) : (
+            <pre className="code hljs">
+              {lines.map((l, i) => <span key={i} className="ln" dangerouslySetInnerHTML={{ __html: l || ' ' }} />)}
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

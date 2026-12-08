@@ -1,0 +1,189 @@
+'use client';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { sb } from '@/lib/supabase';
+import { useSession, type Chat, type Prompt, type Session } from './data';
+import Artifacts from './Artifacts';
+import { dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI } from './ui';
+
+type Props = {
+  id: string;
+  mode: 'watch' | 'build';
+  /** Extra controls in the header (Ship it, End…). */
+  actions?: ReactNode;
+  /** Watch mode: the bar with Up next and the Next button. */
+  nextBar?: ReactNode;
+};
+
+function Entry({ p, name }: { p: Prompt; name: (id?: string | null) => string }) {
+  const [open, setOpen] = useState(false);
+  const long = (p.response?.length ?? 0) > 1400;
+  return (
+    <div className="entry">
+      <div className="p">{p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : p.text}</div>
+      {p.status === 'working' && !p.response ? (
+        <div className="r">Claude is working…</div>
+      ) : p.response ? (
+        <>
+          <div className={`r ${long && !open ? 'clip' : ''}`}>{p.response}</div>
+          {long && <button className="more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show the whole answer'}</button>}
+        </>
+      ) : null}
+      <div className="meta">#{pad2(p.n)} · {ago(p.created_at)}{p.model ? ` · ${prettyModel(p.model)}` : ''}</div>
+    </div>
+  );
+}
+
+function ChatRail({ sessionId, chat, builder }: { sessionId: string; chat: Chat[]; builder: boolean }) {
+  const me = useMe();
+  const { toast } = useUI();
+  const name = useNames(chat.map((m) => m.user_id));
+  const [suggest, setSuggest] = useState(false);
+  const [text, setText] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const feed = useRef<HTMLDivElement>(null);
+  useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight }); }, [chat.length]);
+
+  const focus = () => setTimeout(() => input.current?.focus(), 0);
+  const use = async (m: Chat) => {
+    try { await navigator.clipboard.writeText(m.body); } catch { /* clipboard may be blocked */ }
+    const { error } = await sb().rpc('use_suggestion', { p_message_id: m.id });
+    toast(error ? 'Could not mark it used' : `Copied. Paste it into Claude Code. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist.'}`);
+  };
+  useKeys(
+    {
+      '/': focus,
+      ...(builder
+        ? { u: () => { const m = [...chat].reverse().find((x) => x.is_suggestion && !x.used); m ? use(m) : toast('No unused suggestions yet'); } }
+        : { s: () => { setSuggest(true); focus(); } }),
+    },
+    [chat, builder],
+  );
+
+  const send = async () => {
+    const body = text.trim();
+    if (!body || !me) return;
+    setText('');
+    const { error } = await sb().from('chat_messages').insert({ session_id: sessionId, user_id: me.id, body, is_suggestion: !builder && suggest });
+    if (error) toast('Could not send');
+    if (suggest) setSuggest(false);
+  };
+
+  return (
+    <aside className="rail">
+      <div className="rhead"><span>Chat</span><span className="lbl">{builder ? 'Suggestions show a Use button' : 'Bulb = suggest a prompt'}</span></div>
+      <div className="feed" ref={feed}>
+        {chat.length === 0 && <div className="mute">No messages yet. Say hi.</div>}
+        {chat.map((m) => (
+          <div key={m.id} className={`msg ${m.is_suggestion ? 'sug' : ''}`}>
+            {m.is_suggestion && (
+              <div className="sl">
+                <span>Suggested prompt</span>
+                {m.used ? <span className="used">Used ✓</span> : builder ? <button className="btn sm" onClick={() => use(m)}>Use prompt</button> : null}
+              </div>
+            )}
+            <b>{name(m.user_id)}</b> {m.body}
+          </div>
+        ))}
+      </div>
+      <form className="compose" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        {suggest && <span className="lbl" style={{ color: 'var(--acc)' }}>Suggest mode: the builder can use this with one click, and you get the assist.</span>}
+        <label className="lbl" htmlFor="chatIn">{suggest ? 'Suggest a prompt' : 'Chat'} <kbd>/</kbd></label>
+        <div className="crow">
+          {!builder && (
+            <button type="button" className="btn bulb" aria-pressed={suggest} aria-label="Suggest a prompt (S)" onClick={() => { setSuggest(!suggest); focus(); }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z" /></svg>
+            </button>
+          )}
+          <input
+            id="chatIn" ref={input} className="field" autoComplete="off" maxLength={500} value={text}
+            placeholder={suggest ? 'e.g. Add a dark mode toggle' : 'Say something'}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') { setSuggest(false); (e.target as HTMLInputElement).blur(); } }}
+          />
+          <button className="btn" type="submit">Send</button>
+        </div>
+      </form>
+    </aside>
+  );
+}
+
+export function Stats({ s }: { s: Session }) {
+  return (
+    <div className="stats">
+      <div><span className="lbl">Typing speed (est.)</span><span className="stat">{s.wpm ?? '—'} <small>wpm</small></span></div>
+      <div><span className="lbl">Session prompts</span><span className="stat">{s.prompt_count}</span></div>
+      <div><span className="lbl">Model</span><span className="stat word">{prettyModel(s.model)}</span></div>
+    </div>
+  );
+}
+
+export default function SessionView({ id, mode, actions, nextBar }: Props) {
+  useTick(15000);
+  const { session: s, prompts, artifacts, chat, loaded, isFresh } = useSession(id);
+  const name = useNames([s?.builder_id]);
+  const [tab, setTab] = useState<'feed' | 'arts'>('feed');
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => { setTab('feed'); }, [id]);
+  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [prompts.length, prompts.at(-1)?.response, tab]);
+  useKeys({ f: () => setTab('feed'), a: () => setTab('arts') }, []);
+
+  if (!loaded) return <div className="wrap"><section className="stage"><div className="empty"><p>Loading…</p></div></section></div>;
+  if (!s) return <div className="wrap"><section className="stage"><div className="empty"><h2>This session isn&apos;t available</h2><p>It may have ended, or it&apos;s a private project you weren&apos;t invited to.</p></div></section></div>;
+
+  const cur = prompts.find((p) => p.status === 'working');
+  const music = s.playlist_name
+    ? s.playlist_url ? <a href={s.playlist_url} target="_blank" rel="noopener noreferrer">♪ {s.playlist_name} · listen along</a> : <span>♪ {s.playlist_name}</span>
+    : <span>No playlist</span>;
+
+  return (
+    <div className="wrap">
+      <section className="stage slide" key={id}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <span className="kicker">
+              {s.live ? <><span className="live" /> {mode === 'build' ? "You're live" : 'Live'} · {dur(s.started_at)}</> : <>Ended {ago(s.updated_at)}</>}
+              <span className="pill">{s.visibility === 'private' ? 'Private' : 'Public'}</span>
+            </span>
+            <h1>{s.title}</h1>
+            <span className="mute">{name(s.builder_id)}</span>
+          </div>
+          {actions}
+        </div>
+        <Stats s={s} />
+        {mode === 'build' && s.held_count > 0 && (
+          <p className="note" style={{ margin: 0 }}>{s.held_count} prompt{s.held_count > 1 ? 's were' : ' was'} held by the privacy filter: viewers see &quot;Private prompt&quot; instead.</p>
+        )}
+        <div className="screen">
+          <div className="sbar">
+            <div className="stabs" role="tablist">
+              <button role="tab" aria-selected={tab === 'feed'} onClick={() => setTab('feed')}>Feed {prompts.length} <kbd>F</kbd></button>
+              <button role="tab" aria-selected={tab === 'arts'} onClick={() => setTab('arts')}>Artifacts {artifacts.length} <kbd>A</kbd></button>
+            </div>
+            {music}
+          </div>
+          {cur && <div className="run" />}
+          {tab === 'feed' ? (
+            <div className="log" ref={log}>
+              {prompts.length ? prompts.map((p) => <Entry key={p.id} p={p} name={name} />) : (
+                <div className="mute">{mode === 'build' ? 'Prompt Claude Code as usual. Your prompts and its answers show up here.' : 'No prompts yet. The first one will show up here.'}</div>
+              )}
+            </div>
+          ) : (
+            <Artifacts items={artifacts} isFresh={isFresh} />
+          )}
+          {cur && tab === 'feed' && (
+            <div className="l3" key={cur.id}>
+              <div className="tag"><span>{cur.response ? 'Working' : 'Prompt'}</span><b>#{pad2(cur.n)}</b></div>
+              <div className="txt">
+                <span className="lbl">{name(s.builder_id)} · {dur(cur.created_at)}</span>
+                <span>{cur.held ? 'Private prompt' : cur.text}</span>
+              </div>
+            </div>
+          )}
+        </div>
+        {nextBar}
+      </section>
+      <ChatRail sessionId={id} chat={chat} builder={mode === 'build'} />
+    </div>
+  );
+}

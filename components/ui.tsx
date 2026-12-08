@@ -1,0 +1,153 @@
+'use client';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { sb, configured } from '@/lib/supabase';
+
+// ---------------------------------------------------------------------------
+// time
+// ---------------------------------------------------------------------------
+export const ago = (t?: string | null) => {
+  if (!t) return '';
+  const m = Math.round((Date.now() - new Date(t).getTime()) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
+};
+export const dur = (t?: string | null) => {
+  if (!t) return '';
+  const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000));
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+};
+export const pad2 = (n: number) => String(n).padStart(2, '0');
+export const prettyModel = (m?: string | null) =>
+  !m ? '—' : m.replace(/^claude-/, '').replace(/-(\d+)-(\d+).*$/, ' $1.$2').replace(/^\w/, (c) => c.toUpperCase());
+
+/** Re-render every `ms` so "3m ago" style labels stay true. */
+export function useTick(ms = 30000) {
+  const [, set] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => set((n) => n + 1), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+}
+
+// ---------------------------------------------------------------------------
+// who am I, and names for ids
+// ---------------------------------------------------------------------------
+export type Me = { id: string; name: string } | null;
+const MeCtx = createContext<Me>(null);
+export const useMe = () => useContext(MeCtx);
+
+const nameCache = new Map<string, string>();
+const listeners = new Set<() => void>();
+const pending = new Set<string>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+function requestNames(ids: (string | null | undefined)[]) {
+  for (const id of ids) if (id && !nameCache.has(id)) pending.add(id);
+  if (!pending.size || flushTimer || !configured) return;
+  flushTimer = setTimeout(async () => {
+    const batch = [...pending];
+    pending.clear();
+    flushTimer = null;
+    const { data } = await sb().from('profiles').select('id, display_name').in('id', batch);
+    for (const p of data ?? []) nameCache.set(p.id, p.display_name || 'Someone');
+    for (const id of batch) if (!nameCache.has(id)) nameCache.set(id, 'Someone');
+    listeners.forEach((l) => l());
+  }, 30);
+}
+export function useNames(ids: (string | null | undefined)[]) {
+  const [, force] = useState(0);
+  const me = useMe();
+  useEffect(() => {
+    const l = () => force((n) => n + 1);
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  }, []);
+  requestNames(ids);
+  return (id?: string | null) => (!id ? 'Someone' : id === me?.id ? 'You' : nameCache.get(id) ?? '…');
+}
+
+// ---------------------------------------------------------------------------
+// toast + modal
+// ---------------------------------------------------------------------------
+type UI = { toast: (t: string) => void; modal: (node: ReactNode | null) => void };
+const UICtx = createContext<UI>({ toast: () => {}, modal: () => {} });
+export const useUI = () => useContext(UICtx);
+
+// ---------------------------------------------------------------------------
+// keyboard: one listener per component, ignored while typing
+// ---------------------------------------------------------------------------
+export function useKeys(map: Record<string, (e: KeyboardEvent) => void>, deps: unknown[] = []) {
+  const ref = useRef(map);
+  ref.current = map;
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('.modal') && e.key !== 'Escape') return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const fn = ref.current[k];
+      if (fn) {
+        e.preventDefault();
+        fn(e);
+      }
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
+
+// ---------------------------------------------------------------------------
+// providers
+// ---------------------------------------------------------------------------
+export function Providers({ children }: { children: ReactNode }) {
+  const [me, setMe] = useState<Me>(null);
+  const [toastText, setToast] = useState('');
+  const [modalNode, setModal] = useState<ReactNode | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!configured) return;
+    sb().auth.getUser().then(async ({ data }) => {
+      if (!data.user) return;
+      const { data: p } = await sb().from('profiles').select('display_name').eq('id', data.user.id).maybeSingle();
+      nameCache.set(data.user.id, p?.display_name ?? 'You');
+      setMe({ id: data.user.id, name: p?.display_name ?? data.user.email ?? 'You' });
+    });
+  }, []);
+
+  const toast = useCallback((t: string) => {
+    setToast(t);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setToast(''), 2600);
+  }, []);
+
+  useEffect(() => {
+    if (!modalNode) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setModal(null);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [modalNode]);
+
+  return (
+    <MeCtx.Provider value={me}>
+      <UICtx.Provider value={{ toast, modal: setModal }}>
+        {children}
+        {modalNode && (
+          <div className="modal" onMouseDown={(e) => e.target === e.currentTarget && setModal(null)}>
+            <div className="card" role="dialog" aria-modal="true">{modalNode}</div>
+          </div>
+        )}
+        {toastText && <div className="toast" role="status">{toastText}</div>}
+      </UICtx.Provider>
+    </MeCtx.Provider>
+  );
+}
+
+export function NotConfigured() {
+  return (
+    <div className="empty">
+      <h2>Tugboat isn&apos;t connected to Supabase yet</h2>
+      <p>Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel, then redeploy. The README walks through it.</p>
+    </div>
+  );
+}

@@ -1,0 +1,4 @@
+# Only what Tugboat changes from Supabase's defaults.
+# The hook authenticates with a Tugboat key, not a Supabase login.
+[functions.ingest]
+verify_jwt = false

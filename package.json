@@ -1,0 +1,35 @@
+{
+  "name": "tugboat",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Watch teammates build with Claude Code, live.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "npm run build:hook && next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "build:hook": "esbuild hooks/src/tugboat.ts --bundle --platform=node --target=node20 --format=esm --outfile=public/tugboat.mjs --banner:js=\"// Tugboat hook for Claude Code. Generated from hooks/src; do not edit by hand.\"",
+    "sync:filter": "node scripts/sync-filter.mjs",
+    "test": "node --experimental-strip-types --test packages/filter/filter.test.ts hooks/src/tugboat.test.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "highlight.js": "^11.12.0",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}
