@@ -6,3 +6,8 @@ node_modules
 *.tsbuildinfo
 next-env.d.ts
 supabase/.temp
+
+# Generated: built on deploy
+public/tugboat.mjs
+supabase/functions/_shared/filter.ts
+package-lock.json

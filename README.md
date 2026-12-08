@@ -33,9 +33,12 @@ Nothing is shown unless the builder has pressed **Go live** on the site, and `no
    `https://<your-vercel-domain>/auth/callback` under Redirect URLs. (Add `http://localhost:3000/auth/callback` for local dev.)
 6. **Deploy the ingest function** (the hook posts here; it uses Tugboat keys, so JWT checks are off):
    ```bash
+   npm install
    npx supabase login
-   npx supabase functions deploy ingest --no-verify-jwt --project-ref <your-project-ref>
+   npx supabase link --project-ref <your-project-ref>
+   npm run deploy:ingest
    ```
+   `deploy:ingest` copies the privacy filter into the function, then deploys it with JWT checks off.
 
 ### 2. Vercel
 
