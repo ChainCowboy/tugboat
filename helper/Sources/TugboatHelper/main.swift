@@ -129,6 +129,32 @@ func axRole(_ el: AXUIElement) -> String { axString(el, kAXRoleAttribute as Stri
 /// Lowercase, no whitespace: for "does the conversation contain this prompt" checks.
 func squash(_ s: String) -> String { String(s.lowercased().filter { !$0.isWhitespace }) }
 
+// MARK: - Diagnostic log (~/.tugboat/helper.log): what happened, never what was said
+
+enum Log {
+  static let file = TUG_DIR.appendingPathComponent("helper.log")
+  private static var lastLine = ""
+
+  static func note(_ line: String) {
+    guard line != lastLine else { return } // the same reading every second is noise
+    lastLine = line
+    let stamp = ISO8601DateFormatter().string(from: Date())
+    let text = "\(stamp)  \(line)\n"
+    try? FileManager.default.createDirectory(at: TUG_DIR, withIntermediateDirectories: true)
+    if let h = try? FileHandle(forWritingTo: file) {
+      h.seekToEndOfFile()
+      h.write(text.data(using: .utf8)!)
+      try? h.close()
+    } else {
+      try? text.write(to: file, atomically: true, encoding: .utf8)
+    }
+    // Keep it small: start over past ~1 MB.
+    if let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int, size > 1_000_000 {
+      try? text.write(to: file, atomically: true, encoding: .utf8)
+    }
+  }
+}
+
 // MARK: - Finding Claude
 
 enum Source: String {
@@ -208,19 +234,25 @@ func readDraft(_ t: Target) -> String? {
   return nil
 }
 
-/// Text at the end of the conversation, read backwards until the paragraph holding `marker`.
-/// Returns the texts in reading order, starting with that paragraph.
-func readTail(_ web: AXUIElement, marker: String, budget: Int = 6000) -> [String]? {
+/// Text at the end of the conversation, read backwards until the start of the prompt (`marker`).
+/// Claude often shows one message in several pieces (a file name or code gets its own formatting),
+/// so the pieces read so far are joined before looking for it.
+/// Returns the texts in reading order, starting at the prompt; nil if it wasn't found.
+func readTail(_ web: AXUIElement, marker: String, budget: Int = 25000) -> [String]? {
   var out: [String] = []
+  var joined = ""   // squashed text of the pieces read so far, newest last, capped
   var count = 0
   var found = false
   func walk(_ el: AXUIElement, _ depth: Int) -> Bool {
     count += 1
-    if count > budget || depth > 80 { return true }
+    if count > budget { return true }
+    if depth > 120 { return false }
     if axRole(el) == "AXStaticText" {
       if let v = axString(el, kAXValueAttribute as String), !v.isEmpty {
         out.append(v)
-        if squash(v).contains(marker) { found = true; return true }
+        joined = squash(v) + joined
+        if joined.count > 4000 { joined = String(joined.prefix(4000)) }
+        if joined.hasPrefix(marker) || squash(v).contains(marker) { found = true; return true }
       }
       return false
     }
@@ -228,6 +260,7 @@ func readTail(_ web: AXUIElement, marker: String, budget: Int = 6000) -> [String
     return false
   }
   _ = walk(web, 0)
+  Log.note("read conversation: \(count) elements, \(out.count) texts, prompt \(found ? "found" : "not found")")
   return found ? Array(out.reversed()) : nil
 }
 
@@ -235,6 +268,8 @@ let CHROME = try! NSRegularExpression(pattern:
   "^(copy|retry|edit|share|reply|stop|send|send message|add files|tools|search|research|web search|extended thinking|thinking…?|" +
   "reply to claude.*|how can i help you today\\??|claude can make mistakes.*|please double-check responses\\.?|.{0,2})$",
   options: [.caseInsensitive])
+/// The timer Claude shows beside its status line while working: "11s", "1m 4s", "2m".
+let ELAPSED = try! NSRegularExpression(pattern: "^\\d+\\s?s$|^\\d+\\s?m(\\s?\\d+\\s?s)?$", options: [.caseInsensitive])
 let MODEL_LINE = try! NSRegularExpression(pattern:
   "^(claude\\s+)?(opus|sonnet|haiku|fable|mythos)\\s+\\d+(\\.\\d+)?$", options: [.caseInsensitive])
 
@@ -242,21 +277,31 @@ func matches(_ re: NSRegularExpression, _ s: String) -> Bool {
   re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
 }
 
-/// Claude's reply after the prompt, without the app's buttons and labels; plus the model, if shown.
-func extractReply(_ texts: [String], prompt: String) -> (text: String, model: String?) {
+/// Claude's reply after the prompt, without the app's buttons and labels; plus the model, if shown,
+/// and the status line Claude shows while working ("Reviewing why replies aren't reaching the feed · 11s").
+func extractReply(_ texts: [String], prompt: String) -> (text: String, model: String?, activity: String?) {
   let p = squash(prompt)
   var i = 0
   // Skip the prompt itself (it may span several paragraphs).
   while i < texts.count, p.contains(squash(texts[i])) || squash(texts[i]).contains(String(p.prefix(40))) { i += 1 }
   var lines: [String] = []
   var model: String?
+  var activity: String?
   for raw in texts[i...] {
     let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     if matches(MODEL_LINE, s) { model = s; continue }
+    if matches(ELAPSED, s) {
+      // The line just before the timer is Claude's status line, not part of the reply.
+      if let last = lines.last, last.count <= 160 {
+        activity = last.trimmingCharacters(in: .whitespacesAndNewlines) + " · " + s
+        lines.removeLast()
+      }
+      continue
+    }
     if matches(CHROME, s) { continue }
     lines.append(raw)
   }
-  return (lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), model)
+  return (lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), model, activity)
 }
 
 // MARK: - Global hotkey ⌃⌥D (no extra permission needed)
@@ -311,6 +356,9 @@ final class Helper: NSObject, NSApplicationDelegate {
   var replyQueue: [(at: Date, text: String)] = []
   var lastReplyRead = Date.distantPast
   var lastReplySent = Date.distantPast
+  var activityQueue: [(at: Date, text: String)] = []
+  var lastActivity = ""
+  var lastSentActivity = ""
 
   func applicationDidFinishLaunching(_ note: Notification) {
     status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -321,6 +369,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     Timer.scheduledTimer(withTimeInterval: TICK, repeats: true) { [weak self] _ in self?.tick() }
     ping()
     refreshMenu()
+    Log.note("helper started; accessibility \(trusted ? "allowed" : "not allowed yet"); \(sender.cfg == nil ? "not set up" : "set up")")
   }
 
   // MARK: Live state from the server
@@ -370,6 +419,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     if draft.isEmpty && lastDraft.count >= 2 && now.timeIntervalSince(lastDraftAt) < 1.0 {
       let wpm: Int? = (typedChars >= 20 && typingSeconds > 2) ? Int((Double(typedChars) / 5.0) / (typingSeconds / 60.0)) : nil
       pendingPrompt = (lastDraft, now, wpm)
+      Log.note("send detected (\(lastDraft.count) characters)")
       pasting = false
       typedChars = 0
       typingSeconds = 0
@@ -402,17 +452,21 @@ final class Helper: NSObject, NSApplicationDelegate {
   func followPromptAndReply(_ t: Target, now: Date) {
     // 1. Confirm a sent prompt by finding it in the conversation.
     if let p = pendingPrompt {
-      if now.timeIntervalSince(p.at) > CONFIRM_WITHIN { pendingPrompt = nil; return }
+      if now.timeIntervalSince(p.at) > CONFIRM_WITHIN {
+        Log.note("prompt never showed up in the conversation; not sent to Tugboat")
+        pendingPrompt = nil
+        return
+      }
       guard now.timeIntervalSince(lastReplyRead) >= REPLY_READ_EVERY else { return }
       lastReplyRead = now
-      let marker = String(squash(p.text).prefix(40))
+      let marker = String(squash(p.text).prefix(30))
       guard !marker.isEmpty, readTail(t.web, marker: marker) != nil else { return }
       if replyPrompt != nil { finishReply() }
       pendingPrompt = nil
       let f = filter.scrub(p.text)
       var body: [String: Any] = ["event": "prompt", "source": source.rawValue, "prompt": f.hold ? "" : f.text, "held": f.hold]
       if let w = p.wpm, w > 5, w < 220 { body["wpm"] = w; body["wpm_source"] = "keystrokes" }
-      sender.post(body)
+      sender.post(body) { r in Log.note("prompt sent to Tugboat: \(r?["ok"] != nil ? "ok" : "no answer") \(r?["error"] as? String ?? "")") }
       replyPrompt = p.text
       replyText = ""
       replyModel = nil
@@ -424,11 +478,17 @@ final class Helper: NSObject, NSApplicationDelegate {
     // 2. Follow Claude's reply as it's written.
     guard let prompt = replyPrompt, now.timeIntervalSince(lastReplyRead) >= REPLY_READ_EVERY else { return }
     lastReplyRead = now
-    let marker = String(squash(prompt).prefix(40))
+    let marker = String(squash(prompt).prefix(30))
     guard let texts = readTail(t.web, marker: marker) else { return }
     let r = extractReply(texts, prompt: prompt)
     if let m = r.model { replyModel = m }
+    let act = r.activity ?? ""
+    if act != lastActivity {
+      lastActivity = act
+      activityQueue.append((now, act))
+    }
     if r.text != replyText {
+      Log.note("reply growing: \(r.text.count) characters\(r.model.map { ", model " + $0 } ?? "")")
       replyText = r.text
       replyChangedAt = now
       replyQueue.append((now, r.text))
@@ -438,6 +498,12 @@ final class Helper: NSObject, NSApplicationDelegate {
   /// Partial replies at least DELAY old; the final reply once Claude has stopped writing.
   func flushReply(now: Date) {
     guard replyPrompt != nil else { return }
+    var act: String?
+    while let first = activityQueue.first, now.timeIntervalSince(first.at) >= DELAY { act = activityQueue.removeFirst().text }
+    if let a = act, a != lastSentActivity {
+      lastSentActivity = a
+      sender.post(["event": "activity", "activity": a.isEmpty ? "" : filter.live(a)], lane: "activity")
+    }
     let quietFor = now.timeIntervalSince(replyChangedAt)
     if (!replyText.isEmpty && quietFor >= max(REPLY_DONE_AFTER, DELAY)) || now.timeIntervalSince(replyStartedAt) > 600 {
       finishReply()
@@ -457,11 +523,17 @@ final class Helper: NSObject, NSApplicationDelegate {
     guard replyPrompt != nil else { return }
     replyPrompt = nil
     replyQueue.removeAll()
-    guard !replyText.isEmpty else { return }
+    activityQueue.removeAll()
+    lastActivity = ""
+    if !lastSentActivity.isEmpty {
+      lastSentActivity = ""
+      sender.post(["event": "activity", "activity": ""])
+    }
+    guard !replyText.isEmpty else { Log.note("reply finished empty: nothing read after the prompt"); return }
     let f = filter.scrub(replyText)
     var body: [String: Any] = ["event": "response", "response": f.hold ? "Reply hidden by the privacy filter." : f.text]
     if let m = replyModel { body["model"] = m }
-    sender.post(body)
+    sender.post(body) { r in Log.note("final reply sent (\(self.replyText.count) characters): \(r?["ok"] != nil ? "ok" : "no answer")") }
   }
 
   func resetTyping() {
@@ -528,6 +600,11 @@ final class Helper: NSObject, NSApplicationDelegate {
     NSWorkspace.shared.activateFileViewerSelecting([file])
   }
 
+  @objc func showLog() {
+    if !FileManager.default.fileExists(atPath: Log.file.path) { Log.note("log started") }
+    NSWorkspace.shared.activateFileViewerSelecting([Log.file])
+  }
+
   func alert(_ text: String) {
     let a = NSAlert()
     a.messageText = "Tugboat Helper"
@@ -578,6 +655,9 @@ final class Helper: NSObject, NSApplicationDelegate {
       a.target = self
       m.addItem(a)
     }
+    let lg = NSMenuItem(title: "Show diagnostic log", action: #selector(showLog), keyEquivalent: "")
+    lg.target = self
+    m.addItem(lg)
     let dbg = NSMenuItem(title: "Save window layout for troubleshooting", action: #selector(saveOutline), keyEquivalent: "")
     dbg.target = self
     m.addItem(dbg)

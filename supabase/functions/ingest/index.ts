@@ -35,7 +35,7 @@ const LANG: Record<string, string> = {
 };
 
 type Body = {
-  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark';
+  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity';
   claude_session_id?: string;
   /** Where it came from: the Claude Code hook, or the Mac helper reading the Claude app or claude.ai. */
   source?: 'claude-code' | 'claude-app' | 'claude-web';
@@ -52,6 +52,8 @@ type Body = {
   /** Live typing (Mac helper). Already delayed and masked on the builder's machine; masked again here. */
   draft?: { text?: string; pasting?: boolean };
   dark?: boolean;
+  /** Claude's status line while it works, e.g. "Reviewing the tests · 11s" (Mac helper). */
+  activity?: string;
 };
 
 /** Live typing goes out over a private Realtime broadcast: nothing is stored. */
@@ -131,6 +133,12 @@ Deno.serve(async (req) => {
     const pasting = !!body.draft?.pasting;
     const text = pasting ? '' : liveText(String(body.draft?.text ?? '').slice(-2000));
     await broadcast(session.id, 'draft', { text, pasting, at: Date.now() });
+    return json(200, { ok: true, live: true });
+  }
+
+  if (body.event === 'activity') {
+    const text = liveText(String(body.activity ?? '').slice(0, 200));
+    await broadcast(session.id, 'activity', { text, at: Date.now() });
     return json(200, { ok: true, live: true });
   }
 

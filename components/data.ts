@@ -19,13 +19,16 @@ export type Artifact = {
 export type Draft = { text: string; pasting: boolean; dark?: boolean; at: number };
 
 /**
- * Live typing from the Mac helper, over a private Realtime broadcast (never stored).
+ * Live typing, and Claude's status line while it works, from the Mac helper,
+ * over a private Realtime broadcast (never stored).
  * Already 1 second behind and scrubbed by the time it arrives.
  */
 export function useTyping(id: string | null) {
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [activity, setActivity] = useState('');
   useEffect(() => {
     setDraft(null);
+    setActivity('');
     if (!id || !configured) return;
     const db = sb();
     let ch: ReturnType<typeof db.channel> | null = null;
@@ -42,6 +45,7 @@ export function useTyping(id: string | null) {
           if (stale) clearTimeout(stale);
           stale = setTimeout(() => setDraft(null), 20_000); // the builder walked away mid-sentence
         })
+        .on('broadcast', { event: 'activity' }, ({ payload }) => setActivity(String((payload as { text?: string }).text ?? '')))
         .subscribe();
     })();
     return () => {
@@ -50,7 +54,7 @@ export function useTyping(id: string | null) {
       if (ch) db.removeChannel(ch);
     };
   }, [id]);
-  return draft;
+  return { draft, activity };
 }
 
 export type Chat = { id: string; session_id: string; user_id: string; body: string; is_suggestion: boolean; used: boolean; created_at: string };

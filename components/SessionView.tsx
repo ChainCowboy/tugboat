@@ -120,7 +120,7 @@ export function Stats({ s }: { s: Session }) {
 export default function SessionView({ id, mode, actions, nextBar }: Props) {
   useTick(15000);
   const { session: s, prompts, artifacts, chat, loaded, isFresh } = useSession(id);
-  const draft = useTyping(id);
+  const { draft, activity } = useTyping(id);
   const name = useNames([s?.builder_id]);
   const [tab, setTab] = useState<'feed' | 'arts'>('feed');
   const log = useRef<HTMLDivElement>(null);
@@ -189,8 +189,8 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
             <div className="l3" key={cur.id}>
               <div className="tag"><span>{cur.response ? 'Working' : 'Prompt'}</span><b>#{pad2(cur.n)}</b></div>
               <div className="txt">
-                <span className="lbl">{name(s.builder_id)} · {dur(cur.created_at)}</span>
-                <span>{cur.held ? 'Private prompt' : cur.text}</span>
+                <span className="lbl">{name(s.builder_id)} · {dur(cur.created_at)}{activity ? ` · ${cur.held ? 'Private prompt' : cur.text}` : ''}</span>
+                <span>{activity ? <span className="activity">{activity}</span> : cur.held ? 'Private prompt' : cur.text}</span>
               </div>
             </div>
           )}

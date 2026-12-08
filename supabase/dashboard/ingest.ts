@@ -687,6 +687,11 @@ Deno.serve(async (req) => {
     await broadcast(session.id, "draft", { text, pasting, at: Date.now() });
     return json(200, { ok: true, live: true });
   }
+  if (body.event === "activity") {
+    const text = liveText(String(body.activity ?? "").slice(0, 200));
+    await broadcast(session.id, "activity", { text, at: Date.now() });
+    return json(200, { ok: true, live: true });
+  }
   if (body.event === "dark") {
     const dark = !!body.dark;
     await db.from("sessions").update({ dark, updated_at: now }).eq("id", session.id);
