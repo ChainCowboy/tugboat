@@ -36,7 +36,7 @@ const LANG: Record<string, string> = {
 };
 
 type Body = {
-  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity' | 'pair' | 'go_live' | 'end' | 'music' | 'listen' | 'pull';
+  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity' | 'pair' | 'go_live' | 'end' | 'music' | 'listen' | 'pull' | 'nudges_seen';
   claude_session_id?: string;
   /** Where it came from: the Claude Code hook, or the Mac helper reading the Claude app or claude.ai. */
   source?: 'claude-code' | 'claude-app' | 'claude-web';
@@ -66,6 +66,8 @@ type Body = {
   swarm?: string;
   /** A Build to go live into, or to pull (pick it up). */
   build?: string;
+  /** Nudges the helper has shown. */
+  ids?: string[];
   /** Listen along: what the builder's Spotify is playing. */
   music?: { track?: string; name?: string; artist?: string; playing?: boolean; position?: number; duration?: number } | null;
 };
@@ -155,12 +157,23 @@ Deno.serve(async (req) => {
     // The helper's menu offers "Private: <Swarm>" for each Swarm you're in.
     const { data: sw } = await db.from('swarm_members').select('swarms(slug, name)').eq('user_id', keyRow.user_id);
     const swarms = ((sw ?? []) as unknown as { swarms: { slug: string; name: string } | null }[]).map((x) => x.swarms).filter(Boolean);
-    const { data: bl } = await db.rpc('my_builds', { p_user: keyRow.user_id });
+    const [{ data: bl }, { data: nd }] = await Promise.all([
+      db.rpc('my_builds', { p_user: keyRow.user_id }),
+      db.rpc('nudges_for', { p_user: keyRow.user_id }), // spotters' nudges pop up in the menu bar
+    ]);
     return json(200, {
       builds: bl ?? [],
+      nudges: nd ?? [],
       ok: true, live: !!session, session_id: session?.id ?? null, title: session?.title ?? null, build_id: session?.build_id ?? null,
       visibility: session?.visibility ?? null, dark: session?.dark ?? false, swarms,
     });
+  }
+
+  // The helper showed these nudges.
+  if (body.event === 'nudges_seen') {
+    const ids = (Array.isArray(body.ids) ? body.ids : []).filter((x): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x)).slice(0, 20);
+    if (ids.length) await db.rpc('mark_nudges_seen', { p_user: keyRow.user_id, p_ids: ids });
+    return json(200, { ok: true });
   }
 
   // Listen along, viewer side: what should my Spotify play? (The stream I'm watching on the site, if any.)

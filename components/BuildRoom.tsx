@@ -8,7 +8,8 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import Artifacts from './Artifacts';
-import { useBuild, useRoom, useTyping, type Artifact, type Build, type Prompt, type Session } from './data';
+import { useBuild, useRoom, useTyping, type Artifact, type Build, type Crew, type Prompt, type Session } from './data';
+import Todos from './Todos';
 import { PickItUp } from './PickItUp';
 import { PublishForm } from './Publish';
 import { Inline } from './RichText';
@@ -71,12 +72,16 @@ export default function BuildRoom({ id }: { id: string }) {
   const me = useMe();
   const router = useRouter();
   const { modal, toast } = useUI();
-  const { build, crew, sessions, prompts, artifacts, chat, loaded, isFresh } = useBuild(id);
+  const { build, crew, sessions, prompts, artifacts, chat, todos, flags, loaded, isFresh } = useBuild(id);
   const [tab, setTab] = useState<'feed' | 'arts' | 'note'>('feed');
   const live = sessions.filter((s) => s.live);
   const myLive = live.find((s) => s.builder_id === me?.id);
   const isCrew = !!me && crew.some((c) => c.user_id === me.id);
   const captain = crew.find((c) => c.role === 'owner')?.user_id ?? build?.created_by;
+  const mySeat = crew.find((c) => c.user_id === me?.id);
+  const isSpotter = !!mySeat?.spotter;
+  const canSpot = !!me && (captain === me.id || isSpotter); // the Captain and spotters steer from the side
+  const openFlags = flags.filter((f) => !f.resolved);
   const here = useRoom(id, me ? { id: me.id, name: me.name, avatar: me.avatar } : null, { live: !!myLive, tab });
   const people = usePeople([...crew.map((c) => c.user_id), ...sessions.map((s) => s.builder_id), ...here.map((h) => h.user_id)]);
   const tones = useMemo(() => {
@@ -128,11 +133,33 @@ export default function BuildRoom({ id }: { id: string }) {
     if (myLive) return toast('You’re already on deck');
     modal(<GoLiveHere build={build} chapter={sessions.length + 1} done={() => router.refresh()} />);
   };
+  const toggleSpotter = async () => {
+    if (!me) return;
+    const { error } = await sb().rpc('set_spotter', { p_build: id, p_on: !isSpotter });
+    if (error) return toast('Could not change seats');
+    toast(isSpotter ? 'You left the spotter seat' : 'You’re spotting. Pin ideas, flag replies, keep the log, and nudge whoever’s on deck (Y).');
+  };
+  const nudge = () => {
+    if (!canSpot) return toast('Take the spotter seat (O) to send nudges');
+    const onDeck = live.filter((s) => s.builder_id !== me?.id).map((s) => s.builder_id);
+    if (!onDeck.length) return toast('Nobody else is on deck to nudge');
+    modal(<NudgeForm buildId={id} onDeck={onDeck} />);
+  };
+  const flagPrompt = (p: Prompt) => {
+    const f = openFlags.find((x) => x.prompt_id === p.id);
+    if (f) { sb().from('flags').update({ resolved: true }).eq('id', f.id).then(() => {}); return; }
+    modal(<FlagForm buildId={id} target={{ prompt_id: p.id }} what="this reply" />);
+  };
+  const flagFile = (a: Artifact) => {
+    const f = openFlags.find((x) => x.artifact_id === a.id);
+    if (f) { sb().from('flags').update({ resolved: true }).eq('id', f.id).then(() => {}); return; }
+    modal(<FlagForm buildId={id} target={{ artifact_id: a.id }} what={a.path} />);
+  };
   const pick = () => build && modal(<PickItUp build={build} crew={crew} prompts={prompts} artifacts={artifacts} sessions={sessions} />);
   const copyLink = async () => { try { await navigator.clipboard.writeText(window.location.href); toast('Link copied'); } catch { toast('Copy the address bar'); } };
   useKeys(
-    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, j: join, p: pick, r: () => router.push(`/v/${id}/replay`) },
-    [build, myLive, isCrew, crew, prompts, artifacts, sessions],
+    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, j: join, p: pick, r: () => router.push(`/v/${id}/replay`), o: toggleSpotter, y: nudge },
+    [build, myLive, isCrew, crew, prompts, artifacts, sessions, isSpotter, canSpot, live],
   );
 
   // Latest version of each file across every chapter.
@@ -169,6 +196,8 @@ export default function BuildRoom({ id }: { id: string }) {
             {myLive ? <span className="badge ok"><span className="live" /> You&apos;re on deck</span>
               : <button className="btn pri" onClick={goLive}>Go on deck <kbd>G</kbd></button>}
             {!isCrew && <button className="btn" onClick={join}>Join the crew <kbd>J</kbd></button>}
+            <button className={`btn ${isSpotter ? 'on' : ''}`} onClick={toggleSpotter} aria-pressed={isSpotter}>{isSpotter ? '🔭 Spotting' : '🔭 Spotter seat'} <kbd>O</kbd></button>
+            {canSpot && <button className="btn" onClick={nudge}>⚑ Nudge <kbd>Y</kbd></button>}
             <button className="btn" onClick={pick}>Pick it up <kbd>P</kbd></button>
             <Link className="btn" href={`/v/${id}/replay`}>Replay <kbd>R</kbd></Link>
             <button className="btn" onClick={copyLink}>Copy link</button>
@@ -185,6 +214,7 @@ export default function BuildRoom({ id }: { id: string }) {
                 <Avatar p={p} size={40} />
                 {isLive && <span className="rmate-tag">ON DECK</span>}
                 {captain === uid && <span className="rmate-cap" title="Captain" aria-label="Captain">⚓</span>}
+                {captain !== uid && crew.find((c) => c.user_id === uid)?.spotter && <span className="rmate-cap" title="Spotter" aria-label="Spotter">🔭</span>}
                 <span className="rmate-name">{uid === me?.id ? 'You' : p.name.split(' ')[0]}</span>
               </Link>
             );
@@ -197,7 +227,7 @@ export default function BuildRoom({ id }: { id: string }) {
             <div className="stabs" role="tablist">
               <button role="tab" aria-selected={tab === 'feed'} onClick={() => setTab('feed')}>Feed {prompts.length} <kbd>F</kbd></button>
               <button role="tab" aria-selected={tab === 'arts'} onClick={() => setTab('arts')}>Artifacts {files.length} <kbd>A</kbd></button>
-              <button role="tab" aria-selected={tab === 'note'} onClick={() => setTab('note')}>Where it stands <kbd>W</kbd></button>
+              <button role="tab" aria-selected={tab === 'note'} onClick={() => setTab('note')}>Log {todos.filter((t) => !t.done).length ? `· ${todos.filter((t) => !t.done).length} to do` : ''} <kbd>W</kbd></button>
             </div>
             <span className="lbl">{sessions.length} {sessions.length === 1 ? 'voyage' : 'voyages'} · {crew.length} crew</span>
           </div>
@@ -223,6 +253,8 @@ export default function BuildRoom({ id }: { id: string }) {
                       <div className="chapter"><span className="lbl">{who.name} set out · {s.title} · {ago(s.started_at)}</span></div>
                     )}
                     <Entry p={p} tone={tones(s?.builder_id ?? '')}
+                      flag={(() => { const f = openFlags.find((x) => x.prompt_id === p.id); return f ? { note: f.note, by: people(f.created_by).name } : null; })()}
+                      onFlag={canSpot ? () => flagPrompt(p) : undefined}
                       by={fresh ? <><Avatar p={who} size={20} /> <b>{s?.builder_id === me?.id ? 'You' : who.name}</b></> : undefined} />
                   </Fragment>
                 );
@@ -237,9 +269,18 @@ export default function BuildRoom({ id }: { id: string }) {
               onPublish={isCrew ? (a) => modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={build.visibility === 'private'} />) : undefined}
               onPublishLink={isCrew ? () => modal(<PublishForm sessionId={myLive?.id ?? null} defaultPrivate={build.visibility === 'private'} />) : undefined}
               empty="Files Claude writes on any voyage of this Vessel show up here."
+              onFlag={canSpot ? flagFile : undefined}
+              flagged={(a) => { const f = openFlags.find((x) => x.artifact_id === a.id); return f ? (f.note || 'look here') : null; }}
             />
           )}
-          {tab === 'note' && <Note build={build} canEdit={isCrew} />}
+          {tab === 'note' && (
+            <div className="note-pane">
+              <h3 className="log-h">To do</h3>
+              <Todos buildId={id} todos={todos} crew={crew} canEdit={isCrew} />
+              <h3 className="log-h">Where it stands</h3>
+              <Note build={build} canEdit={isCrew} />
+            </div>
+          )}
 
           {tab === 'feed' && live.length > 0 && (
             <div className="lanes">
@@ -249,7 +290,7 @@ export default function BuildRoom({ id }: { id: string }) {
         </div>
         {myLive && <p className="note" style={{ margin: 0 }}>You&apos;re on deck in <span className={`toneword t${myTone % 4}`}>this color</span>. Leave the deck from your Fleet (<kbd>3</kbd> then <kbd>E</kbd>) or the tug menu.</p>}
       </section>
-      <ChatRail target={{ build_id: id }} chat={chat} canUse={!!myLive} canSuggest title="Crew chat" />
+      <ChatRail target={{ build_id: id }} chat={chat} canUse={!!myLive} canSuggest canPin={canSpot} title="Crew chat" />
     </div>
   );
 }
@@ -266,8 +307,8 @@ function Note({ build, canEdit }: { build: Build; canEdit: boolean }) {
     toast('Saved. Whoever picks this up gets it.');
   };
   return (
-    <div className="note-pane">
-      <p className="lbl" style={{ margin: 0 }}>Where it stands: what works, what’s next, what to watch out for. Handed to whoever picks it up.</p>
+    <div className="note-inner">
+      <p className="lbl" style={{ margin: 0 }}>What works, what’s next, what to watch out for. Handed to whoever picks it up.</p>
       {canEdit ? (
         <>
           <textarea className="field" rows={12} maxLength={4000} value={text} placeholder={'Works: the timer and the Slack post.\nNext: let people snooze it.\nCareful: the cron runs in UTC.'}
@@ -283,3 +324,59 @@ function Note({ build, canEdit }: { build: Build; canEdit: boolean }) {
   );
 }
 
+
+const QUICK = ['Check the tests', 'Commit this now', 'Look at the chat', 'That reply looks off', 'Nice! Keep going'];
+
+/** A spotter's nudge: pops up on the builder's screen and in their Mac menu bar. */
+function NudgeForm({ buildId, onDeck }: { buildId: string; onDeck: string[] }) {
+  const me = useMe();
+  const { modal, toast } = useUI();
+  const people = usePeople(onDeck);
+  const [to, setTo] = useState<string>('');
+  const [text, setText] = useState('');
+  const send = async (t = text) => {
+    if (!me || !t.trim()) return;
+    const { error } = await sb().from('nudges').insert({ build_id: buildId, from_user: me.id, to_user: to || null, text: t.trim().slice(0, 140) });
+    if (error) return toast('Could not send the nudge');
+    sound.tick();
+    modal(null);
+    toast(`Nudged ${to ? people(to).name : 'everyone on deck'}`);
+  };
+  return (
+    <form className="form" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <h3 style={{ margin: 0 }}>⚑ Nudge</h3>
+      <p className="note" style={{ margin: 0 }}>A short flag that pops up on their screen, and in their Mac menu bar if they have the helper.</p>
+      <div className="chips">
+        <button type="button" className="chip" aria-pressed={!to} onClick={() => setTo('')}>Everyone on deck</button>
+        {onDeck.map((u) => <button type="button" key={u} className="chip" aria-pressed={to === u} onClick={() => setTo(u)}>{people(u).name}</button>)}
+      </div>
+      <div className="chips">{QUICK.map((q) => <button type="button" key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div>
+      <label>Or say it your way<input className="field" autoFocus maxLength={140} value={text} onChange={(e) => setText(e.target.value)} placeholder="The cron runs in UTC, not Central" /></label>
+      <div><button className="btn pri" disabled={!text.trim()}>Send nudge <kbd>Enter</kbd></button></div>
+    </form>
+  );
+}
+
+/** Flag a reply or a file so the crew looks at it. */
+function FlagForm({ buildId, target, what }: { buildId: string; target: { prompt_id: string } | { artifact_id: string }; what: string }) {
+  const me = useMe();
+  const { modal, toast } = useUI();
+  const [note, setNote] = useState('');
+  const save = async () => {
+    if (!me) return;
+    const { error } = await sb().from('flags').insert({ build_id: buildId, ...target, note: note.trim() || null, created_by: me.id });
+    if (error) return toast('Only the Captain or a spotter can flag');
+    modal(null);
+  };
+  return (
+    <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <h3 style={{ margin: 0 }}>⚑ Flag {what}</h3>
+      <label>What should the crew look at? <span className="note">optional</span>
+        <input className="field" autoFocus maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="This deletes the old rows without a backup" />
+      </label>
+      <div><button className="btn pri">Flag it <kbd>Enter</kbd></button></div>
+    </form>
+  );
+}
+
+export type { Crew };

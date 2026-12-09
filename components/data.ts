@@ -60,7 +60,7 @@ export function useTyping(id: string | null) {
   return { draft, activity };
 }
 
-export type Chat = { id: string; session_id: string; user_id: string; body: string; is_suggestion: boolean; used: boolean; created_at: string };
+export type Chat = { id: string; session_id: string; user_id: string; body: string; is_suggestion: boolean; used: boolean; created_at: string; pinned?: boolean };
 
 const STALE_MS = 30 * 60_000;
 
@@ -176,7 +176,10 @@ export type Build = {
   id: string; title: string; description: string | null; note: string | null; created_by: string;
   visibility: 'public' | 'private'; swarm_id: string | null; status: 'open' | 'done'; created_at: string; updated_at: string;
 };
-export type Crew = { build_id: string; user_id: string; role: 'owner' | 'crew'; joined_at: string };
+export type Crew = { build_id: string; user_id: string; role: 'owner' | 'crew'; joined_at: string; spotter?: boolean };
+export type Todo = { id: string; build_id: string; text: string; assignee: string | null; done: boolean; created_by: string; created_at: string; done_at: string | null; done_by: string | null };
+export type Flag = { id: string; build_id: string; prompt_id: string | null; artifact_id: string | null; note: string | null; created_by: string; created_at: string; resolved: boolean };
+export type Nudge = { id: string; build_id: string; from_user: string; to_user: string | null; text: string; created_at: string };
 
 /** A Build with its crew, every session, every prompt and file, and its room chat, kept live. */
 export function useBuild(id: string | null) {
@@ -186,12 +189,14 @@ export function useBuild(id: string | null) {
   const [prompts, setPrompts] = useState<Prompt[]>([]);
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [chat, setChat] = useState<Chat[]>([]);
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [flags, setFlags] = useState<Flag[]>([]);
   const [loaded, setLoaded] = useState(false);
   const ids = useRef<Set<string>>(new Set());
   const fresh = useRef<Record<string, number>>({});
 
   useEffect(() => {
-    setBuild(null); setCrew([]); setSessions([]); setPrompts([]); setArtifacts([]); setChat([]); setLoaded(false);
+    setBuild(null); setCrew([]); setSessions([]); setPrompts([]); setArtifacts([]); setChat([]); setTodos([]); setFlags([]); setLoaded(false);
     ids.current = new Set();
     if (!id || !configured) return;
     const db = sb();
@@ -216,13 +221,17 @@ export function useBuild(id: string | null) {
       setArtifacts((a.data as Artifact[]) ?? []);
     };
     (async () => {
-      const [b, c, ch] = await Promise.all([
+      const [b, c, ch, td, fl] = await Promise.all([
         db.from('builds').select('*').eq('id', id).maybeSingle(),
         db.from('build_members').select('*').eq('build_id', id).order('joined_at'),
         db.from('chat_messages').select('*').eq('build_id', id).order('created_at', { ascending: false }).limit(150),
+        db.from('todos').select('*').eq('build_id', id).order('created_at'),
+        db.from('flags').select('*').eq('build_id', id).order('created_at', { ascending: false }).limit(100),
         loadSessions(),
       ]);
       if (!alive) return;
+      setTodos((td.data as Todo[]) ?? []);
+      setFlags((fl.data as Flag[]) ?? []);
       setBuild(b.data as Build | null);
       setCrew((c.data as Crew[]) ?? []);
       setChat(((ch.data as Chat[]) ?? []).reverse());
@@ -257,6 +266,14 @@ export function useBuild(id: string | null) {
         fresh.current[row.id] = Date.now();
         setArtifacts((l) => upsert(l, row, byUpdated));
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'todos', filter: `build_id=eq.${id}` }, (e) => {
+        if (e.eventType === 'DELETE') setTodos((l) => l.filter((x) => x.id !== (e.old as Todo).id));
+        else setTodos((l) => upsert(l, e.new as Todo, (a, b) => a.created_at.localeCompare(b.created_at)));
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'flags', filter: `build_id=eq.${id}` }, (e) => {
+        if (e.eventType === 'DELETE') setFlags((l) => l.filter((x) => x.id !== (e.old as Flag).id));
+        else setFlags((l) => upsert(l, e.new as Flag, (a, b) => b.created_at.localeCompare(a.created_at)));
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages', filter: `build_id=eq.${id}` }, (e) => {
         if (e.eventType === 'DELETE') setChat((l) => l.filter((x) => x.id !== (e.old as Chat).id));
         else setChat((l) => upsert(l, e.new as Chat, byChat).slice(-200));
@@ -269,7 +286,7 @@ export function useBuild(id: string | null) {
   }, [id]);
 
   const isFresh = (aid: string) => Date.now() - (fresh.current[aid] ?? 0) < 15_000;
-  return { build, crew, sessions, prompts, artifacts, chat, loaded, isFresh };
+  return { build, crew, sessions, prompts, artifacts, chat, todos, flags, loaded, isFresh };
 }
 
 export type Here = { user_id: string; name: string; avatar: string | null; live: boolean; tab: 'feed' | 'arts' | 'note' };

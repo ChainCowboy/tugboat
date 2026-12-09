@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { sb, configured } from '@/lib/supabase';
+import CrowsNest, { NudgeInbox } from './CrowsNest';
 import { isMuted, onMute, setMuted } from './sound';
 import { Avatar, useKeys, useMe, useUI } from './ui';
 
@@ -16,9 +17,9 @@ const HINTS: Record<string, [string, string][]> = {
   explore: [['← →', 'browse streams'], ['Enter', 'board'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
   watch: [['N', 'next vessel'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
   build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to publish'], ['E', 'leave the deck'], ['F', 'feed'], ['?', 'all shortcuts']],
-  vessel: [['G', 'go on deck'], ['J', 'join the crew'], ['P', 'pick it up'], ['R', 'replay'], ['W', 'where it stands'], ['?', 'all shortcuts']],
+  vessel: [['G', 'go on deck'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['W', 'log & to-dos'], ['P', 'pick it up'], ['R', 'replay'], ['K', 'crow’s nest']],
   swarm: [['a–z', 'open a Crew'], ['N', 'start a Crew'], ['?', 'all shortcuts']],
-  other: [['1', 'explore'], ['2', 'crews'], ['3', 'fleet'], ['4', 'you'], ['?', 'all shortcuts']],
+  other: [['1', 'explore'], ['2', 'crews'], ['3', 'fleet'], ['4', 'you'], ['K', 'crow’s nest'], ['?', 'all shortcuts']],
 };
 
 export const SHORTCUTS: [string, string][] = [
@@ -40,6 +41,8 @@ export const SHORTCUTS: [string, string][] = [
   ['Enter / Esc', 'Send message / leave the box or go back'],
   ['U', 'Use newest suggestion (Fleet, while on deck)'],
   ['E', 'Leave the deck (Fleet)'],
+  ['K or ⌘K', 'Crow’s Nest: the lookout (H horizon, C Captain’s chart)'],
+  ['O / Y', 'On a Vessel: take the spotter seat / nudge whoever’s on deck'],
   ['M', 'Sound on or off'],
   ['H', 'Listen along: play the builder’s Spotify song in yours (needs the Mac helper)'],
   ['⌃⌥L / ⌃⌥D', 'Mac helper: go on deck or leave / go dark'],
@@ -77,8 +80,17 @@ export default function Shell({ children }: { children: ReactNode }) {
       </>,
     );
 
+  const [nest, setNest] = useState(false);
+  // ⌘K / Ctrl-K opens the Crow's Nest even while typing; plain K works anywhere else.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); setNest((x) => !x); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   useKeys(
-    { m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/crews'), '3': () => router.push('/fleet'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
+    { k: () => setNest(true), m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/crews'), '3': () => router.push('/fleet'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
     [router, me?.handle],
   );
 
@@ -99,6 +111,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="me">
+          {me && <button className="nestbtn" onClick={() => setNest(true)} title="Crow’s Nest: the lookout (K)">🔭 Crow’s Nest <kbd>K</kbd></button>}
           {me?.handle && (
             <Link className="you" href={`/u/${me.handle}`} aria-current={mine ? 'page' : undefined} title="Your profile (4)">
               <Avatar p={{ name: me.name, handle: me.handle, avatar: me.avatar }} size={28} /><span>{me.name}</span> <kbd>4</kbd>
@@ -110,6 +123,8 @@ export default function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
       {children}
+      {nest && <CrowsNest close={() => setNest(false)} />}
+      <NudgeInbox />
       <footer className="foot">
         {HINTS[area].map(([k, t]) => (
           <span key={k}><kbd>{k}</kbd> {t}</span>

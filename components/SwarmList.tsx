@@ -48,14 +48,14 @@ export default function SwarmList() {
   };
   const keys: Record<string, () => void> = { '+': create, '=': create, n: create };
   (rows ?? []).slice(0, 26).forEach((r, k) => {
-    // n is "new" and m is mute; skip them so the letters stay predictable.
-    const letter = LETTERS.replace(/[mn]/g, '')[k];
+    // n is "new", m is mute and k is the Crow's Nest; skip them so the letters stay predictable.
+    const letter = LETTERS.replace(/[kmn]/g, '')[k];
     if (letter) keys[letter] = () => router.push(`/crews/${r.slug}`);
   });
   useKeys(keys, [rows]);
 
   if (!configured) return <NotConfigured />;
-  const letters = LETTERS.replace(/[mn]/g, '');
+  const letters = LETTERS.replace(/[kmn]/g, '');
   return (
     <main className="page" style={{ maxWidth: 760 }}>
       <div className="band-row">

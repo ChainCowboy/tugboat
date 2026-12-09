@@ -17,11 +17,16 @@ type Props = {
   nextBar?: ReactNode;
 };
 
-export function Entry({ p, by, tone }: { p: Prompt; name?: (id?: string | null) => string; by?: ReactNode; tone?: number }) {
+export function Entry({ p, by, tone, flag, onFlag }: {
+  p: Prompt; name?: (id?: string | null) => string; by?: ReactNode; tone?: number;
+  /** A spotter's "look here" on this reply, and (for spotters) a way to add or clear one. */
+  flag?: { note: string | null; by: string } | null; onFlag?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const long = (p.response?.length ?? 0) > 1400;
   return (
-    <div className={`entry ${tone !== undefined ? `tone t${tone % 4}` : ''}`}>
+    <div className={`entry ${tone !== undefined ? `tone t${tone % 4}` : ''} ${flag ? 'flagged' : ''}`}>
+      {flag && <div className="flagnote">⚑ Look here{flag.note ? `: ${flag.note}` : ''} <span className="lbl">· {flag.by}</span></div>}
       {by && <div className="by">{by}</div>}
       <div className="p">{p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={p.text} />}</div>
       {p.status === 'working' && !p.response ? (
@@ -32,7 +37,9 @@ export function Entry({ p, by, tone }: { p: Prompt; name?: (id?: string | null) 
           {long && <button className="more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show the whole answer'}</button>}
         </>
       ) : null}
-      <div className="meta">#{pad2(p.n)} · {ago(p.created_at)}{p.model ? ` · ${prettyModel(p.model)}` : ''}</div>
+      <div className="meta">#{pad2(p.n)} · {ago(p.created_at)}{p.model ? ` · ${prettyModel(p.model)}` : ''}
+        {onFlag && <button className="flagbtn" onClick={onFlag}>{flag ? 'Clear flag' : '⚑ Flag'}</button>}
+      </div>
     </div>
   );
 }
@@ -43,7 +50,7 @@ type ChatTarget = { session_id: string } | { build_id: string };
  * Chat with prompt suggestions. In a session, the builder uses suggestions and everyone else suggests.
  * On a Vessel, anyone aboard can suggest, and anyone on deck can use one.
  */
-export function ChatRail({ target, chat, canUse, canSuggest, title = 'Chat' }: { target: ChatTarget; chat: Chat[]; canUse: boolean; canSuggest: boolean; title?: string }) {
+export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, title = 'Chat' }: { target: ChatTarget; chat: Chat[]; canUse: boolean; canSuggest: boolean; canPin?: boolean; title?: string }) {
   const me = useMe();
   const { toast } = useUI();
   const name = useNames(chat.map((m) => m.user_id));
@@ -82,12 +89,19 @@ export function ChatRail({ target, chat, canUse, canSuggest, title = 'Chat' }: {
       <div className="rhead"><span>{title}</span><span className="lbl">{canUse ? 'Suggestions show a Use button' : 'Bulb = suggest a prompt'}</span></div>
       <div className="feed" ref={feed}>
         {chat.length === 0 && <div className="mute">No messages yet. Say hi.</div>}
-        {chat.map((m) => (
-          <div key={m.id} className={`msg ${m.is_suggestion ? 'sug' : ''}`}>
+        {/* Pinned suggestions stay at the top, where whoever's on deck will see them. */}
+        {[...chat.filter((m) => m.pinned && !m.used), ...chat.filter((m) => !(m.pinned && !m.used))].map((m) => (
+          <div key={m.id} className={`msg ${m.is_suggestion ? 'sug' : ''} ${m.pinned && !m.used ? 'pinned' : ''}`}>
             {m.is_suggestion && (
               <div className="sl">
-                <span>Suggested prompt</span>
+                <span>{m.pinned && !m.used ? '📌 Pinned suggestion' : 'Suggested prompt'}</span>
                 {m.used ? <span className="used">Used ✓</span> : canUse ? <button className="btn sm" onClick={() => use(m)}>Use prompt</button> : null}
+                {canPin && !m.used && (
+                  <button className="btn sm ghost" onClick={async () => {
+                    const { error } = await sb().rpc('pin_message', { p_message: m.id, p_on: !m.pinned });
+                    if (error) toast('Only the Captain or a spotter can pin');
+                  }}>{m.pinned ? 'Unpin' : 'Pin'}</button>
+                )}
               </div>
             )}
             <b>{name(m.user_id)}</b> {m.body}

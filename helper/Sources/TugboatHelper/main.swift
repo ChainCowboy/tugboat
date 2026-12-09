@@ -497,6 +497,7 @@ final class Helper: NSObject, NSApplicationDelegate {
         guard let i = $0["id"] as? String, let t = $0["title"] as? String else { return nil }
         return (i, t, ($0["visibility"] as? String) ?? "public")
       }
+      self.showNudges((r["nudges"] as? [[String: Any]]) ?? [])
       if wasLive != self.live { self.resetTyping() }
       if wasLive != self.live || wasTitle != self.sessionTitle { self.refreshMenu() }
     }
@@ -506,7 +507,7 @@ final class Helper: NSObject, NSApplicationDelegate {
 
   func tick() {
     let now = Date()
-    if now.timeIntervalSince(lastPing) > 15 { ping() }
+    if now.timeIntervalSince(lastPing) > (live ? 5 : 15) { ping() } // faster while on deck, so nudges arrive quickly
     if !trusted {
       trusted = AXIsProcessTrusted()
       if trusted { refreshMenu() }
@@ -703,6 +704,58 @@ final class Helper: NSObject, NSApplicationDelegate {
     // Your Build room, where your crew is; otherwise your session page.
     if let b = buildId { NSWorkspace.shared.open(site.appendingPathComponent("b").appendingPathComponent(b)); return }
     NSWorkspace.shared.open(sessionId.map { site.appendingPathComponent("s").appendingPathComponent($0) } ?? site)
+  }
+
+  // MARK: Nudges from a spotter: a little flag that drops in at the top right, then sails away.
+
+  var shownNudges = Set<String>()
+  var hud: NSPanel?
+
+  func showNudges(_ list: [[String: Any]]) {
+    let fresh = list.filter { ($0["id"] as? String).map { !shownNudges.contains($0) } ?? false }
+    guard !fresh.isEmpty else { return }
+    let ids = fresh.compactMap { $0["id"] as? String }
+    ids.forEach { shownNudges.insert($0) }
+    for (k, n) in fresh.enumerated() {
+      let who = (n["from_name"] as? String) ?? "A spotter"
+      let text = (n["text"] as? String) ?? ""
+      let vessel = (n["vessel"] as? String) ?? ""
+      DispatchQueue.main.asyncAfter(deadline: .now() + Double(k) * 7) { [weak self] in self?.flag(who: who, text: text, vessel: vessel) }
+    }
+    sender.post(["event": "nudges_seen", "ids": ids], lane: "nudges")
+  }
+
+  func flag(who: String, text: String, vessel: String) {
+    hud?.orderOut(nil)
+    guard let screen = NSScreen.main else { return }
+    let w: CGFloat = 340, h: CGFloat = 76
+    let frame = NSRect(x: screen.visibleFrame.maxX - w - 16, y: screen.visibleFrame.maxY - h - 12, width: w, height: h)
+    let p = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    p.level = .statusBar
+    p.isOpaque = false
+    p.backgroundColor = .clear
+    p.hasShadow = true
+    p.collectionBehavior = [.canJoinAllSpaces, .transient]
+    let box = NSVisualEffectView(frame: NSRect(origin: .zero, size: frame.size))
+    box.material = .popover
+    box.state = .active
+    box.wantsLayer = true
+    box.layer?.cornerRadius = 12
+    let title = NSTextField(labelWithString: "⚑ \(who) · \(vessel)")
+    title.font = .boldSystemFont(ofSize: 12)
+    title.textColor = .secondaryLabelColor
+    title.frame = NSRect(x: 14, y: h - 28, width: w - 28, height: 16)
+    let body = NSTextField(wrappingLabelWithString: text)
+    body.font = .systemFont(ofSize: 14, weight: .medium)
+    body.frame = NSRect(x: 14, y: 10, width: w - 28, height: h - 40)
+    box.addSubview(title)
+    box.addSubview(body)
+    p.contentView = box
+    p.orderFrontRegardless()
+    hud = p
+    NSSound(named: "Glass")?.play()
+    Log.note("nudge shown")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) { [weak p] in p?.orderOut(nil) }
   }
 
   // MARK: Updates

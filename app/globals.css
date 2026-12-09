@@ -538,3 +538,64 @@ td.mono:first-child { font: 600 16px var(--display); font-variation-settings: 'S
 [data-theme=dusk] .btn.pri { color: #06223a; }
 [data-theme=dusk] .top { background: rgba(15, 28, 46, .78); }
 .rmate-cap { position: absolute; top: -6px; right: -4px; font-size: 13px; line-height: 1; background: var(--s1); border: 1px solid var(--line-2); border-radius: 50%; width: 20px; height: 20px; display: grid; place-items: center; color: var(--brass); }
+
+/* ---------- Crow's Nest ---------- */
+.nestbtn { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); background: var(--glass); color: var(--ink); border-radius: 999px; padding: 5px 12px; font: 500 13px var(--sans, inherit); cursor: pointer; }
+.nestbtn:hover { border-color: var(--line-2); background: var(--s1); }
+.nest-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(13, 39, 64, .28); backdrop-filter: blur(3px); display: flex; justify-content: center; align-items: flex-start; padding: 6vh 16px 16px; animation: nestIn .18s ease-out; }
+@keyframes nestIn { from { opacity: 0; } }
+.nest { width: min(1020px, 100%); max-height: 86vh; overflow: auto; background: var(--bg); border: 1px solid var(--line-2); border-radius: 18px; box-shadow: var(--lift-3, 0 24px 60px rgba(13,39,64,.25)); padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 14px;
+  background-image: url(/art/cloud-sm.svg), url(/art/gull-a.svg); background-repeat: no-repeat; background-position: right 210px top 14px, right 150px top 30px; background-size: 48px auto, 18px auto; image-rendering: auto; }
+.nest-head { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
+.nest-head h2 { margin: 0; font: 600 28px/1.1 var(--display); color: var(--ink-strong); }
+.nest-head .stabs { margin-left: auto; }
+.nest-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 18px; }
+.nest-col { display: flex; flex-direction: column; gap: 6px; }
+.nest-h { margin: 8px 0 2px; font: 400 11px var(--pixel); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); display: flex; gap: 8px; align-items: center; }
+.nest-row { display: flex; gap: 10px; align-items: center; text-align: left; width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--s1); color: var(--ink); cursor: pointer; font: inherit; }
+.nest-row:hover, .nest-row:focus-visible { border-color: var(--sea-light); box-shadow: 0 0 0 3px rgba(134, 201, 234, .35); }
+.nest-row.nudged { border-color: var(--sun); background: #fffaf0; }
+.nest-row.flagged { border-left: 3px solid var(--buoy); }
+.nest-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.nest-main b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nest-chart { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 14px; }
+.chart-card { border: 1px solid var(--line); border-radius: 14px; background: var(--s1); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.chart-top { display: flex; flex-direction: column; gap: 2px; }
+.chart-top h3 { margin: 0; font: 600 19px var(--display); color: var(--ink-strong); }
+.linkish { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; }
+.linkish:hover h3 { color: var(--sea); }
+.chart-crew { display: flex; gap: 12px; flex-wrap: wrap; }
+.chart-mate { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; opacity: .6; }
+.chart-mate.on { opacity: 1; }
+.chart-mate.on .avatar { box-shadow: 0 0 0 2px var(--buoy); }
+.chart-note { margin: 0; font-size: 13px; color: var(--mute); }
+
+/* nudges that pop up on the site */
+.nudges { position: fixed; top: 70px; right: 16px; z-index: 70; display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 32px)); }
+.nudge { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 14px; background: var(--s1); border: 1px solid var(--sun); box-shadow: var(--lift-2, 0 10px 30px rgba(13,39,64,.18)); text-decoration: none; color: var(--ink); animation: nudgeIn .35s cubic-bezier(.2, 1.4, .5, 1); }
+.nudge-text { font-weight: 600; font-size: 15px; }
+@keyframes nudgeIn { from { transform: translateY(-12px) rotate(-2deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nudge, .nest-scrim { animation: none; } }
+
+/* to-dos, flags, pins */
+.todos { display: flex; flex-direction: column; gap: 8px; }
+.todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.todo { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; background: var(--s2); }
+.todo-list.done .todo { opacity: .6; }
+.todo-list.done .todo-text { text-decoration: line-through; }
+.todo input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--kelp); }
+.todo-text { flex: 1; min-width: 0; }
+.todo-who { border: 1px solid var(--line); border-radius: 6px; background: var(--s1); color: var(--ink); font: inherit; font-size: 12px; padding: 2px 4px; }
+.todo-who-ro { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--mute); }
+.todo-add { display: flex; gap: 8px; }
+.todo-add .field { flex: 1; }
+.btn.ghost { background: none; border-color: transparent; box-shadow: none; }
+.btn.on { border-color: var(--sea); color: var(--sea); background: var(--s2); }
+.log-h { margin: 4px 0 0; font: 600 16px var(--display); color: var(--ink-strong); }
+.note-inner { display: flex; flex-direction: column; gap: 10px; }
+.entry.flagged { background: #fff6f3; border-radius: 10px; box-shadow: inset 3px 0 0 var(--buoy); }
+.flagnote { font-weight: 600; color: var(--acc); font-size: 13px; margin-bottom: 4px; }
+.flagbtn { margin-left: 10px; border: 0; background: none; color: var(--faint); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
+.flagbtn:hover { color: var(--acc); }
+.aflag { color: var(--acc); }
+.msg.pinned { border: 1px solid var(--sun); background: #fffaf0; border-radius: 10px; }

@@ -709,9 +709,14 @@ Deno.serve(async (req) => {
   if (body.event === "ping") {
     const { data: sw } = await db.from("swarm_members").select("swarms(slug, name)").eq("user_id", keyRow.user_id);
     const swarms = (sw ?? []).map((x) => x.swarms).filter(Boolean);
-    const { data: bl } = await db.rpc("my_builds", { p_user: keyRow.user_id });
+    const [{ data: bl }, { data: nd }] = await Promise.all([
+      db.rpc("my_builds", { p_user: keyRow.user_id }),
+      db.rpc("nudges_for", { p_user: keyRow.user_id })
+      // spotters' nudges pop up in the menu bar
+    ]);
     return json(200, {
       builds: bl ?? [],
+      nudges: nd ?? [],
       ok: true,
       live: !!session,
       session_id: session?.id ?? null,
@@ -721,6 +726,11 @@ Deno.serve(async (req) => {
       dark: session?.dark ?? false,
       swarms
     });
+  }
+  if (body.event === "nudges_seen") {
+    const ids = (Array.isArray(body.ids) ? body.ids : []).filter((x) => typeof x === "string" && /^[0-9a-f-]{36}$/.test(x)).slice(0, 20);
+    if (ids.length) await db.rpc("mark_nudges_seen", { p_user: keyRow.user_id, p_ids: ids });
+    return json(200, { ok: true });
   }
   if (body.event === "listen") {
     const { data } = await db.rpc("listen_target", { p_user: keyRow.user_id });

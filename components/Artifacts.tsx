@@ -40,9 +40,12 @@ type Props = {
   /** Extra line under each file, e.g. which session it came from. */
   sub?: (a: Artifact) => string;
   empty?: string;
+  /** Spotters: flag a file ("look here"). flagged() returns the flag's note line, if any. */
+  onFlag?: (a: Artifact) => void;
+  flagged?: (a: Artifact) => string | null;
 };
 
-export default function Artifacts({ items, isFresh, onPublish, onPublishLink, sub, empty }: Props) {
+export default function Artifacts({ items, isFresh, onPublish, onPublishLink, sub, empty, onFlag, flagged }: Props) {
   const [sel, setSel] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const cur = items.find((a) => a.id === sel) ?? items[0];
@@ -74,6 +77,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
           <button key={a.id} role="option" aria-selected={a.id === cur?.id} onClick={() => setSel(a.id)}>
             <span className={`path ${isFresh(a.id) ? 'fresh' : ''}`}>{a.path}</span>
             {sub && <span className="lbl asub">{sub(a)}</span>}
+            {flagged?.(a) && <span className="lbl aflag">⚑ {flagged(a)}</span>}
             <span className="lbl">{a.edits > 1 ? `${a.edits} edits` : 'new'} · {ago(a.updated_at)}{a.last_prompt_n ? ` · after #${String(a.last_prompt_n).padStart(2, '0')}` : ''}</span>
           </button>
         ))}
@@ -93,6 +97,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
               {isHtml && (
                 <button className="btn sm" onClick={() => setPreview((v) => !v)}>{preview ? 'Code' : 'Preview'} <kbd>P</kbd></button>
               )}
+              {onFlag && <button className="btn sm" onClick={() => onFlag(cur)}>{flagged?.(cur) ? 'Clear flag' : '⚑ Flag'}</button>}
               {onPublish && <button className="btn sm pri" onClick={() => onPublish(cur)}>Publish <kbd>L</kbd></button>}
             </span>
           </div>
