@@ -6,7 +6,7 @@ import Artifacts from './Artifacts';
 import { sound } from './sound';
 import { PublishForm } from './Publish';
 import RichText, { Inline } from './RichText';
-import { dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI } from './ui';
+import { dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI, useFeedScroll } from './ui';
 
 type Props = {
   id: string;
@@ -178,7 +178,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
   const seenArts = useRef<number | null>(null);
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => { setTab('feed'); }, [id]);
-  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [prompts.length, prompts.at(-1)?.response, tab]);
+  useFeedScroll(log, [prompts.length, prompts.at(-1)?.response, tab], [tab, id]);
   useKeys({ f: () => setTab('feed'), a: () => setTab('arts'), h: () => mode === 'watch' && toggleListen() }, [mode, listen, me]);
   // New file from Claude while you're watching the Feed: the Artifacts tab lights up until you look.
   useEffect(() => { seenArts.current = null; setNewArts(0); }, [id]);

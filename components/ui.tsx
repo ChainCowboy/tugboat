@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { sb, configured } from '@/lib/supabase';
 
 // ---------------------------------------------------------------------------
@@ -177,4 +177,35 @@ export function NotConfigured() {
       <p>Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel, then redeploy. The README walks through it.</p>
     </div>
   );
+}
+
+/**
+ * Keeps a feed in step without yanking the reader. A new message brings you to it only if you were
+ * already caught up at the bottom, and Claude's answer lands with its first line at the top of the
+ * view, so you read down through it yourself. If you've scrolled up to read, nothing moves.
+ */
+export function useFeedScroll(box: RefObject<HTMLDivElement | null>, key: unknown[], reset: unknown[] = []) {
+  const caughtUp = useRef(true);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const onScroll = () => { caughtUp.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [box, ...reset]);
+  // Opening a feed (or switching tabs) starts you at the latest message, top first.
+  useEffect(() => { caughtUp.current = true; }, reset);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !caughtUp.current) return;
+    const entries = el.querySelectorAll<HTMLElement>('.entry');
+    const last = entries[entries.length - 1];
+    if (!last) { el.scrollTo({ top: el.scrollHeight }); return; }
+    // Top of the latest message, a little breathing room above it; never further than the bottom.
+    const top = last.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 12;
+    const target = Math.min(Math.max(top, 0), el.scrollHeight - el.clientHeight);
+    if (target > el.scrollTop + 2) el.scrollTo({ top: target, behavior: 'smooth' });
+    // If the whole message fits, you're still caught up; if it runs past the view, you're now reading it.
+    caughtUp.current = el.scrollHeight - target - el.clientHeight < 80;
+  }, key);
 }

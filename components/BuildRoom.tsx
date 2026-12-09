@@ -16,7 +16,7 @@ import { PublishForm } from './Publish';
 import { Inline } from './RichText';
 import { ChatRail, Entry } from './SessionView';
 import { sound } from './sound';
-import { ago, Avatar, dur, NotConfigured, useKeys, useMe, usePeople, useTick, useUI } from './ui';
+import { ago, Avatar, dur, NotConfigured, useKeys, useMe, usePeople, useTick, useUI, useFeedScroll } from './ui';
 
 type Person = { name: string; handle: string | null; avatar: string | null };
 
@@ -121,7 +121,7 @@ export default function BuildRoom({ id }: { id: string }) {
     heard.current = now;
   }, [prompts, loaded]);
   useEffect(() => { if (loaded) sound.horn(); }, [loaded]);
-  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [prompts.length, prompts.at(-1)?.response, tab]);
+  useFeedScroll(log, [prompts.length, prompts.at(-1)?.response, tab], [tab, id]);
 
   const join = async () => {
     if (!me || isCrew) return;
