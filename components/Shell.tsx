@@ -16,7 +16,7 @@ const NAV = [
 const HINTS: Record<string, [string, string][]> = {
   explore: [['← →', 'browse streams'], ['Enter', 'board'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
   watch: [['N', 'next vessel'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
-  build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to publish'], ['E', 'leave the deck'], ['F', 'feed'], ['?', 'all shortcuts']],
+  build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to launch'], ['E', 'leave the deck'], ['F', 'feed'], ['?', 'all shortcuts']],
   vessel: [['G', 'go on deck'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['W', 'log & to-dos'], ['P', 'pick it up'], ['R', 'replay'], ['K', 'crow’s nest']],
   swarm: [['a–z', 'open a Crew'], ['N', 'start a Crew'], ['?', 'all shortcuts']],
   other: [['1', 'explore'], ['2', 'crews'], ['3', 'fleet'], ['4', 'you'], ['K', 'crow’s nest'], ['?', 'all shortcuts']],
@@ -30,8 +30,8 @@ export const SHORTCUTS: [string, string][] = [
   ['F / A', 'Feed or Artifacts'],
   ['[ / ]', 'Previous or next file'],
   ['P', 'Preview an HTML artifact'],
-  ['L', 'Publish the open file (Artifacts tab, your session)'],
-  ['J', 'Publish a claude.ai artifact by link (Artifacts tab)'],
+  ['L', 'Launch the open file (Artifacts tab, your session)'],
+  ['J', 'Launch a claude.ai artifact by link (Artifacts tab)'],
   ['/', 'Jump to chat'],
   ['S', 'Suggest a prompt (in a stream) · Star (on an artifact)'],
   ['F', 'Follow (on a profile)'],
@@ -44,7 +44,7 @@ export const SHORTCUTS: [string, string][] = [
   ['K or ⌘K', 'Crow’s Nest: the lookout (H horizon, C Captain’s chart)'],
   ['O / Y', 'On a Vessel: take the spotter seat / nudge whoever’s on deck'],
   ['M', 'Sound on or off'],
-  ['H', 'Listen along: play the builder’s Spotify song in yours (needs the Mac helper)'],
+  ['H', 'Listen along: play the Captain’s Spotify song in yours (needs the Mac helper)'],
   ['⌃⌥L / ⌃⌥D', 'Mac helper: go on deck or leave / go dark'],
   ['?', 'This list'],
 ];
@@ -130,7 +130,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           <span key={k}><kbd>{k}</kbd> {t}</span>
         ))}
         <button className="soundbtn" onClick={() => setMuted(!mutedNow)} aria-pressed={!mutedNow}><kbd>M</kbd> sound {mutedNow ? 'off' : 'on'}</button>
-        <span style={{ marginLeft: 'auto' }}>Everything streams live, scrubbed before it leaves the builder's Mac.</span>
+        <span style={{ marginLeft: 'auto' }}>Everything streams live, scrubbed before it leaves the Captain's Mac.</span>
       </footer>
     </>
   );

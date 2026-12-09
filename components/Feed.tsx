@@ -34,7 +34,7 @@ export default function Feed({ startId }: { startId?: string }) {
       <div className="empty" style={{ minHeight: '70vh' }}>
         <h2>No one is building in public right now</h2>
         <p>Go on deck from your Fleet and teammates can come aboard while you work in Claude.</p>
-        <Link className="btn pri" href="/fleet">Launch a Vessel <kbd>3</kbd></Link>
+        <Link className="btn pri" href="/fleet">Set sail <kbd>3</kbd></Link>
       </div>
     );
   }

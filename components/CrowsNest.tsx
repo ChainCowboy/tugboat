@@ -1,7 +1,7 @@
 'use client';
 /**
  * The Crow's Nest: the lookout at the top of the mast. Press K from anywhere.
- *   Horizon: who's on deck across your Crews, what's waiting for you, nudges, flags, what just got published.
+ *   Horizon: who's on deck across your Crews, what's waiting for you, nudges, flags, what just launched.
  *   Chart:   the Captain's view of every Vessel you lead: who's on deck, the to-do list, open flags, ideas waiting.
  * Also: nudges from a spotter pop up here on the site (and in the Mac menu bar).
  */
@@ -201,7 +201,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
                 );
               })}
 
-              <h3 className="nest-h">Just published</h3>
+              <h3 className="nest-h">Just launched</h3>
               {pubs.length === 0 && <p className="note">Nothing yet.</p>}
               {pubs.map((p) => (
                 <button key={p.id} className="nest-row" onClick={() => go(`/a/${p.id}`)}>
@@ -242,7 +242,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
           </div>
         ) : (
           <div className="nest-chart">
-            {captained.length === 0 && <p className="note">You aren’t Captain of a Vessel yet. Launch one from your Fleet (3) and its chart shows up here.</p>}
+            {captained.length === 0 && <p className="note">You aren’t Captain of a Vessel yet. Set sail from your Fleet (3) and its chart shows up here.</p>}
             {captained.map((v) => {
               const c = chart[v.id];
               const deck = onDeck.filter((s) => s.build_id === v.id);

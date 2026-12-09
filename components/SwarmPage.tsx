@@ -95,7 +95,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
       </div>
 
       <h2 className="band-h">{sw.name}’s Fleet</h2>
-      {fleet.length === 0 ? <p className="note">No Vessels yet. Launch one from your Fleet (3) and make it private to {sw.name}.</p> : (
+      {fleet.length === 0 ? <p className="note">No Vessels yet. Set sail from your Fleet (3) and make it private to {sw.name}.</p> : (
         <div className="art-grid">
           {fleet.map((b) => {
             const onDeck = live.filter((l) => l.build_id === b.id).length;
@@ -123,15 +123,15 @@ export default function SwarmPage({ slug }: { slug: string }) {
         </ol>
       )}
 
-      <h2 className="band-h">Published by the Crew</h2>
+      <h2 className="band-h">Launched by the Crew</h2>
       {pubs.length ? <div className="art-grid">{pubs.map((a) => <ArtifactCard key={a.id} a={a} who={people(a.builder_id)} />)}</div>
-        : <p className="note">Nothing published yet.</p>}
+        : <p className="note">Nothing launched yet.</p>}
 
       <section className="boards">
         <div className="board">
-          <h2 className="band-h">Builders</h2>
+          <h2 className="band-h">Captains</h2>
           {builders.length ? (
-            <table><thead><tr><th>#</th><th>Builder</th><th className="n">★</th><th className="n">Published</th></tr></thead>
+            <table><thead><tr><th>#</th><th>Captain</th><th className="n">★</th><th className="n">Launched</th></tr></thead>
               <tbody>{builders.map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`}>{r.display_name}</Link></td><td className="n">{r.stars}</td><td className="n">{r.published}</td></tr>)}</tbody></table>
           ) : <p className="note">No rankings yet.</p>}
         </div>

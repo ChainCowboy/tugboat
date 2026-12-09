@@ -889,9 +889,9 @@ final class Helper: NSObject, NSApplicationDelegate {
   @objc func goLive() {
     let a = NSAlert()
     a.messageText = "Go on deck"
-    a.informativeText = "Launch a new Vessel or board one of yours. Everyone aboard sees you on deck."
+    a.informativeText = "Set sail on a new Vessel or board one of yours. Everyone aboard sees you on deck."
     let which = NSPopUpButton(frame: NSRect(x: 0, y: 60, width: 300, height: 26), pullsDown: false)
-    which.addItem(withTitle: "Launch a new Vessel")
+    which.addItem(withTitle: "Set sail on a new Vessel")
     for b in builds { which.addItem(withTitle: "Board: \(b.title.prefix(40))\(b.visibility == "private" ? " (private)" : "")") }
     let field = NSTextField(frame: NSRect(x: 0, y: 30, width: 300, height: 24))
     field.placeholderString = "A Slack bot that summarizes our standups"

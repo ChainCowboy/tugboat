@@ -67,7 +67,7 @@ export default function PublishedView({ id }: { id: string }) {
     <main className="page">
       <div className="pub-head">
         <div style={{ flex: 1, minWidth: 260 }}>
-          <span className="kicker">{p.kind === 'link' ? 'Claude artifact' : p.path} · published {ago(p.created_at)}{p.visibility === 'private' ? ' · private' : ''}</span>
+          <span className="kicker">{p.kind === 'link' ? 'Claude artifact' : p.path} · launched {ago(p.created_at)}{p.visibility === 'private' ? ' · private' : ''}</span>
           <h1>{p.title}</h1>
           {p.description && <p className="mute" style={{ margin: '4px 0 0' }}>{p.description}</p>}
           <p style={{ margin: '10px 0 0', display: 'flex', gap: 8, alignItems: 'center' }}>

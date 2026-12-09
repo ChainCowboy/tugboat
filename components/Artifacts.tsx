@@ -33,9 +33,9 @@ function highlight(a: Artifact): string[] {
 type Props = {
   items: Artifact[];
   isFresh: (id: string) => boolean;
-  /** Builder only: publish the open file (L). */
+  /** Captain only: launch the open file (L). */
   onPublish?: (a: Artifact) => void;
-  /** Builder only: publish something made in the Claude app or claude.ai, by its share link (J). */
+  /** Captain only: launch something made in the Claude app or claude.ai, by its share link (J). */
   onPublishLink?: () => void;
   /** Extra line under each file, e.g. which session it came from. */
   sub?: (a: Artifact) => string;
@@ -66,7 +66,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
       <div className="empty">
         <h2>No artifacts yet</h2>
         <p>{empty ?? 'Files Claude writes or edits in this session show up here as it works.'}</p>
-        {onPublishLink && <button className="btn" onClick={onPublishLink}>Publish a claude.ai artifact by link <kbd>J</kbd></button>}
+        {onPublishLink && <button className="btn" onClick={onPublishLink}>Launch a claude.ai artifact by link <kbd>J</kbd></button>}
       </div>
     );
   }
@@ -83,7 +83,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
         ))}
         {onPublishLink && (
           <button className="alink" onClick={onPublishLink}>
-            <span className="path">+ Publish a claude.ai artifact</span>
+            <span className="path">+ Launch a claude.ai artifact</span>
             <span className="lbl">Made in the Claude app? Paste its share link. <kbd>J</kbd></span>
           </button>
         )}
@@ -98,7 +98,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
                 <button className="btn sm" onClick={() => setPreview((v) => !v)}>{preview ? 'Code' : 'Preview'} <kbd>P</kbd></button>
               )}
               {onFlag && <button className="btn sm" onClick={() => onFlag(cur)}>{flagged?.(cur) ? 'Clear flag' : '⚑ Flag'}</button>}
-              {onPublish && <button className="btn sm pri" onClick={() => onPublish(cur)}>Publish <kbd>L</kbd></button>}
+              {onPublish && <button className="btn sm pri" onClick={() => onPublish(cur)}>Launch <kbd>L</kbd></button>}
             </span>
           </div>
           {preview && isHtml ? (

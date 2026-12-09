@@ -201,7 +201,7 @@ function GoLive({ onLive }: { onLive: (id: string) => void }) {
       const { data, error } = await sb().rpc('create_build', {
         p_title: title, p_visibility: vis, p_swarm: vis === 'private' ? swarm?.id ?? null : null, p_members: vis === 'private' ? invited.map((x) => x.id) : [],
       });
-      if (error || !data) { setBusy(false); return toast('Could not launch the Vessel'); }
+      if (error || !data) { setBusy(false); return toast('Could not set sail'); }
       buildId = data as string;
     }
     const { data, error } = await sb().rpc('go_live', { p_title: title, p_build: buildId });
@@ -216,9 +216,9 @@ function GoLive({ onLive }: { onLive: (id: string) => void }) {
       <form className="form" onSubmit={submit}>
         {mine.length > 0 && (
           <fieldset>
-            <legend>Board one of your Vessels, or launch a new one</legend>
+            <legend>Board one of your Vessels, or set sail on a new one</legend>
             <div className="chips">
-              <button type="button" className="chip" aria-pressed={!pick} onClick={() => setPick(null)}>+ Launch a new Vessel</button>
+              <button type="button" className="chip" aria-pressed={!pick} onClick={() => setPick(null)}>+ New Vessel</button>
               {mine.map((b) => <button type="button" key={b.id} className="chip" aria-pressed={pick?.id === b.id} onClick={() => setPick(b)}>{b.title}{b.visibility === 'private' ? ' · private' : ''}</button>)}
             </div>
           </fieldset>
@@ -249,7 +249,7 @@ function GoLive({ onLive }: { onLive: (id: string) => void }) {
             )}
           </fieldset>
         )}
-        <div><button className="btn pri" disabled={busy}>{busy ? 'Heading out…' : pick ? 'Go on deck' : 'Launch it and go on deck'}</button></div>
+        <div><button className="btn pri" disabled={busy}>{busy ? 'Heading out…' : pick ? 'Go on deck' : 'Set sail and go on deck'}</button></div>
       </form>
     </section>
   );
@@ -283,7 +283,7 @@ export default function Build() {
     modal(
       <>
         <h3>End your session?</h3>
-        <p className="note" style={{ margin: 0 }}>Claude Code keeps working as normal; Tugboat just stops showing it. Your prompts, artifacts and anything you published stay on record.</p>
+        <p className="note" style={{ margin: 0 }}>Claude Code keeps working as normal; Tugboat just stops showing it. Your prompts, artifacts and anything you launched stay on record.</p>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn pri" autoFocus onClick={async () => {
             await sb().from('sessions').update({ live: false, ended_at: new Date().toISOString() }).eq('id', liveId!);

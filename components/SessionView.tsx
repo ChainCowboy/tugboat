@@ -109,7 +109,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
         ))}
       </div>
       <form className="compose" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        {suggest && <span className="lbl" style={{ color: 'var(--acc)' }}>Suggest mode: a builder can use this with one click, and you get the assist.</span>}
+        {suggest && <span className="lbl" style={{ color: 'var(--acc)' }}>Suggest mode: a Captain can use this with one click, and you get the assist.</span>}
         <label className="lbl" htmlFor="chatIn">{suggest ? 'Suggest a prompt' : 'Chat'} <kbd>/</kbd></label>
         <div className="crow">
           {canSuggest && (

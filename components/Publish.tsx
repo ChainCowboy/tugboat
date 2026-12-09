@@ -33,18 +33,18 @@ export function PublishForm({ file, sessionId, defaultPrivate }: { file?: Artifa
       .select('id')
       .single();
     setBusy(false);
-    if (error || !data) return toast('Could not publish');
+    if (error || !data) return toast('Could not launch it');
     modal(null);
     sound.star();
-    toast('Published. It’s on your profile now.');
+    toast('Launched! It’s on your profile now.');
     router.push(`/a/${data.id}`);
   };
 
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <h3 style={{ margin: 0 }}>Publish {file ? <span className="rt-path">{file.path}</span> : 'a Claude artifact'}</h3>
+      <h3 style={{ margin: 0 }}>Launch {file ? <span className="rt-path">{file.path}</span> : 'a Claude artifact'}</h3>
       <p className="note" style={{ margin: 0 }}>
-        {file ? 'A copy of the file as it is right now goes on your profile. Later edits won’t change it; publish again for a new version.'
+        {file ? 'A copy of the file as it is right now goes on your profile. Later edits won’t change it; launch again for a new version.'
           : 'In Claude, open the artifact, choose Share or Publish, copy its link, and paste it here.'}
         {' '}Teammates who watched it being built can star it.
       </p>
@@ -53,7 +53,7 @@ export function PublishForm({ file, sessionId, defaultPrivate }: { file?: Artifa
       <label>What is it? <span className="note">optional</span><input className="field" maxLength={500} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="A countdown timer for our standups" /></label>
       <label className="opt"><input type="checkbox" checked={priv} onChange={(e) => setPriv(e.target.checked)} /><span>Only people invited to this session can see it</span></label>
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn pri" disabled={busy}>{busy ? 'Publishing…' : 'Publish'}</button>
+        <button className="btn pri" disabled={busy}>{busy ? 'Launching…' : 'Launch'}</button>
         <button type="button" className="btn" onClick={() => modal(null)}>Cancel <kbd>Esc</kbd></button>
       </div>
     </form>

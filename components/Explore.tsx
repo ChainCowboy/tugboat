@@ -1,7 +1,7 @@
 'use client';
 /**
  * Explore: live streams as a centered, swipeable carousel. ← → browse, Enter drops you into the stream.
- * Below: top builders, published artifacts (popular or recent), and the leaderboard.
+ * Below: top Captains, launched artifacts (popular or recent), and the leaderboard.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -149,7 +149,7 @@ export default function Explore() {
           <p className="hero-sub">Watch your teammates build with Claude, live. Board a Vessel, suggest the next prompt, or join the crew and build it together.</p>
           <div className="hero-actions">
             {list.length > 0 && <button className="btn pri" onClick={() => router.push(href(list[idx]))}>Board <kbd>Enter</kbd></button>}
-            <Link className="btn" href="/fleet">Launch a Vessel <kbd>3</kbd></Link>
+            <Link className="btn" href="/fleet">Set sail <kbd>3</kbd></Link>
           </div>
         </div>
         <div className="hero-art" role="img" aria-label="A tugboat towing a container ship" />
@@ -160,7 +160,7 @@ export default function Explore() {
             <span className="flourish">Calm seas this morning</span>
             <h2>No one is on deck right now</h2>
             <p>Go on deck from the tug in your menu bar (⌃⌥L), or from your Fleet.</p>
-            <Link className="btn pri" href="/fleet">Launch a Vessel <kbd>3</kbd></Link>
+            <Link className="btn pri" href="/fleet">Set sail <kbd>3</kbd></Link>
           </div>
         ) : (
           <>
@@ -178,7 +178,7 @@ export default function Explore() {
 
       <section className="band">
         <h2 className="band-h">Vessels you can board</h2>
-        {builds && builds.length === 0 && <p className="note">No Vessels yet. Launch one from your Fleet (3) and your crew can come aboard and build it with you.</p>}
+        {builds && builds.length === 0 && <p className="note">No Vessels yet. Set sail from your Fleet (3) and your crew can come aboard and build it with you.</p>}
         <div className="art-grid">
           {(builds ?? []).map((b) => {
             const liveHere = (live ?? []).filter((s) => s.build_id === b.id).length;
@@ -195,14 +195,14 @@ export default function Explore() {
       </section>
 
       <section className="band">
-        <h2 className="band-h">Top builders</h2>
-        {builders && builders.length === 0 && <p className="note">Nobody has published yet. The first one gets the marquee.</p>}
+        <h2 className="band-h">Top Captains</h2>
+        {builders && builders.length === 0 && <p className="note">Nothing launched yet. The first one gets the marquee.</p>}
         <div className="faces">
           {(builders ?? []).slice(0, 10).map((b, k) => (
             <Link key={b.user_id} href={`/u/${b.handle}`} className="face">
               <span className={`ring r${Math.min(k, 3)}`}><Avatar p={people(b.user_id)} size={64} /></span>
               <span className="face-name">{b.display_name}</span>
-              <span className="lbl">★ {b.stars} · {b.published} published</span>
+              <span className="lbl">★ {b.stars} · {b.published} launched</span>
             </Link>
           ))}
         </div>
@@ -210,13 +210,13 @@ export default function Explore() {
 
       <section className="band">
         <div className="band-row">
-          <h2 className="band-h">Published artifacts</h2>
+          <h2 className="band-h">Launched artifacts</h2>
           <div className="stabs" role="tablist">
             <button role="tab" aria-selected={sort === 'popular'} onClick={() => setSort('popular')}>Popular <kbd>P</kbd></button>
             <button role="tab" aria-selected={sort === 'recent'} onClick={() => setSort('recent')}>Recent <kbd>R</kbd></button>
           </div>
         </div>
-        {arts && arts.length === 0 && <p className="note">Nothing published yet. Builders publish from the Artifacts tab on any Vessel or stream.</p>}
+        {arts && arts.length === 0 && <p className="note">Nothing launched yet. Captains launch from the Artifacts tab on any Vessel or stream.</p>}
         <div className="art-grid">
           {shown.map((a) => <ArtifactCard key={a.id} a={a} who={people(a.builder_id)} />)}
         </div>
@@ -224,16 +224,16 @@ export default function Explore() {
 
       <section className="band boards">
         <div className="board">
-          <h2 className="band-h">Builders</h2>
-          <p>Ranked by stars on what they publish. Stars only count from people who watched it being built.</p>
+          <h2 className="band-h">Captains</h2>
+          <p>Ranked by stars on what they launch. Stars only count from people who watched it being built.</p>
           {builders?.length ? (
-            <table><thead><tr><th>#</th><th>Builder</th><th className="n">★</th><th className="n">Published</th></tr></thead>
+            <table><thead><tr><th>#</th><th>Captain</th><th className="n">★</th><th className="n">Launched</th></tr></thead>
               <tbody>{builders.slice(0, 15).map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`}>{r.display_name}</Link></td><td className="n">{r.stars}</td><td className="n">{r.published}</td></tr>)}</tbody></table>
           ) : <p className="note">No rankings yet.</p>}
         </div>
         <div className="board">
           <h2 className="band-h">Assists</h2>
-          <p>Counted once a builder actually sends your suggestion: 1 point, 3 if that session publishes afterward.</p>
+          <p>Counted once a Captain actually sends your suggestion: 1 point, 3 if that voyage launches something afterward.</p>
           {assisters?.length ? (
             <table><thead><tr><th>#</th><th>Viewer</th><th className="n">Assists</th><th className="n">Points</th></tr></thead>
               <tbody>{assisters.slice(0, 15).map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`}>{r.display_name}</Link></td><td className="n">{r.assists}</td><td className="n">{r.points}</td></tr>)}</tbody></table>
