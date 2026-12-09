@@ -430,8 +430,12 @@ func assemble(_ pieces: [Piece]) -> String {
 
 let CHROME = try! NSRegularExpression(pattern:
   "^(copy|retry|edit|share|reply|stop|send|send message|add files|tools|search|research|web search|extended thinking|thinking…?|" +
-  "reply to claude.*|how can i help you today\\??|claude can make mistakes.*|please double-check responses\\.?|.{0,2})$",
+  "reply to claude.*|how can i help you today\\??|claude can make mistakes.*|claude is ai and can make mistakes.*|please double-check responses\\.?|" +
+  "low|medium|high|max|extra high|effort|claude is responding…?\\.{0,3}|responding…?\\.{0,3}|stop response|stop generating|.{0,2})$",
   options: [.caseInsensitive])
+/// Signs that Claude is still working on the reply (so a quiet moment isn't the end of it).
+let BUSY = try! NSRegularExpression(pattern:
+  "^(claude is responding|responding|thinking|working|stop|stop response|stop generating)…?\\.{0,3}$", options: [.caseInsensitive])
 /// The timer Claude shows beside its status line while working: "11s", "1m 4s", "2m".
 let ELAPSED = try! NSRegularExpression(pattern: "^\\d+\\s?s$|^\\d+\\s?m(\\s?\\d+\\s?s)?$", options: [.caseInsensitive])
 let MODEL_LINE = try! NSRegularExpression(pattern:
@@ -443,7 +447,7 @@ func matches(_ re: NSRegularExpression, _ s: String) -> Bool {
 
 /// Claude's reply after the prompt, without the app's buttons and labels; plus the model, if shown,
 /// and the status line Claude shows while working ("Reviewing why replies aren't reaching the feed · 11s").
-func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: String?, activity: String?) {
+func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: String?, activity: String?, busy: Bool) {
   let p = squash(prompt)
   var i = 0
   // Skip the prompt itself (it may span several paragraphs).
@@ -451,11 +455,14 @@ func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: St
   var kept: [Piece] = []
   var model: String?
   var activity: String?
+  var busy = false
   for piece in pieces[i...] {
     let s = piece.text.trimmingCharacters(in: .whitespacesAndNewlines)
     if piece.code == nil {
       if matches(MODEL_LINE, s) { model = s; continue }
+      if matches(BUSY, s) { busy = true; continue }
       if matches(ELAPSED, s) {
+        busy = true
         // The run just before the timer is Claude's status line, not part of the reply.
         if let last = kept.last, last.text.count <= 160, last.code == nil {
           activity = last.text.trimmingCharacters(in: .whitespacesAndNewlines) + " · " + s
@@ -465,11 +472,11 @@ func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: St
       }
       // Short runs ("," "." ")") are usually punctuation between styled words: keep them, unless they're an icon.
       if s.count <= 2, !s.isEmpty, s.unicodeScalars.allSatisfy({ (0xE000...0xF8FF).contains($0.value) || (0xF0000...0x10FFFF).contains($0.value) }) { continue }
-      if s.count > 2 && matches(CHROME, s) && !piece.marker { continue }
+      if s.count > 2 && matches(CHROME, s) && !piece.marker && piece.row == nil && piece.heading == nil { continue }
     }
     kept.append(piece)
   }
-  return (assemble(kept), model, activity)
+  return (assemble(kept), model, activity, busy)
 }
 
 /// How Tugboat answered, in plain words for the log (no content).
@@ -572,6 +579,8 @@ final class Helper: NSObject, NSApplicationDelegate {
   var replyText = ""
   var replyModel: String? = nil
   var replyChangedAt = Date.distantPast
+  var replyBusy = false          // Claude still shows it's working (agentic sessions pause for minutes between bursts)
+  var replyFinalText: String? = nil // the last reply sent as finished; later changes are sent again
   var replyStartedAt = Date.distantPast
   var replyQueue: [(at: Date, text: String)] = []
   var lastReplyRead = Date.distantPast
@@ -741,6 +750,8 @@ final class Helper: NSObject, NSApplicationDelegate {
       replyPrompt = p.text
       lastPromptForLayout = p.text
       replyText = ""
+      replyFinalText = nil
+      replyBusy = false
       replyModel = nil
       replyChangedAt = now
       replyStartedAt = now
@@ -753,6 +764,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     let marker = String(squash(prompt).prefix(30))
     guard let pieces = readTailPieces(t.web, marker: marker) else { return }
     let r = extractReply(pieces, prompt: prompt)
+    replyBusy = r.busy
     if let m = r.model { replyModel = m }
     let act = r.activity ?? ""
     if act != lastActivity {
@@ -780,10 +792,16 @@ final class Helper: NSObject, NSApplicationDelegate {
       }
     }
     let quietFor = now.timeIntervalSince(replyChangedAt)
-    if (!replyText.isEmpty && quietFor >= max(REPLY_DONE_AFTER, DELAY)) || now.timeIntervalSince(replyStartedAt) > 600 {
-      finishReply()
+    let settled = !replyText.isEmpty && quietFor >= max(REPLY_DONE_AFTER, DELAY) && !replyBusy
+    if settled || now.timeIntervalSince(replyStartedAt) > 1800 {
+      if replyText != replyFinalText { sendFinal() }
+      // Keep watching a while in case Claude carries on (tool runs in Claude Code sessions pause for minutes);
+      // stop following once it's been quiet for 20 minutes, or 30 minutes in all, or a new prompt is sent.
+      if quietFor > 1200 || now.timeIntervalSince(replyStartedAt) > 1800 { finishReply() }
       return
     }
+    // Once a reply has been sent as finished, further changes go out as finished again (when they settle).
+    guard replyFinalText == nil else { return }
     guard now.timeIntervalSince(lastReplySent) >= REPLY_SEND_EVERY else { return }
     var ready: (at: Date, text: String)?
     while let first = replyQueue.first, now.timeIntervalSince(first.at) >= DELAY { ready = replyQueue.removeFirst() }
@@ -793,9 +811,8 @@ final class Helper: NSObject, NSApplicationDelegate {
     if sender.post(body, lane: "reply") { lastReplySent = now } else { replyQueue.insert(r, at: 0) }
   }
 
-  func finishReply() {
-    guard replyPrompt != nil else { return }
-    replyPrompt = nil
+  /// Send the reply as finished (it may be sent again if Claude keeps going).
+  func sendFinal() {
     replyQueue.removeAll()
     activityQueue.removeAll()
     lastActivity = ""
@@ -803,11 +820,22 @@ final class Helper: NSObject, NSApplicationDelegate {
       lastSentActivity = ""
       sender.post(["event": "activity", "activity": ""])
     }
-    guard !replyText.isEmpty else { Log.note("reply finished empty: nothing read after the prompt"); return }
+    guard !replyText.isEmpty else { return }
+    replyFinalText = replyText
     let f = filter.scrub(replyText)
     var body: [String: Any] = ["event": "response", "response": f.hold ? "Reply hidden by the privacy filter." : f.text]
     if let m = replyModel { body["model"] = m }
-    sender.post(body) { r in Log.note("final reply sent (\(self.replyText.count) characters): \(outcome(r))") }
+    let n = replyText.count
+    sender.post(body) { r in Log.note("reply sent as finished (\(n) characters): \(outcome(r))") }
+  }
+
+  /// Stop following this reply (a new prompt was sent, or it's been quiet a long time).
+  func finishReply() {
+    guard replyPrompt != nil else { return }
+    if replyText != replyFinalText { sendFinal() }
+    if replyText.isEmpty { Log.note("reply finished empty: nothing read after the prompt") }
+    replyPrompt = nil
+    replyQueue.removeAll()
   }
 
   func resetTyping() {
