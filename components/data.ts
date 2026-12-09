@@ -175,7 +175,9 @@ export function useSession(id: string | null) {
 export type Build = {
   id: string; title: string; description: string | null; note: string | null; created_by: string;
   visibility: 'public' | 'private'; swarm_id: string | null; status: 'open' | 'done'; created_at: string; updated_at: string;
+  mate_standing?: string | null; mate_at?: string | null; mate_claim?: string | null;
 };
+export type MateEntry = { id: string; build_id: string; text: string; prompts_covered: number; created_at: string };
 export type Crew = { build_id: string; user_id: string; role: 'owner' | 'crew'; joined_at: string; spotter?: boolean };
 export type Todo = { id: string; build_id: string; text: string; assignee: string | null; done: boolean; created_by: string; created_at: string; done_at: string | null; done_by: string | null };
 export type Flag = { id: string; build_id: string; prompt_id: string | null; artifact_id: string | null; note: string | null; created_by: string; created_at: string; resolved: boolean };
@@ -191,12 +193,13 @@ export function useBuild(id: string | null) {
   const [chat, setChat] = useState<Chat[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
   const [flags, setFlags] = useState<Flag[]>([]);
+  const [mate, setMate] = useState<MateEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const ids = useRef<Set<string>>(new Set());
   const fresh = useRef<Record<string, number>>({});
 
   useEffect(() => {
-    setBuild(null); setCrew([]); setSessions([]); setPrompts([]); setArtifacts([]); setChat([]); setTodos([]); setFlags([]); setLoaded(false);
+    setBuild(null); setCrew([]); setSessions([]); setPrompts([]); setArtifacts([]); setChat([]); setTodos([]); setFlags([]); setMate([]); setLoaded(false);
     ids.current = new Set();
     if (!id || !configured) return;
     const db = sb();
@@ -221,17 +224,19 @@ export function useBuild(id: string | null) {
       setArtifacts((a.data as Artifact[]) ?? []);
     };
     (async () => {
-      const [b, c, ch, td, fl] = await Promise.all([
+      const [b, c, ch, td, fl, me2] = await Promise.all([
         db.from('builds').select('*').eq('id', id).maybeSingle(),
         db.from('build_members').select('*').eq('build_id', id).order('joined_at'),
         db.from('chat_messages').select('*').eq('build_id', id).order('created_at', { ascending: false }).limit(150),
         db.from('todos').select('*').eq('build_id', id).order('created_at'),
         db.from('flags').select('*').eq('build_id', id).order('created_at', { ascending: false }).limit(100),
+        db.from('mate_entries').select('*').eq('build_id', id).order('created_at', { ascending: false }).limit(40),
         loadSessions(),
       ]);
       if (!alive) return;
       setTodos((td.data as Todo[]) ?? []);
       setFlags((fl.data as Flag[]) ?? []);
+      setMate((me2.data as MateEntry[]) ?? []);
       setBuild(b.data as Build | null);
       setCrew((c.data as Crew[]) ?? []);
       setChat(((ch.data as Chat[]) ?? []).reverse());
@@ -266,6 +271,9 @@ export function useBuild(id: string | null) {
         fresh.current[row.id] = Date.now();
         setArtifacts((l) => upsert(l, row, byUpdated));
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mate_entries', filter: `build_id=eq.${id}` }, (e) => {
+        setMate((l) => [e.new as MateEntry, ...l.filter((x) => x.id !== (e.new as MateEntry).id)].slice(0, 60));
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'todos', filter: `build_id=eq.${id}` }, (e) => {
         if (e.eventType === 'DELETE') setTodos((l) => l.filter((x) => x.id !== (e.old as Todo).id));
         else setTodos((l) => upsert(l, e.new as Todo, (a, b) => a.created_at.localeCompare(b.created_at)));
@@ -286,7 +294,7 @@ export function useBuild(id: string | null) {
   }, [id]);
 
   const isFresh = (aid: string) => Date.now() - (fresh.current[aid] ?? 0) < 15_000;
-  return { build, crew, sessions, prompts, artifacts, chat, todos, flags, loaded, isFresh };
+  return { build, crew, sessions, prompts, artifacts, chat, todos, flags, mate, loaded, isFresh };
 }
 
 export type Here = { user_id: string; name: string; avatar: string | null; live: boolean; tab: 'feed' | 'arts' | 'note' };

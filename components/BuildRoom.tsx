@@ -10,6 +10,7 @@ import { sb, configured } from '@/lib/supabase';
 import Artifacts from './Artifacts';
 import { useBuild, useRoom, useTyping, type Artifact, type Build, type Crew, type Prompt, type Session } from './data';
 import Todos from './Todos';
+import { MatePanel, useLastAboard, WhileAway } from './FirstMate';
 import { PickItUp } from './PickItUp';
 import { PublishForm } from './Publish';
 import { Inline } from './RichText';
@@ -72,7 +73,8 @@ export default function BuildRoom({ id }: { id: string }) {
   const me = useMe();
   const router = useRouter();
   const { modal, toast } = useUI();
-  const { build, crew, sessions, prompts, artifacts, chat, todos, flags, loaded, isFresh } = useBuild(id);
+  const { build, crew, sessions, prompts, artifacts, chat, todos, flags, mate, loaded, isFresh } = useBuild(id);
+  const lastAboard = useLastAboard(id);
   const [tab, setTab] = useState<'feed' | 'arts' | 'note'>('feed');
   const live = sessions.filter((s) => s.live);
   const myLive = live.find((s) => s.builder_id === me?.id);
@@ -235,6 +237,7 @@ export default function BuildRoom({ id }: { id: string }) {
 
           {tab === 'feed' && (
             <div className="log" ref={log}>
+              <WhileAway entries={mate} lastAboard={lastAboard} onOpen={() => setTab('note')} />
               {prompts.length === 0 && (
                 <div className="empty" style={{ minHeight: 200 }}>
                   <h2>Nothing yet</h2>
@@ -275,9 +278,10 @@ export default function BuildRoom({ id }: { id: string }) {
           )}
           {tab === 'note' && (
             <div className="note-pane">
+              <MatePanel build={build} entries={mate} lastAboard={lastAboard} />
               <h3 className="log-h">To do</h3>
               <Todos buildId={id} todos={todos} crew={crew} canEdit={isCrew} />
-              <h3 className="log-h">Where it stands</h3>
+              <h3 className="log-h">The crew’s own note</h3>
               <Note build={build} canEdit={isCrew} />
             </div>
           )}

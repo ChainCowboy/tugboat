@@ -600,6 +600,94 @@ function usedSuggestion(suggestion, prompt) {
   return hit / sw.size >= 0.6;
 }
 
+// supabase/functions/ingest/mate.ts
+var MODEL = "claude-sonnet-5-5";
+var MAX_PROMPTS = 24;
+function mateReady() {
+  return !!Deno.env.get("ANTHROPIC_API_KEY");
+}
+async function runMate(db, buildId, gapMinutes) {
+  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!key) return { ok: false, reason: "no ANTHROPIC_API_KEY secret" };
+  const { data: claimed } = await db.rpc("mate_claim", { p_build: buildId, p_min_gap: `${gapMinutes} minutes` });
+  if (!claimed) return { ok: false, reason: "ran recently" };
+  try {
+    const { data: b } = await db.from("builds").select("id, title, description, note, mate_standing, mate_at").eq("id", buildId).single();
+    if (!b) return { ok: false, reason: "no such Vessel" };
+    const { data: ss } = await db.from("sessions").select("id, builder_id, title, live, profiles(display_name)").eq("build_id", buildId);
+    const sids = (ss ?? []).map((s) => s.id);
+    if (!sids.length) return { ok: false, reason: "no voyages yet" };
+    const who = new Map((ss ?? []).map((s) => [s.id, s.profiles?.display_name ?? "Someone"]));
+    const since = b.mate_at ?? "1970-01-01";
+    const [{ data: fresh }, { data: todos }, { data: flags }, { data: files }] = await Promise.all([
+      db.from("prompts").select("session_id, n, text, held, response, created_at").in("session_id", sids).gt("responded_at", since).eq("status", "done").order("created_at").limit(MAX_PROMPTS),
+      db.from("todos").select("text, done").eq("build_id", buildId).order("created_at").limit(40),
+      db.from("flags").select("note").eq("build_id", buildId).eq("resolved", false).limit(10),
+      db.from("artifacts").select("path, updated_at").in("session_id", sids).gt("updated_at", since).limit(30)
+    ]);
+    const list = fresh ?? [];
+    if (!list.length) return { ok: false, reason: "nothing new" };
+    const exchanges = list.map((p) => {
+      const q = p.held ? "(a private prompt, hidden by the privacy filter)" : p.text.slice(0, 1500);
+      const a = (p.response ?? "").slice(0, 2500);
+      return `[${who.get(p.session_id)}] PROMPT: ${q}
+CLAUDE: ${a}`;
+    }).join("\n\n---\n\n");
+    const context = [
+      `Vessel (project): ${b.title}${b.description ? ` \u2014 ${b.description}` : ""}`,
+      b.note ? `The crew's own note on where it stands:
+${b.note}` : "",
+      b.mate_standing ? `Your previous "where it stands":
+${b.mate_standing}` : "(This is your first log entry for this Vessel.)",
+      todos?.length ? `To-do list:
+${todos.map((t) => `- [${t.done ? "x" : " "}] ${t.text}`).join("\n")}` : "",
+      flags?.length ? `Open flags from spotters:
+${flags.map((f) => `- ${f.note ?? "look here"}`).join("\n")}` : "",
+      files?.length ? `Files written since last time: ${files.map((f) => f.path).join(", ")}` : ""
+    ].filter(Boolean).join("\n\n");
+    const system = `You are the First Mate aboard a Tugboat Vessel: a small team building something together with Claude.
+You keep the ship's log so anyone can catch up in ten seconds. Be concrete and plain; name people; no fluff, no emoji, no praise.
+Reply with ONLY a JSON object: {"standing": string, "entry": string}
+- "standing": where the project stands now, as 3-6 short markdown bullets, each starting with one of "Works:", "Next:", "Open question:", or "Watch out:". Carry forward what's still true from the previous standing; drop what's done or stale.
+- "entry": one or two sentences (max 280 characters) on what happened in the exchanges below, e.g. "Ben got the Slack post working; the cron still runs in UTC."`;
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 900,
+        system,
+        messages: [{ role: "user", content: `${context}
+
+New exchanges since your last entry (oldest first):
+
+${exchanges}` }]
+      })
+    });
+    if (!res.ok) {
+      console.log("first mate: anthropic status", res.status);
+      return { ok: false, reason: `Claude API ${res.status}` };
+    }
+    const out = await res.json();
+    const text = (out?.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("");
+    const m = text.match(/\{[\s\S]*\}/);
+    let parsed = {};
+    try {
+      parsed = m ? JSON.parse(m[0]) : {};
+    } catch {
+    }
+    const standing = String(parsed.standing ?? "").trim().slice(0, 4e3);
+    const entry = String(parsed.entry ?? "").trim().slice(0, 1200);
+    if (!standing && !entry) return { ok: false, reason: "unreadable reply" };
+    const stamp = (/* @__PURE__ */ new Date()).toISOString();
+    if (entry) await db.from("mate_entries").insert({ build_id: buildId, text: entry, prompts_covered: list.length });
+    await db.from("builds").update({ ...standing ? { mate_standing: standing } : {}, mate_at: stamp }).eq("id", buildId);
+    return { ok: true };
+  } finally {
+    await db.from("builds").update({ mate_claim: null }).eq("id", buildId);
+  }
+}
+
 // supabase/functions/ingest/index.ts
 var MAX_BODY = 6e5;
 var MAX_PROMPT = 2e4;
@@ -653,6 +741,10 @@ var LANG = {
   svelte: "xml",
   txt: "plaintext"
 };
+var later = (p) => {
+  const safe = p.catch((e) => console.log("background task failed:", e instanceof Error ? e.message : "unknown"));
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(safe);
+};
 async function broadcast(sessionId, event, payload) {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -666,6 +758,7 @@ async function broadcast(sessionId, event, payload) {
   } catch {
   }
 }
+var SITES = (Deno.env.get("SITE_ORIGINS") ?? "https://tugboat-topaz.vercel.app,http://localhost:3000").split(",").map((x) => x.trim());
 var json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 async function sha256Hex(s) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -675,6 +768,14 @@ function cleanPath(p) {
   return scrub(p.replace(/\\/g, "/").replace(/^\.\//, ""), { disable: ["high-entropy"] }).text.slice(0, 300);
 }
 Deno.serve(async (req) => {
+  const origin = req.headers.get("origin") ?? "";
+  const cors = SITES.includes(origin) ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" } : {};
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  const res = await handle(req);
+  for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+  return res;
+});
+async function handle(req) {
   if (req.method !== "POST") return json(405, { error: "POST only" });
   const raw = await req.text();
   if (raw.length > MAX_BODY) return json(413, { error: "too large" });
@@ -701,6 +802,16 @@ Deno.serve(async (req) => {
   }
   const auth = req.headers.get("authorization") ?? "";
   const key = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (body.event === "mate" && key && !key.startsWith("tug_")) {
+    const { data: u } = await db.auth.getUser(key);
+    const bid = typeof body.build === "string" && /^[0-9a-f-]{36}$/.test(body.build) ? body.build : "";
+    if (!u?.user || !bid) return json(401, { error: "sign in first" });
+    const { data: can } = await db.rpc("user_can_view_build", { p_build: bid, p_user: u.user.id });
+    if (!can) return json(403, { error: "you can\u2019t see that Vessel" });
+    if (!mateReady()) return json(503, { error: "The First Mate isn\u2019t aboard yet: add the ANTHROPIC_API_KEY secret in Supabase." });
+    const r = await runMate(db, bid, 1);
+    return json(200, r.ok ? { ok: true } : { ok: false, reason: r.reason });
+  }
   if (!/^tug_[0-9a-f]{48}$/.test(key)) return json(401, { error: "missing or malformed Tugboat key" });
   const { data: keyRow } = await db.from("builder_keys").select("id, user_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!keyRow || keyRow.revoked_at) return json(401, { error: "unknown or revoked key" });
@@ -709,14 +820,19 @@ Deno.serve(async (req) => {
   if (body.event === "ping") {
     const { data: sw } = await db.from("swarm_members").select("swarms(slug, name)").eq("user_id", keyRow.user_id);
     const swarms = (sw ?? []).map((x) => x.swarms).filter(Boolean);
-    const [{ data: bl }, { data: nd }] = await Promise.all([
+    const since = typeof body.since === "string" && !isNaN(Date.parse(body.since)) ? body.since : null;
+    const [{ data: bl }, { data: nd }, { data: al }] = await Promise.all([
       db.rpc("my_builds", { p_user: keyRow.user_id }),
-      db.rpc("nudges_for", { p_user: keyRow.user_id })
+      db.rpc("nudges_for", { p_user: keyRow.user_id }),
       // spotters' nudges pop up in the menu bar
+      // Crew going on deck, for the Mac alert. Only when the helper says since when.
+      since ? db.rpc("deck_alerts", { p_user: keyRow.user_id, p_since: since }) : Promise.resolve({ data: [] })
     ]);
     return json(200, {
       builds: bl ?? [],
       nudges: nd ?? [],
+      alerts: al ?? [],
+      server_time: (/* @__PURE__ */ new Date()).toISOString(),
       ok: true,
       live: !!session,
       session_id: session?.id ?? null,
@@ -786,6 +902,7 @@ Deno.serve(async (req) => {
   }
   if (body.event === "end") {
     if (session) {
+      if (session.build_id && mateReady()) later(runMate(db, session.build_id, 0));
       const stamp = (/* @__PURE__ */ new Date()).toISOString();
       await db.from("sessions").update({ live: false, ended_at: stamp, updated_at: stamp }).eq("id", session.id);
       await broadcast(session.id, "draft", { text: "", pasting: false, at: Date.now() });
@@ -876,6 +993,7 @@ Deno.serve(async (req) => {
       await db.from("prompts").update(done ? { response: f.text, model, status: "done", responded_at: now } : { response: f.text, ...model ? { model } : {} }).eq("id", last.id).in("status", done ? ["working", "done"] : ["working"]);
     }
     await db.from("sessions").update({ model: model ?? void 0, updated_at: now }).eq("id", session.id);
+    if (!body.partial && session.build_id && mateReady()) later(runMate(db, session.build_id, 4));
     return json(200, { ok: true, live: true });
   }
   if (body.event === "artifact") {
@@ -901,4 +1019,4 @@ Deno.serve(async (req) => {
     return json(200, { ok: true, live: true });
   }
   return json(400, { error: "unknown event" });
-});
+}

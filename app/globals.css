@@ -599,3 +599,18 @@ td.mono:first-child { font: 600 16px var(--display); font-variation-settings: 'S
 .flagbtn:hover { color: var(--acc); }
 .aflag { color: var(--acc); }
 .msg.pinned { border: 1px solid var(--sun); background: #fffaf0; border-radius: 10px; }
+
+/* ---------- First Mate ---------- */
+.mate { border: 1px solid var(--line-2); border-radius: 14px; background: linear-gradient(180deg, var(--s1), var(--s2)); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.mate-head { display: flex; gap: 10px; align-items: center; }
+.mate-badge { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--sea); color: #fff; font-size: 17px; flex: none; }
+.mate-standing ul { margin: 0; padding-left: 18px; }
+.mate-standing li { margin: 2px 0; }
+.mate-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; }
+.mate-log li.new { background: #fffaf0; border-radius: 6px; padding: 2px 6px; margin: 0 -6px; box-shadow: inset 3px 0 0 var(--sun); }
+.away { border: 1px solid var(--sun); background: #fffaf0; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.away-top { display: flex; gap: 8px; align-items: baseline; }
+.away-top .btn { margin-left: auto; }
+.away ul { margin: 0; padding-left: 18px; }
+.nest-mate { font-size: 12px; color: var(--sea); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chart-note.rich ul { margin: 4px 0 0; padding-left: 18px; }

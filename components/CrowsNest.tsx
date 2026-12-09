@@ -12,9 +12,13 @@ import { sb, configured } from '@/lib/supabase';
 import type { Crew, Flag, Nudge, Todo } from './data';
 import { sound } from './sound';
 import Todos from './Todos';
+import RichText from './RichText';
+
+/** The First Mate's first bullet, without the markdown. */
+const firstLine = (s: string) => s.split('\n').map((l) => l.replace(/^[-*•\s]+/, '').trim()).find(Boolean)?.slice(0, 140) ?? '';
 import { ago, Avatar, useMe, usePeople } from './ui';
 
-type Vessel = { id: string; title: string; visibility: string; updated_at: string; note: string | null; created_by: string };
+type Vessel = { id: string; title: string; visibility: string; updated_at: string; note: string | null; created_by: string; mate_standing?: string | null; mate_at?: string | null };
 type OnDeck = { id: string; title: string; builder_id: string; build_id: string | null; started_at: string };
 type Sug = { id: string; body: string; user_id: string; build_id: string | null; session_id: string | null; pinned: boolean; created_at: string };
 type Pub = { id: string; title: string; builder_id: string; created_at: string };
@@ -88,7 +92,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
     const db = sb();
     const [live, crewRows, todosMine, nd, pb] = await Promise.all([
       db.from('sessions').select('id, title, builder_id, build_id, started_at').eq('live', true).order('started_at', { ascending: false }).limit(40),
-      db.from('build_members').select('build_id, role, builds(id, title, visibility, updated_at, note, created_by, status)').eq('user_id', me.id),
+      db.from('build_members').select('build_id, role, builds(id, title, visibility, updated_at, note, created_by, status, mate_standing, mate_at)').eq('user_id', me.id),
       db.from('todos').select('*').eq('assignee', me.id).eq('done', false).order('created_at').limit(20),
       db.from('nudges').select('*').or(`to_user.eq.${me.id},to_user.is.null`).neq('from_user', me.id).gte('created_at', new Date(Date.now() - 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(10),
       db.from('published').select('id, title, builder_id, created_at').order('created_at', { ascending: false }).limit(5),
@@ -110,7 +114,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
     const liveRows = (live.data as OnDeck[]) ?? [];
     const others = [...new Set(liveRows.map((s) => s.build_id).filter((b): b is string => !!b && !v[b]))];
     if (others.length) {
-      const { data } = await db.from('builds').select('id, title, visibility, updated_at, note, created_by').in('id', others);
+      const { data } = await db.from('builds').select('id, title, visibility, updated_at, note, created_by, mate_standing, mate_at').in('id', others);
       ((data as Vessel[]) ?? []).forEach((b) => { v[b.id] = b; });
     }
     setOnDeck(liveRows);
@@ -195,7 +199,8 @@ export default function CrowsNest({ close }: { close: () => void }) {
                 return (
                   <button key={k} className="nest-row" onClick={() => go(href)}>
                     <span className="stack">{list.map((s) => <Avatar key={s.id} p={people(s.builder_id)} size={24} />)}</span>
-                    <span className="nest-main"><b>{v?.title ?? list[0].title}</b><span className="lbl">{list.map((s) => people(s.builder_id).name.split(' ')[0]).join(' + ')} · {list.length > 1 ? `${list.length} on deck` : 'on deck'} · {ago(list[0].started_at)}</span></span>
+                    <span className="nest-main"><b>{v?.title ?? list[0].title}</b><span className="lbl">{list.map((s) => people(s.builder_id).name.split(' ')[0]).join(' + ')} · {list.length > 1 ? `${list.length} on deck` : 'on deck'} · {ago(list[0].started_at)}</span>
+                      {v?.mate_standing && <span className="nest-mate">⚓︎ {firstLine(v.mate_standing)}</span>}</span>
                     <span className="lbl">Board →</span>
                   </button>
                 );
@@ -267,7 +272,9 @@ export default function CrowsNest({ close }: { close: () => void }) {
                     })}
                   </div>
                   {c && <Todos buildId={v.id} todos={c.todos} crew={c.crew} canEdit compact />}
-                  {v.note && <p className="chart-note"><span className="lbl">Where it stands:</span> {v.note.slice(0, 240)}{v.note.length > 240 ? '…' : ''}</p>}
+                  {v.mate_standing ? (
+                    <div className="chart-note rich"><span className="lbl">First Mate{v.mate_at ? ` · ${ago(v.mate_at)}` : ''}</span><RichText text={v.mate_standing} /></div>
+                  ) : v.note ? <p className="chart-note"><span className="lbl">Where it stands:</span> {v.note.slice(0, 240)}{v.note.length > 240 ? '…' : ''}</p> : null}
                 </article>
               );
             })}

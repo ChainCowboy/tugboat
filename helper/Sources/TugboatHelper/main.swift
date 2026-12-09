@@ -482,7 +482,9 @@ final class Helper: NSObject, NSApplicationDelegate {
     lastPing = Date()
     sender.cfg = loadConfig()
     guard sender.cfg != nil else { live = false; refreshMenu(); return }
-    sender.post(["event": "ping"]) { [weak self] r in
+    var body: [String: Any] = ["event": "ping"]
+    if deckAlerts, let t = alertsSince { body["since"] = t } // only ask for alerts once we know the server's clock
+    sender.post(body) { [weak self] r in
       guard let self = self, let r = r else { return }
       let wasLive = self.live, wasTitle = self.sessionTitle
       self.live = (r["live"] as? Bool) ?? false
@@ -498,6 +500,8 @@ final class Helper: NSObject, NSApplicationDelegate {
         return (i, t, ($0["visibility"] as? String) ?? "public")
       }
       self.showNudges((r["nudges"] as? [[String: Any]]) ?? [])
+      self.showDeckAlerts((r["alerts"] as? [[String: Any]]) ?? [])
+      if let t = r["server_time"] as? String { self.alertsSince = t }
       if wasLive != self.live { self.resetTyping() }
       if wasLive != self.live || wasTitle != self.sessionTitle { self.refreshMenu() }
     }
@@ -710,6 +714,39 @@ final class Helper: NSObject, NSApplicationDelegate {
 
   var shownNudges = Set<String>()
   var hud: NSPanel?
+  var hudLink: URL?
+  // Crew going on deck
+  var deckAlerts = UserDefaults.standard.object(forKey: "deckAlerts") as? Bool ?? true
+  var alertsSince: String?
+  var shownAlerts = Set<String>()
+
+  func showDeckAlerts(_ list: [[String: Any]]) {
+    guard deckAlerts else { return }
+    for a in list {
+      guard let sid = a["session_id"] as? String, !shownAlerts.contains(sid) else { continue }
+      shownAlerts.insert(sid)
+      let who = (a["builder"] as? String) ?? "Someone"
+      let vessel = (a["vessel"] as? String) ?? "a Vessel"
+      var link: URL? = nil
+      if let site = sender.cfg?.site {
+        if let b = a["build_id"] as? String { link = site.appendingPathComponent("v").appendingPathComponent(b) }
+        else { link = site.appendingPathComponent("s").appendingPathComponent(sid) }
+      }
+      flag(who: "\(who) is on deck", text: "\(vessel) · click to board", vessel: "", link: link)
+      Log.note("deck alert shown")
+    }
+  }
+
+  @objc func toggleDeckAlerts() {
+    deckAlerts.toggle()
+    UserDefaults.standard.set(deckAlerts, forKey: "deckAlerts")
+    refreshMenu()
+  }
+
+  @objc func openHudLink() {
+    if let l = hudLink { NSWorkspace.shared.open(l) }
+    hud?.orderOut(nil)
+  }
 
   func showNudges(_ list: [[String: Any]]) {
     let fresh = list.filter { ($0["id"] as? String).map { !shownNudges.contains($0) } ?? false }
@@ -725,7 +762,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     sender.post(["event": "nudges_seen", "ids": ids], lane: "nudges")
   }
 
-  func flag(who: String, text: String, vessel: String) {
+  func flag(who: String, text: String, vessel: String, link: URL? = nil) {
     hud?.orderOut(nil)
     guard let screen = NSScreen.main else { return }
     let w: CGFloat = 340, h: CGFloat = 76
@@ -741,7 +778,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     box.state = .active
     box.wantsLayer = true
     box.layer?.cornerRadius = 12
-    let title = NSTextField(labelWithString: "⚑ \(who) · \(vessel)")
+    let title = NSTextField(labelWithString: vessel.isEmpty ? "⚓︎ \(who)" : "⚑ \(who) · \(vessel)")
     title.font = .boldSystemFont(ofSize: 12)
     title.textColor = .secondaryLabelColor
     title.frame = NSRect(x: 14, y: h - 28, width: w - 28, height: 16)
@@ -751,6 +788,9 @@ final class Helper: NSObject, NSApplicationDelegate {
     box.addSubview(title)
     box.addSubview(body)
     p.contentView = box
+    // Click the flag to board the Vessel.
+    hudLink = link ?? sender.cfg?.site
+    box.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(openHudLink)))
     p.orderFrontRegardless()
     hud = p
     NSSound(named: "Glass")?.play()
@@ -1072,6 +1112,10 @@ final class Helper: NSObject, NSApplicationDelegate {
       a.target = self
       m.addItem(a)
     }
+    let da = NSMenuItem(title: "Tell me when my crew goes on deck", action: #selector(toggleDeckAlerts), keyEquivalent: "")
+    da.target = self
+    da.state = deckAlerts ? .on : .off
+    m.addItem(da)
     let sm = NSMenuItem(title: "Share my Spotify while on deck", action: #selector(toggleShareMusic), keyEquivalent: "")
     sm.target = self
     sm.state = shareMusic ? .on : .off

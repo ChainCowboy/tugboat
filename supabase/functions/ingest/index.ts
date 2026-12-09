@@ -11,6 +11,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { scrub } from '../_shared/filter.ts';
 import { liveText } from '../_shared/live.ts';
 import { usedSuggestion } from '../_shared/match.ts';
+import { mateReady, runMate } from './mate.ts';
 
 const MAX_BODY = 600_000;
 const MAX_PROMPT = 20_000;
@@ -36,7 +37,7 @@ const LANG: Record<string, string> = {
 };
 
 type Body = {
-  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity' | 'pair' | 'go_live' | 'end' | 'music' | 'listen' | 'pull' | 'nudges_seen';
+  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity' | 'pair' | 'go_live' | 'end' | 'music' | 'listen' | 'pull' | 'nudges_seen' | 'mate';
   claude_session_id?: string;
   /** Where it came from: the Claude Code hook, or the Mac helper reading the Claude app or claude.ai. */
   source?: 'claude-code' | 'claude-app' | 'claude-web';
@@ -66,6 +67,8 @@ type Body = {
   swarm?: string;
   /** A Build to go live into, or to pull (pick it up). */
   build?: string;
+  /** Ping: alerts since this time (ISO). */
+  since?: string;
   /** Nudges the helper has shown. */
   ids?: string[];
   /** Listen along: what the builder's Spotify is playing. */
@@ -73,6 +76,13 @@ type Body = {
 };
 
 /** Live typing goes out over a private Realtime broadcast: nothing is stored. */
+// Lets work finish after the reply is sent (the First Mate writes the log in the background).
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+const later = (p: Promise<unknown>) => {
+  const safe = p.catch((e) => console.log('background task failed:', e instanceof Error ? e.message : 'unknown'));
+  if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(safe);
+};
+
 async function broadcast(sessionId: string, event: string, payload: Record<string, unknown>) {
   const url = Deno.env.get('SUPABASE_URL')!;
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -88,6 +98,8 @@ async function broadcast(sessionId: string, event: string, payload: Record<strin
   }
 }
 
+// The site may call this too (First Mate "update now"). Only from the Tugboat site itself.
+const SITES = (Deno.env.get('SITE_ORIGINS') ?? 'https://tugboat-topaz.vercel.app,http://localhost:3000').split(',').map((x) => x.trim());
 const json = (status: number, data: unknown) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -102,6 +114,17 @@ function cleanPath(p: string) {
 }
 
 Deno.serve(async (req) => {
+  const origin = req.headers.get('origin') ?? '';
+  const cors: Record<string, string> = SITES.includes(origin)
+    ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS', Vary: 'Origin' }
+    : {};
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  const res = await handle(req);
+  for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+  return res;
+});
+
+async function handle(req: Request): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'POST only' });
 
   const raw = await req.text();
@@ -133,6 +156,19 @@ Deno.serve(async (req) => {
 
   const auth = req.headers.get('authorization') ?? '';
   const key = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+
+  // From the site: "First Mate, update the log now." Signed in with the person's own Supabase session.
+  if (body.event === 'mate' && key && !key.startsWith('tug_')) {
+    const { data: u } = await db.auth.getUser(key);
+    const bid = typeof body.build === 'string' && /^[0-9a-f-]{36}$/.test(body.build) ? body.build : '';
+    if (!u?.user || !bid) return json(401, { error: 'sign in first' });
+    const { data: can } = await db.rpc('user_can_view_build', { p_build: bid, p_user: u.user.id });
+    if (!can) return json(403, { error: 'you can’t see that Vessel' });
+    if (!mateReady()) return json(503, { error: 'The First Mate isn’t aboard yet: add the ANTHROPIC_API_KEY secret in Supabase.' });
+    const r = await runMate(db, bid, 1);
+    return json(200, r.ok ? { ok: true } : { ok: false, reason: r.reason });
+  }
+
   if (!/^tug_[0-9a-f]{48}$/.test(key)) return json(401, { error: 'missing or malformed Tugboat key' });
 
   const { data: keyRow } = await db
@@ -157,13 +193,18 @@ Deno.serve(async (req) => {
     // The helper's menu offers "Private: <Swarm>" for each Swarm you're in.
     const { data: sw } = await db.from('swarm_members').select('swarms(slug, name)').eq('user_id', keyRow.user_id);
     const swarms = ((sw ?? []) as unknown as { swarms: { slug: string; name: string } | null }[]).map((x) => x.swarms).filter(Boolean);
-    const [{ data: bl }, { data: nd }] = await Promise.all([
+    const since = typeof body.since === 'string' && !isNaN(Date.parse(body.since)) ? body.since : null;
+    const [{ data: bl }, { data: nd }, { data: al }] = await Promise.all([
       db.rpc('my_builds', { p_user: keyRow.user_id }),
       db.rpc('nudges_for', { p_user: keyRow.user_id }), // spotters' nudges pop up in the menu bar
+      // Crew going on deck, for the Mac alert. Only when the helper says since when.
+      since ? db.rpc('deck_alerts', { p_user: keyRow.user_id, p_since: since }) : Promise.resolve({ data: [] }),
     ]);
     return json(200, {
       builds: bl ?? [],
       nudges: nd ?? [],
+      alerts: al ?? [],
+      server_time: new Date().toISOString(),
       ok: true, live: !!session, session_id: session?.id ?? null, title: session?.title ?? null, build_id: session?.build_id ?? null,
       visibility: session?.visibility ?? null, dark: session?.dark ?? false, swarms,
     });
@@ -239,6 +280,7 @@ Deno.serve(async (req) => {
   }
   if (body.event === 'end') {
     if (session) {
+      if (session.build_id && mateReady()) later(runMate(db, session.build_id, 0)); // a wrap-up entry when someone leaves the deck
       const stamp = new Date().toISOString();
       await db.from('sessions').update({ live: false, ended_at: stamp, updated_at: stamp }).eq('id', session.id);
       await broadcast(session.id, 'draft', { text: '', pasting: false, at: Date.now() });
@@ -375,6 +417,8 @@ Deno.serve(async (req) => {
         .in('status', done ? ['working', 'done'] : ['working']);
     }
     await db.from('sessions').update({ model: model ?? undefined, updated_at: now }).eq('id', session.id);
+    // The First Mate catches up at most every few minutes while the crew works.
+    if (!body.partial && session.build_id && mateReady()) later(runMate(db, session.build_id, 4));
     return json(200, { ok: true, live: true });
   }
 
@@ -409,4 +453,4 @@ Deno.serve(async (req) => {
   }
 
   return json(400, { error: 'unknown event' });
-});
+}
