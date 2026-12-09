@@ -10,7 +10,7 @@ import { Avatar, useKeys, useMe, useUI } from './ui';
 const NAV = [
   { href: '/', label: 'Explore', key: '1' },
   { href: '/crews', label: 'Crews', key: '2' },
-  { href: '/fleet', label: 'Fleet', key: '3' },
+  { href: '/build', label: 'Build', key: '3' },
 ];
 
 const HINTS: Record<string, [string, string][]> = {
@@ -19,11 +19,11 @@ const HINTS: Record<string, [string, string][]> = {
   build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to launch'], ['E', 'leave the deck'], ['F', 'feed'], ['?', 'all shortcuts']],
   vessel: [['G', 'go on deck'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['W', 'log & to-dos'], ['P', 'pick it up'], ['R', 'replay'], ['K', 'crow’s nest']],
   swarm: [['a–z', 'open a Crew'], ['N', 'start a Crew'], ['?', 'all shortcuts']],
-  other: [['1', 'explore'], ['2', 'crews'], ['3', 'fleet'], ['4', 'you'], ['K', 'crow’s nest'], ['?', 'all shortcuts']],
+  other: [['1', 'explore'], ['2', 'crews'], ['3', 'build'], ['4', 'you'], ['K', 'crow’s nest'], ['?', 'all shortcuts']],
 };
 
 export const SHORTCUTS: [string, string][] = [
-  ['1 2 3 4', 'Explore, Crews, your Fleet, your profile'],
+  ['1 2 3 4', 'Explore, Crews, Build, your profile'],
   ['← → / Enter', 'Explore: browse who’s on deck, board one'],
   ['G / J / P / R', 'On a Vessel: go on deck, join the crew, pick it up, replay'],
   ['N or →', 'In a stream: next vessel on the water'],
@@ -39,8 +39,8 @@ export const SHORTCUTS: [string, string][] = [
   ['I', 'Invite someone (on a Crew)'],
   ['E', 'Edit your profile'],
   ['Enter / Esc', 'Send message / leave the box or go back'],
-  ['U', 'Use newest suggestion (Fleet, while on deck)'],
-  ['E', 'Leave the deck (Fleet)'],
+  ['U', 'Use newest suggestion (Build, while on deck)'],
+  ['E', 'Leave the deck (Build)'],
   ['K or ⌘K', 'Crow’s Nest: the lookout (H horizon, C Captain’s chart)'],
   ['O / Y', 'On a Vessel: take the spotter seat / nudge whoever’s on deck'],
   ['M', 'Sound on or off'],
@@ -90,12 +90,12 @@ export default function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   useKeys(
-    { k: () => setNest(true), m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/crews'), '3': () => router.push('/fleet'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
+    { k: () => setNest(true), m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/crews'), '3': () => router.push('/build'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
     [router, me?.handle],
   );
 
   if (bare) return <>{children}</>;
-  const area = path === '/' ? 'explore' : path.startsWith('/s/') ? 'watch' : path.startsWith('/fleet') ? 'build' : path.startsWith('/v/') ? 'vessel' : path.startsWith('/crews') ? 'swarm' : 'other';
+  const area = path === '/' ? 'explore' : path.startsWith('/s/') ? 'watch' : path.startsWith('/build') ? 'build' : path.startsWith('/v/') ? 'vessel' : path.startsWith('/crews') ? 'swarm' : 'other';
   const current = (href: string) => (href === '/' ? path === '/' || path.startsWith('/s/') || path.startsWith('/a/') : path.startsWith(href));
   const mine = !!me?.handle && path === `/u/${me.handle}`;
 

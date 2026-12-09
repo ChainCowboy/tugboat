@@ -64,6 +64,13 @@ export type Chat = { id: string; session_id: string; user_id: string; body: stri
 
 const STALE_MS = 30 * 60_000;
 
+/** For the catch-up checks: only touch the list if a prompt actually changed (keeps the feed from re-drawing). */
+function mergePrompt<T extends Prompt>(l: T[], row: T, sort: (a: T, b: T) => number) {
+  const x = l.find((y) => y.id === row.id);
+  if (x && x.status === row.status && x.response === row.response && x.text === row.text && x.model === row.model) return l;
+  return upsert(l, row, sort);
+}
+
 function upsert<T extends { id: string }>(list: T[], row: T, sort?: (a: T, b: T) => number) {
   const i = list.findIndex((x) => x.id === row.id);
   const next = i >= 0 ? list.map((x, j) => (j === i ? { ...x, ...row } : x)) : [...list, row];
@@ -158,9 +165,28 @@ export function useSession(id: string | null) {
         if (e.eventType === 'DELETE') setChat((l) => l.filter((x) => x.id !== (e.old as Chat).id));
         else setChat((l) => upsert(l, e.new as Chat, byTime).slice(-200));
       })
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status !== 'SUBSCRIBED') console.warn(`[tugboat] live updates for this session: ${status}`, err?.message ?? '');
+      });
+    // Safety net: while the session is on deck, also check every few seconds, so the feed catches up
+    // even if the live connection drops or is refused.
+    const poll = setInterval(async () => {
+      if (!alive || document.hidden) return;
+      const { data: s } = await db.from('sessions').select('*').eq('id', id).maybeSingle();
+      if (!alive || !s) return;
+      setSession((cur) => (cur && cur.updated_at === (s as Session).updated_at && cur.live === (s as Session).live ? cur : { ...(cur ?? {}), ...(s as Session) }));
+      if (!(s as Session).live) return;
+      const [p, a] = await Promise.all([
+        db.from('prompts').select('*').eq('session_id', id).order('n', { ascending: false }).limit(8),
+        db.from('artifacts').select('*').eq('session_id', id).order('updated_at', { ascending: false }).limit(10),
+      ]);
+      if (!alive) return;
+      for (const row of (p.data as Prompt[]) ?? []) setPrompts((l) => mergePrompt(l, row, byN));
+      for (const row of (a.data as Artifact[]) ?? []) setArtifacts((l) => (l.some((x) => x.id === row.id && x.updated_at === row.updated_at) ? l : upsert(l, row, byUpdated)));
+    }, 3000);
     return () => {
       alive = false;
+      clearInterval(poll);
       db.removeChannel(ch);
     };
   }, [id]);
@@ -286,9 +312,26 @@ export function useBuild(id: string | null) {
         if (e.eventType === 'DELETE') setChat((l) => l.filter((x) => x.id !== (e.old as Chat).id));
         else setChat((l) => upsert(l, e.new as Chat, byChat).slice(-200));
       })
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status !== 'SUBSCRIBED') console.warn(`[tugboat] live updates for this Vessel: ${status}`, err?.message ?? '');
+      });
+    // Safety net: check the voyages on deck every few seconds, in case live updates are interrupted.
+    const poll = setInterval(async () => {
+      if (!alive || document.hidden) return;
+      const { data: ss } = await db.from('sessions').select('*').eq('build_id', id).order('started_at');
+      if (!alive || !ss) return;
+      const list = ss as Session[];
+      if (list.some((x) => !ids.current.has(x.id))) { loadSessions(); return; }
+      setSessions(list);
+      const liveIds = list.filter((x) => x.live).map((x) => x.id);
+      if (!liveIds.length) return;
+      const { data: p } = await db.from('prompts').select('*').in('session_id', liveIds).order('created_at', { ascending: false }).limit(12);
+      if (!alive) return;
+      for (const row of (p as Prompt[]) ?? []) setPrompts((l) => mergePrompt(l, row, byTime));
+    }, 3000);
     return () => {
       alive = false;
+      clearInterval(poll);
       db.removeChannel(ch);
     };
   }, [id]);

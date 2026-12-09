@@ -61,7 +61,7 @@ function GoLiveHere({ build, chapter, done }: { build: Build; chapter: number; d
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); go(); }}>
       <h3 style={{ margin: 0 }}>Go on deck: {build.title}</h3>
-      <p className="note" style={{ margin: 0 }}>Your prompts and Claude’s replies join this Vessel’s feed, next to everyone else on deck. Leave the deck from your Fleet (E) or the tug menu (⌃⌥L).</p>
+      <p className="note" style={{ margin: 0 }}>Your prompts and Claude’s replies join this Vessel’s feed, next to everyone else on deck. Leave the deck from Build (E) or the tug menu (⌃⌥L).</p>
       <label>What are you working on?<input className="field" autoFocus maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <div><button className="btn pri">Go on deck <kbd>Enter</kbd></button></div>
     </form>
@@ -292,7 +292,7 @@ export default function BuildRoom({ id }: { id: string }) {
             </div>
           )}
         </div>
-        {myLive && <p className="note" style={{ margin: 0 }}>You&apos;re on deck in <span className={`toneword t${myTone % 4}`}>this color</span>. Leave the deck from your Fleet (<kbd>3</kbd> then <kbd>E</kbd>) or the tug menu.</p>}
+        {myLive && <p className="note" style={{ margin: 0 }}>You&apos;re on deck in <span className={`toneword t${myTone % 4}`}>this color</span>. Leave the deck from Build (<kbd>3</kbd> then <kbd>E</kbd>) or the tug menu.</p>}
       </section>
       <ChatRail target={{ build_id: id }} chat={chat} canUse={!!myLive} canSuggest canPin={canSpot} title="Crew chat" />
     </div>

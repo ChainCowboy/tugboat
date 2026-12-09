@@ -86,7 +86,7 @@ export function PickItUp({ build, crew, prompts, artifacts, sessions }: { build:
           <p style={{ margin: 0 }}>In your terminal, go to an empty folder and run this. It writes the current files there plus a <code className="mono">TUGBOAT_BRIEF.md</code>, then start Claude Code and say “read TUGBOAT_BRIEF.md”.</p>
           <pre className="cmd">{cmd}</pre>
           <div><button className="btn pri" onClick={() => copy(cmd, 'Copied. Run it in an empty folder.')}>Copy command</button></div>
-          <p className="note" style={{ margin: 0 }}>Haven’t connected Claude Code yet? Get the setup command on your Fleet page (3).</p>
+          <p className="note" style={{ margin: 0 }}>Haven’t connected Claude Code yet? Get the setup command on the Build page (3).</p>
         </>
       )}
       <div><button className="btn" onClick={() => modal(null)}>Close <kbd>Esc</kbd></button></div>

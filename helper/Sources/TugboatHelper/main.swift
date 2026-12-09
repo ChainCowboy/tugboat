@@ -472,6 +472,15 @@ func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: St
   return (assemble(kept), model, activity)
 }
 
+/// How Tugboat answered, in plain words for the log (no content).
+func outcome(_ r: [String: Any]?) -> String {
+  guard let r = r else { return "no answer" }
+  if let e = r["error"] as? String { return "refused: \(e)" }
+  if (r["live"] as? Bool) == false { return "Tugboat says you're not on deck, so it wasn't shown" }
+  if (r["duplicate"] as? Bool) == true { return "already had it" }
+  return "ok"
+}
+
 // MARK: - Menu bar icon: a pixel tug (template image, so macOS tints it for light and dark menu bars)
 
 func tugIcon() -> NSImage {
@@ -728,7 +737,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       let f = filter.scrub(p.text)
       var body: [String: Any] = ["event": "prompt", "source": source.rawValue, "prompt": f.hold ? "" : f.text, "held": f.hold]
       if let w = p.wpm, w > 5, w < 220 { body["wpm"] = w; body["wpm_source"] = "keystrokes" }
-      sender.post(body) { r in Log.note("prompt sent to Tugboat: \(r?["ok"] != nil ? "ok" : "no answer") \(r?["error"] as? String ?? "")") }
+      sender.post(body) { r in Log.note("prompt sent to Tugboat: \(outcome(r))") }
       replyPrompt = p.text
       lastPromptForLayout = p.text
       replyText = ""
@@ -798,7 +807,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     let f = filter.scrub(replyText)
     var body: [String: Any] = ["event": "response", "response": f.hold ? "Reply hidden by the privacy filter." : f.text]
     if let m = replyModel { body["model"] = m }
-    sender.post(body) { r in Log.note("final reply sent (\(self.replyText.count) characters): \(r?["ok"] != nil ? "ok" : "no answer")") }
+    sender.post(body) { r in Log.note("final reply sent (\(self.replyText.count) characters): \(outcome(r))") }
   }
 
   func resetTyping() {
@@ -1009,7 +1018,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   @objc func askForCode() {
     let a = NSAlert()
     a.messageText = "Connect to Tugboat"
-    a.informativeText = "On the Tugboat site, open your Fleet (3) and press Connect this Mac. If the button didn't open this app, type the code it shows."
+    a.informativeText = "On the Tugboat site, open Build (3) and press Connect this Mac. If the button didn't open this app, type the code it shows."
     let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
     field.placeholderString = "ABCD-EFGH"
     a.accessoryView = field
@@ -1043,7 +1052,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       let label = (Host.current().localizedName ?? "Mac").prefix(60)
       postJSON(url, ["event": "pair", "code": code, "confirm": true, "label": "Mac helper: \(label)"]) { r in
         guard let key = r?["key"] as? String, key.hasPrefix("tug_") else {
-          self.alert("That code expired or was already used. Make a new one on your Fleet page.")
+          self.alert("That code expired or was already used. Make a new one on the Build page.")
           return
         }
         saveConfig(url: url, key: key, site: DEFAULT_SITE)

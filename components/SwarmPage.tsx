@@ -95,7 +95,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
       </div>
 
       <h2 className="band-h">{sw.name}’s Fleet</h2>
-      {fleet.length === 0 ? <p className="note">No Vessels yet. Set sail from your Fleet (3) and make it private to {sw.name}.</p> : (
+      {fleet.length === 0 ? <p className="note">No Vessels yet. Set sail from Build (3) and make it private to {sw.name}.</p> : (
         <div className="art-grid">
           {fleet.map((b) => {
             const onDeck = live.filter((l) => l.build_id === b.id).length;

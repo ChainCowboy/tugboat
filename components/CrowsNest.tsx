@@ -247,7 +247,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
           </div>
         ) : (
           <div className="nest-chart">
-            {captained.length === 0 && <p className="note">You aren’t Captain of a Vessel yet. Set sail from your Fleet (3) and its chart shows up here.</p>}
+            {captained.length === 0 && <p className="note">You aren’t Captain of a Vessel yet. Set sail from Build (3) and its chart shows up here.</p>}
             {captained.map((v) => {
               const c = chart[v.id];
               const deck = onDeck.filter((s) => s.build_id === v.id);

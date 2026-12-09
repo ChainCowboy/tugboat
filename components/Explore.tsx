@@ -167,7 +167,7 @@ export default function Explore() {
           <p className="hero-sub">Watch your teammates build with Claude, live. Board a Vessel, suggest the next prompt, or join the crew and build it together.</p>
           <div className="hero-actions">
             {list.length > 0 && <button className="btn pri" onClick={() => router.push(href(list[idx]))}>Board <kbd>Enter</kbd></button>}
-            <Link className="btn" href="/fleet">Set sail <kbd>3</kbd></Link>
+            <Link className="btn" href="/build">Set sail <kbd>3</kbd></Link>
           </div>
         </div>
         <div className="hero-art" role="img" aria-label="A tugboat towing a container ship" />
@@ -177,8 +177,8 @@ export default function Explore() {
           <div className="empty harbor" style={{ minHeight: 360 }}>
             <span className="flourish">Calm seas this morning</span>
             <h2>No one is on deck right now</h2>
-            <p>Go on deck from the tug in your menu bar (⌃⌥L), or from your Fleet.</p>
-            <Link className="btn pri" href="/fleet">Set sail <kbd>3</kbd></Link>
+            <p>Go on deck from the tug in your menu bar (⌃⌥L), or from Build (3).</p>
+            <Link className="btn pri" href="/build">Set sail <kbd>3</kbd></Link>
           </div>
         ) : (
           <>
@@ -215,7 +215,7 @@ export default function Explore() {
 
       <section className="band">
         <h2 className="band-h">Vessels you can board</h2>
-        {builds && builds.length === 0 && <p className="note">No Vessels yet. Set sail from your Fleet (3) and your crew can come aboard and build it with you.</p>}
+        {builds && builds.length === 0 && <p className="note">No Vessels yet. Set sail from Build (3) and your crew can come aboard and build it with you.</p>}
         <div className="art-grid">
           {(builds ?? []).map((b) => {
             const liveHere = (live ?? []).filter((s) => s.build_id === b.id).length;
