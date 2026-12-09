@@ -295,6 +295,7 @@ struct Piece {
   var depth = 0          // how deeply nested in lists
   var style = ""         // "**", "*", "~~" (or a mix) when the run is bold, italic or struck through
   var cols: Int?         // columns in the table it's in
+  var url: String?       // the link it's part of, if any
 }
 
 func axFrame(_ el: AXUIElement) -> CGRect? {
@@ -313,13 +314,13 @@ func readTailPieces(_ web: AXUIElement, marker: String, budget: Int = 25000) -> 
   var count = 0
   var found = false
   struct Ctx { var heading: Int?; var marker = false; var code: Int?; var row: Int?; var cell: Int?; var cols: Int?
-               var para: Int?; var item: Int?; var depth = 0; var inList = false; var inline = false }
+               var para: Int?; var item: Int?; var depth = 0; var inList = false; var inline = false; var url: String? }
   func piece(_ text: String, _ el: AXUIElement, _ c: Ctx, style: String = "") -> Piece {
     // Off-screen runs report a squashed, made-up frame (all at the top edge, 1pt tall): treat as unknown.
     var f = axFrame(el)
     if let r = f, r.height < 4 { f = nil }
     return Piece(text: text, frame: f, heading: c.heading, marker: c.marker, code: c.code, row: c.row, cell: c.cell,
-                 para: c.para, item: c.item, depth: c.depth, style: style, cols: c.cols)
+                 para: c.para, item: c.item, depth: c.depth, style: style, cols: c.cols, url: c.url)
   }
   func walk(_ el: AXUIElement, _ depth: Int, _ ctx: Ctx, _ knownRole: String? = nil) -> Bool {
     count += 1
@@ -352,6 +353,10 @@ func readTailPieces(_ web: AXUIElement, marker: String, budget: Int = 25000) -> 
     if !ctx.inline && role != "AXLink" && !codeStyle { c.para = id }
     switch role {
     case "AXHeading": c.heading = id
+    case "AXLink":
+      if let u = (ax(el, kAXURLAttribute as String) as? NSURL)?.absoluteString, u.hasPrefix("https://") || u.hasPrefix("http://") {
+        c.url = String(u.prefix(500))
+      }
     case "AXList": c.depth += 1; c.inList = true
     case "AXListMarker": c.marker = true
     case "AXTable": c.cols = (ax(el, kAXColumnsAttribute as String) as? [AnyObject])?.count
@@ -493,7 +498,9 @@ func assemble(_ pieces: [Piece]) -> String {
         md += String(repeating: "  ", count: max(p.depth - 1, 0)) + "- "
       }
       var first = p; first.text = String(p.text.drop(while: { $0 == " " }))
+      if let u = p.url, prev?.url != u { md += "[" }
       md += styled(first)
+      if let u = p.url, i + 1 >= pieces.count || pieces[i + 1].url != u { md += "](\(u))" }
       prev = p; i += 1; continue
     }
     // Ordinary text: decide how it meets the run before it.
@@ -517,7 +524,9 @@ func assemble(_ pieces: [Piece]) -> String {
         breakLine(a.para != nil && p.para != nil)
       }
     }
+    if let u = p.url, prev?.url != u { md += "[" }
     md += styled(p)
+    if let u = p.url, i + 1 >= pieces.count || pieces[i + 1].url != u { md += "](\(u))" }
     prev = p; i += 1
   }
   return md.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -550,7 +559,10 @@ let REPLY_END = try! NSRegularExpression(pattern:
 /// Screen-reader labels on each turn ("Claude responded: …", "You said: …"): not part of the answer.
 let TURN_LABEL = try! NSRegularExpression(pattern: "^(claude responded|claude said|you said)\\s*:", options: [.caseInsensitive])
 
-func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: String?, activity: String?, busy: Bool) {
+/// Links to artifacts made on claude.ai (the card Claude shows under its answer).
+let ARTIFACT_LINK = try! NSRegularExpression(pattern: "^https://(claude\\.ai/(public/)?artifacts?/|claude\\.site/)", options: [.caseInsensitive])
+
+func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: String?, activity: String?, busy: Bool, artifacts: [(title: String, url: String)]) {
   let p = squash(prompt)
   var i = 0
   // Skip the prompt itself (it may span several paragraphs).
@@ -609,7 +621,18 @@ func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: St
     }
     kept.append(piece)
   }
-  return (assemble(kept), model, activity, busy)
+  // Artifact cards: each link to an artifact, titled by its text.
+  var artifacts: [(title: String, url: String)] = []
+  for p in kept {
+    guard let u = p.url, matches(ARTIFACT_LINK, u) else { continue }
+    let t = p.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let k = artifacts.firstIndex(where: { $0.url == u }) {
+      if !t.isEmpty, artifacts[k].title.count < 120 { artifacts[k].title += (artifacts[k].title.isEmpty ? "" : " ") + t }
+    } else {
+      artifacts.append((title: t, url: u))
+    }
+  }
+  return (assemble(kept), model, activity, busy, artifacts)
 }
 
 /// How Tugboat answered, in plain words for the log (no content).
@@ -711,6 +734,8 @@ final class Helper: NSObject, NSApplicationDelegate {
   var lastPromptForLayout: String? = nil
   var replyText = ""
   var replyModel: String? = nil
+  var replyArtifacts: [(title: String, url: String)] = []
+  var sentArtifacts = Set<String>()
   var replyChangedAt = Date.distantPast
   var replyBusy = false          // Claude still shows it's working (agentic sessions pause for minutes between bursts)
   var replyFinalText: String? = nil // the last reply sent as finished; later changes are sent again
@@ -899,6 +924,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     let r = extractReply(pieces, prompt: prompt)
     replyBusy = r.busy
     if let m = r.model { replyModel = m }
+    replyArtifacts = r.artifacts
     let act = r.activity ?? ""
     if act != lastActivity {
       lastActivity = act
@@ -960,6 +986,12 @@ final class Helper: NSObject, NSApplicationDelegate {
     if let m = replyModel { body["model"] = m }
     let n = replyText.count
     sender.post(body) { r in Log.note("reply sent as finished (\(n) characters): \(outcome(r))") }
+    // Artifacts Claude made in this answer: a title and a link each (their contents stay on claude.ai).
+    for a in replyArtifacts where !sentArtifacts.contains(a.url) {
+      sentArtifacts.insert(a.url)
+      let title = filter.scrub(String(a.title.prefix(120))).text
+      sender.post(["event": "artifact", "artifact": ["link": a.url, "title": title]]) { r in Log.note("artifact link sent: \(outcome(r))") }
+    }
   }
 
   /// Stop following this reply (a new prompt was sent, or it's been quiet a long time).
@@ -1130,6 +1162,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       if p.code != nil { tags.append("C") }
       if p.row != nil { tags.append("T") }
       if p.item != nil { tags.append("L\(p.depth)") }
+      if let u = p.url { tags.append(matches(ARTIFACT_LINK, u) ? "A" : "U") }
       let snippet = String(p.text.prefix(24)).replacingOccurrences(of: "\n", with: "⏎")
       lines.append("\(f) [\(tags.joined())] \(p.text.count)ch \"\(snippet)\"")
     }

@@ -1,8 +1,8 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sb } from '@/lib/supabase';
-import { useSession, useTyping, type Chat, type Prompt, type Session } from './data';
-import Artifacts from './Artifacts';
+import { useSession, useTyping, type Artifact, type Chat, type Prompt, type Session } from './data';
+import Artifacts, { ArtButton } from './Artifacts';
 import { sound } from './sound';
 import { PublishForm } from './Publish';
 import RichText, { Inline } from './RichText';
@@ -17,8 +17,10 @@ type Props = {
   nextBar?: ReactNode;
 };
 
-export function Entry({ p, by, tone, flag, onFlag }: {
+export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt }: {
   p: Prompt; name?: (id?: string | null) => string; by?: ReactNode; tone?: number;
+  /** Artifacts made or changed by this prompt: big buttons under the answer that open them in the Artifacts tab. */
+  arts?: Artifact[]; onOpenArt?: (a: Artifact) => void;
   /** A spotter's "look here" on this reply, and (for spotters) a way to add or clear one. */
   flag?: { note: string | null; by: string } | null; onFlag?: () => void;
 }) {
@@ -44,6 +46,9 @@ export function Entry({ p, by, tone, flag, onFlag }: {
       <div className="meta">{ago(p.created_at)}
         {onFlag && <button className="flagbtn" onClick={onFlag}>{flag ? 'Clear flag' : '⚑ Flag'}</button>}
       </div>
+      {!!arts?.length && onOpenArt && (
+        <div className="artbtns">{arts.map((a) => <ArtButton key={a.id} a={a} onOpen={onOpenArt} />)}</div>
+      )}
     </div>
   );
 }
@@ -178,6 +183,14 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
   const seenArts = useRef<number | null>(null);
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => { setTab('feed'); }, [id]);
+  // Each artifact shows up in the feed under the prompt that last made or changed it.
+  const artsByPrompt = useMemo(() => {
+    const m = new Map<number, Artifact[]>();
+    for (const a of artifacts) if (a.last_prompt_n) m.set(a.last_prompt_n, [...(m.get(a.last_prompt_n) ?? []), a]);
+    return m;
+  }, [artifacts]);
+  const [artFocus, setArtFocus] = useState<{ id: string; at: number } | null>(null);
+  const openArt = (a: Artifact) => { setArtFocus({ id: a.id, at: Date.now() }); setTab('arts'); };
   useFeedScroll(log, [prompts.length, prompts.at(-1)?.response, tab], [tab, id]);
   useKeys({ f: () => setTab('feed'), a: () => setTab('arts'), h: () => mode === 'watch' && toggleListen() }, [mode, listen, me]);
   // New file from Claude while you're watching the Feed: the Artifacts tab lights up until you look.
@@ -267,7 +280,9 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
           {cur && <div className="run" />}
           {tab === 'feed' ? (
             <div className="log" ref={log}>
-              {prompts.length ? prompts.map((p) => <Entry key={p.id} p={p} name={name} />) : (
+              {prompts.length ? prompts.map((p) => (
+                <Entry key={p.id} p={p} name={name} arts={artsByPrompt.get(p.n)} onOpenArt={openArt} />
+              )) : (
                 <div className="mute">{mode === 'build' ? 'Prompt Claude Code as usual. Your prompts and its answers show up here.' : 'No prompts yet. The first one will show up here.'}</div>
               )}
             </div>
@@ -275,6 +290,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
             <Artifacts
               items={artifacts}
               isFresh={isFresh}
+              focus={artFocus}
               onPublish={s.builder_id === me?.id ? (a) => modal(<PublishForm file={a} sessionId={id} defaultPrivate={s.visibility === 'private'} />) : undefined}
               onPublishLink={s.builder_id === me?.id ? () => modal(<PublishForm sessionId={id} defaultPrivate={s.visibility === 'private'} />) : undefined}
             />

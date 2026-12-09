@@ -165,11 +165,22 @@ export default function BuildRoom({ id }: { id: string }) {
   );
 
   // Latest version of each file across every chapter.
+  const [artFocus, setArtFocus] = useState<{ id: string; at: number } | null>(null);
+  const openArt = (a: Artifact) => { setArtFocus({ id: a.id, at: Date.now() }); setTab('arts'); };
   const files = useMemo(() => {
     const seen = new Map<string, Artifact>();
     for (const a of artifacts) if (!seen.has(a.path)) seen.set(a.path, a);
     return [...seen.values()];
   }, [artifacts]);
+  // Each artifact shows up in the feed under the prompt that last made or changed it.
+  const artsByPrompt = useMemo(() => {
+    const m = new Map<string, Artifact[]>();
+    for (const a of files) if (a.last_prompt_n) {
+      const k = `${a.session_id}:${a.last_prompt_n}`;
+      m.set(k, [...(m.get(k) ?? []), a]);
+    }
+    return m;
+  }, [files]);
 
   if (!configured) return <NotConfigured />;
   if (!loaded) return <div className="wrap"><section className="stage"><div className="empty"><p>Opening the room…</p></div></section></div>;
@@ -256,6 +267,7 @@ export default function BuildRoom({ id }: { id: string }) {
                       <div className="chapter"><span className="lbl">{who.name} set out · {s.title} · {ago(s.started_at)}</span></div>
                     )}
                     <Entry p={p} tone={tones(s?.builder_id ?? '')}
+                      arts={artsByPrompt.get(`${p.session_id}:${p.n}`)} onOpenArt={openArt}
                       flag={(() => { const f = openFlags.find((x) => x.prompt_id === p.id); return f ? { note: f.note, by: people(f.created_by).name } : null; })()}
                       onFlag={canSpot ? () => flagPrompt(p) : undefined}
                       by={fresh ? <><Avatar p={who} size={20} /> <b>{s?.builder_id === me?.id ? 'You' : who.name}</b></> : undefined} />
@@ -268,6 +280,7 @@ export default function BuildRoom({ id }: { id: string }) {
             <Artifacts
               items={files}
               isFresh={isFresh}
+              focus={artFocus}
               sub={(a) => people(bySession.get(a.session_id)?.builder_id).name}
               onPublish={isCrew ? (a) => modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={build.visibility === 'private'} />) : undefined}
               onPublishLink={isCrew ? () => modal(<PublishForm sessionId={myLive?.id ?? null} defaultPrivate={build.visibility === 'private'} />) : undefined}

@@ -50,7 +50,7 @@ type Body = {
   /** true while Claude is still writing; the final version comes without it. */
   partial?: boolean;
   model?: string;
-  artifact?: { path?: string; content?: string };
+  artifact?: { path?: string; content?: string; link?: string; title?: string };
   /** Live typing (Mac helper). Already delayed and masked on the builder's machine; masked again here. */
   draft?: { text?: string; pasting?: boolean };
   dark?: boolean;
@@ -419,6 +419,24 @@ async function handle(req: Request): Promise<Response> {
     await db.from('sessions').update({ model: model ?? undefined, updated_at: now }).eq('id', session.id);
     // The First Mate catches up at most every few minutes while the crew works.
     if (!body.partial && session.build_id && mateReady()) later(runMate(db, session.build_id, 4));
+    return json(200, { ok: true, live: true });
+  }
+
+  if (body.event === 'artifact' && body.artifact?.link) {
+    // An artifact made on claude.ai: a title and a link, no contents (those stay on claude.ai).
+    const link = String(body.artifact.link).trim().slice(0, 500);
+    if (!/^https:\/\/(claude\.ai|claude\.site)\/[\w./?=&%-]+$/.test(link)) return json(200, { ok: true, skipped: 'not a Claude artifact link' });
+    const title = scrub(String(body.artifact.title ?? '').replace(/\s+/g, ' ').trim()).text.slice(0, 120) || 'Claude artifact';
+    // Same link, or the same title (a new version of it), counts as an edit of one artifact.
+    const { data: byLink } = await db.from('artifacts').select('id, edits').eq('session_id', session.id).eq('link', link).maybeSingle();
+    const { data: byTitle } = byLink ? { data: null } : await db.from('artifacts').select('id, edits').eq('session_id', session.id).eq('path', title).maybeSingle();
+    const existing = byLink ?? byTitle;
+    const row = { path: title, language: 'link', link, content: '', bytes: 0, last_prompt_n: session.prompt_count, updated_at: now };
+    const { error } = existing
+      ? await db.from('artifacts').update({ ...row, edits: existing.edits + 1 }).eq('id', existing.id)
+      : await db.from('artifacts').insert({ ...row, session_id: session.id });
+    if (error) return json(500, { error: 'could not save artifact' });
+    await db.from('sessions').update({ updated_at: now }).eq('id', session.id);
     return json(200, { ok: true, live: true });
   }
 

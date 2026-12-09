@@ -18,6 +18,8 @@ export type Prompt = {
 export type Artifact = {
   id: string; session_id: string; path: string; language: string | null; content: string; bytes: number;
   edits: number; last_prompt_n: number | null; updated_at: string;
+  /** Made on claude.ai: its link (no contents). */
+  link?: string | null;
 };
 export type Draft = { text: string; pasting: boolean; dark?: boolean; at: number };
 
