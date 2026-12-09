@@ -305,8 +305,8 @@ export default function Build() {
         mode="build"
         actions={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {liveBuild ? <Link className="btn pri" href={`/v/${liveBuild}`}>Open the Vessel <kbd>B</kbd></Link> : <Link className="btn" href={`/s/${liveId}`}>Viewer&apos;s view</Link>}
-            <button className="btn" onClick={end}>Leave the deck <kbd>E</kbd></button>
+            {liveBuild ? <Link className="btn" href={`/v/${liveBuild}`} title="The project page: everyone working on it, chat, to-dos, files">Project page <kbd>B</kbd></Link> : <Link className="btn" href={`/s/${liveId}`}>What viewers see</Link>}
+            <button className="btn pri" onClick={end} title="Stop sharing what you do in Claude">Stop streaming <kbd>E</kbd></button>
           </div>
         }
       />

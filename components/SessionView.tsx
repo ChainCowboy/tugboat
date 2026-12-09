@@ -245,7 +245,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
             </span>
             <h1>{s.title}</h1>
             <span className="mute">{name(s.builder_id)}</span>
-            {s.build_id && <> · <a href={`/v/${s.build_id}`} className="rt-link">Board the Vessel</a></>}
+            {s.build_id && mode !== 'build' && <> · <a href={`/v/${s.build_id}`} className="rt-link">Project page</a></>}
             {!s.live && <> · <a href={`/s/${id}/replay`} className="rt-link">Watch the replay</a></>}
           </div>
           {actions}
