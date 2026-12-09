@@ -222,11 +222,11 @@ type Pulled = {
   prompts: { who: string; text: string }[]; files: { path: string; content: string }[];
 };
 
-/** Pick it up: write a Build's latest files and a brief into this folder. Never writes outside it. */
+/** The catch-up pack: write a Build's latest files and a brief into this folder. Never writes outside it. */
 async function pull(id: string, force: boolean) {
   const cfg = loadConfig();
   if (!cfg) { say('Not set up yet. Get the setup command on the Tugboat Build page.'); process.exitCode = 1; return; }
-  if (!/^[0-9a-f-]{36}$/.test(id)) { say('Usage: node tugboat.mjs pull <vessel id>  (copy the command from Pick it up on the Vessel)'); process.exitCode = 1; return; }
+  if (!/^[0-9a-f-]{36}$/.test(id)) { say('Usage: node tugboat.mjs pull <vessel id>  (copy the command from the catch-up pack on the Vessel)'); process.exitCode = 1; return; }
   let r: Pulled;
   try {
     const res = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.key}` }, body: JSON.stringify({ event: 'pull', build: id }) });
@@ -248,7 +248,7 @@ async function pull(id: string, force: boolean) {
   }
   const b = r.build;
   const brief = [
-    `# Picking up: ${b.title}`, '',
+    `# Catching up on: ${b.title}`, '',
     `You're continuing a build my teammates started with Claude, tracked on Tugboat. Read this, look at the files in this folder, tell me in a few lines what the project is and what you'd do next, then wait for me.`, '',
     b.description ? `**What it is:** ${b.description}\n` : '',
     '## Where it stands', '', b.note?.trim() || '_No note from the crew. The prompts below show the latest direction._', '',
@@ -257,7 +257,7 @@ async function pull(id: string, force: boolean) {
     `## Files\n\n${r.files.map((f) => `- ${f.path}`).join('\n') || '_none yet_'}`, '',
   ].join('\n');
   writeFileSync(join(here, 'TUGBOAT_BRIEF.md'), brief);
-  say(`Picked up "${b.title}": ${wrote} file${wrote === 1 ? '' : 's'} and TUGBOAT_BRIEF.md written here.`);
+  say(`Caught up on "${b.title}": ${wrote} file${wrote === 1 ? '' : 's'} and TUGBOAT_BRIEF.md written here.`);
   if (skipped.length) say(`Skipped: ${skipped.join(', ')}`);
   say('Next: start Claude Code here and say "read TUGBOAT_BRIEF.md". Go on deck on the Vessel so your crew sees you.');
 }

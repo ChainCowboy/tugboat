@@ -235,6 +235,10 @@ async function handle(req: Request): Promise<Response> {
       const { data: vis } = await db.rpc('join_build_as', { p_build: buildId, p_user: keyRow.user_id });
       if (!vis) return json(403, { error: 'you can’t see that Vessel' });
       visibility = vis as 'public' | 'private';
+      // One helm per Vessel: someone else streaming here (or taking the helm) means not now.
+      const { data: blocked } = await db.rpc('helm_blocked', { p_build: buildId, p_user: keyRow.user_id });
+      if (blocked) return json(409, { error: String(blocked) });
+      await db.from('builds').update({ helm_held_for: null, helm_held_until: null }).eq('id', buildId);
     } else {
       // A new Build, private to a Swarm if one was picked.
       let swarmId: string | null = null;

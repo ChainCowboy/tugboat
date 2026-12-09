@@ -204,6 +204,10 @@ export type Build = {
   id: string; title: string; description: string | null; note: string | null; created_by: string;
   visibility: 'public' | 'private'; swarm_id: string | null; status: 'open' | 'done'; created_at: string; updated_at: string;
   mate_standing?: string | null; mate_at?: string | null; mate_claim?: string | null;
+  /** The Vessel this one was forked from, if any. */
+  forked_from?: string | null;
+  /** A helm hand-off in progress: held for this person until then. */
+  helm_held_for?: string | null; helm_held_until?: string | null;
 };
 export type MateEntry = { id: string; build_id: string; text: string; prompts_covered: number; created_at: string };
 export type Crew = { build_id: string; user_id: string; role: 'owner' | 'crew'; joined_at: string; spotter?: boolean };

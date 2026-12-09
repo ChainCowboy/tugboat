@@ -862,6 +862,9 @@ async function handle(req) {
       const { data: vis } = await db.rpc("join_build_as", { p_build: buildId, p_user: keyRow.user_id });
       if (!vis) return json(403, { error: "you can\u2019t see that Vessel" });
       visibility = vis;
+      const { data: blocked } = await db.rpc("helm_blocked", { p_build: buildId, p_user: keyRow.user_id });
+      if (blocked) return json(409, { error: String(blocked) });
+      await db.from("builds").update({ helm_held_for: null, helm_held_until: null }).eq("id", buildId);
     } else {
       let swarmId = null;
       if (visibility === "private" && body.swarm) {

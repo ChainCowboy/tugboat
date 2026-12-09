@@ -17,7 +17,7 @@ const HINTS: Record<string, [string, string][]> = {
   explore: [['← →', 'browse streams'], ['Enter', 'board'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
   watch: [['N', 'next vessel'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
   build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to launch'], ['E', 'stop streaming'], ['F', 'feed'], ['?', 'all shortcuts']],
-  vessel: [['G', 'go on deck'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['W', 'log & to-dos'], ['P', 'pick it up'], ['R', 'replay'], ['K', 'crow’s nest']],
+  vessel: [['G', 'take the helm'], ['H', 'pass the helm'], ['E', 'stop streaming'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['W', 'log & to-dos'], ['P', 'fork it'], ['R', 'replay'], ['K', 'crow’s nest']],
   swarm: [['a–z', 'open a Crew'], ['N', 'start a Crew'], ['?', 'all shortcuts']],
   other: [['1', 'explore'], ['2', 'crews'], ['3', 'build'], ['4', 'you'], ['K', 'crow’s nest'], ['?', 'all shortcuts']],
 };
@@ -25,7 +25,7 @@ const HINTS: Record<string, [string, string][]> = {
 export const SHORTCUTS: [string, string][] = [
   ['1 2 3 4', 'Explore, Crews, Build, your profile'],
   ['← → / Enter', 'Explore: browse who’s on deck, board one'],
-  ['G / J / P / R', 'On a Vessel: go on deck, join the crew, pick it up, replay'],
+  ['G / H / J / P / R', 'On a Vessel: take the helm, pass it, join the crew, fork it, replay'],
   ['N or →', 'In a stream: next vessel on the water'],
   ['F / A', 'Feed or Artifacts'],
   ['[ / ]', 'Previous or next file'],

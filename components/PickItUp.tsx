@@ -1,6 +1,7 @@
 'use client';
 /**
- * Pick it up: everything someone needs to keep going on a Vessel in their own Claude.
+ * The catch-up pack: everything someone needs to work on a Vessel in their own Claude. Handed over when you
+ * join the crew, take the helm, or fork it.
  * Claude app / claude.ai: a starter pack to paste. Claude Code: one command that writes the files here.
  */
 import { useMemo, useState } from 'react';
@@ -16,7 +17,7 @@ export function starterPack(opts: {
   const { build, crewNames, files, prompts, sessions, nameOf, inline } = opts;
   const owner = new Map(sessions.map((s) => [s.id, nameOf(s.builder_id)]));
   const lines: string[] = [];
-  lines.push(`# Picking up: ${build.title}`, '');
+  lines.push(`# Catching up on: ${build.title}`, '');
   lines.push(`I'm continuing a build my teammates started with Claude. Here's where it stands. Read it all, tell me in a few lines what you understand the project to be and what you'd do next, then wait for me.`, '');
   if (build.description) lines.push(`**What it is:** ${build.description}`, '');
   lines.push(`**Crew so far:** ${crewNames.join(', ') || 'just the starter'} · ${sessions.length} working session${sessions.length === 1 ? '' : 's'}`, '');
@@ -43,7 +44,11 @@ export function starterPack(opts: {
   return lines.join('\n');
 }
 
-export function PickItUp({ build, crew, prompts, artifacts, sessions }: { build: Build; crew: Crew[]; prompts: Prompt[]; artifacts: Artifact[]; sessions: Session[] }) {
+export function PickItUp({ build, crew, prompts, artifacts, sessions, why = 'pack' }: {
+  build: Build; crew: Crew[]; prompts: Prompt[]; artifacts: Artifact[]; sessions: Session[];
+  /** How you got here: just joined, just took the helm, just forked, or asked for the pack. */
+  why?: 'join' | 'helm' | 'fork' | 'pack';
+}) {
   const me = useMe();
   const { toast, modal } = useUI();
   const people = usePeople(crew.map((c) => c.user_id));
@@ -66,8 +71,13 @@ export function PickItUp({ build, crew, prompts, artifacts, sessions }: { build:
 
   return (
     <div className="form pick">
-      <h3 style={{ margin: 0 }}>Pick up {build.title}</h3>
-      <p className="note" style={{ margin: 0 }}>Take it from here in your own Claude: the note on where it stands, the latest prompts, and the current files. Picking it up puts you on the crew; go live in the room (G) so they can see you working.</p>
+      <h3 style={{ margin: 0 }}>{why === 'helm' ? 'The helm is yours' : why === 'fork' ? 'Your sister ship is ready' : why === 'join' ? `Welcome aboard ${build.title}` : `Catch up on ${build.title}`}</h3>
+      <p className="note" style={{ margin: 0 }}>
+        {why === 'helm' ? 'Bring the work into your own Claude below, then go on deck: press G here, or use the tug menu (⌃⌥L) and pick this Vessel. It’s held for you for 5 minutes.'
+          : why === 'fork' ? 'It starts with the original’s note and files. Bring them into your own Claude below, then go on deck (G) to start building your version.'
+          : why === 'join' ? 'You’re on the crew. Watch the feed, suggest prompts in the crew chat, and take the helm when it’s passed to you. To work on it in your own Claude too, take the catch-up pack below.'
+          : 'Everything needed to work on it in your own Claude: the note on where it stands, the latest prompts, and the current files.'}
+      </p>
       <div className="stabs" role="tablist">
         <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')}>Claude app or claude.ai</button>
         <button role="tab" aria-selected={tab === 'code'} onClick={() => setTab('code')}>Claude Code</button>
