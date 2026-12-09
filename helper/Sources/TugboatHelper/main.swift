@@ -286,10 +286,14 @@ struct Piece {
   var text: String
   var frame: CGRect?
   var heading: Int?      // the heading it's in (an id), if any
-  var marker = false     // a list bullet or number
-  var code: Int?         // the code element it's in (an id), if any
-  var row: Int?          // table row / cell it's in (ids), if any
-  var cell: Int?
+  var marker = false     // a list marker the page shows ("1.", "•")
+  var code: Int?         // the code element it's in, if any
+  var row: Int?          // table row
+  var cell: Int?         // table cell
+  var level: Int?        // heading level (1–6), when the page says
+  var para: Int?         // the block it's in (paragraph, list item, cell…): runs in one block join up
+  var item: Int?         // the list item it starts or is in
+  var depth = 0          // how deeply nested in lists
 }
 
 func axFrame(_ el: AXUIElement) -> CGRect? {
@@ -307,7 +311,15 @@ func readTailPieces(_ web: AXUIElement, marker: String, budget: Int = 25000) -> 
   var joined = ""   // squashed text of the pieces read so far, newest last, capped
   var count = 0
   var found = false
-  struct Ctx { var heading: Int?; var marker = false; var code: Int?; var row: Int?; var cell: Int? }
+  struct Ctx { var heading: Int?; var level: Int?; var marker = false; var code: Int?; var row: Int?; var cell: Int?
+               var para: Int?; var item: Int?; var depth = 0; var inList = false }
+  func piece(_ text: String, _ el: AXUIElement, _ c: Ctx) -> Piece {
+    // Off-screen runs report a squashed, made-up frame (all at the top edge, 1pt tall): treat as unknown.
+    var f = axFrame(el)
+    if let r = f, r.height < 4 { f = nil }
+    return Piece(text: text, frame: f, heading: c.heading, marker: c.marker, code: c.code, row: c.row, cell: c.cell,
+                 level: c.level, para: c.para, item: c.item, depth: c.depth)
+  }
   func walk(_ el: AXUIElement, _ depth: Int, _ ctx: Ctx) -> Bool {
     count += 1
     if count > budget { return true }
@@ -315,23 +327,36 @@ func readTailPieces(_ web: AXUIElement, marker: String, budget: Int = 25000) -> 
     let role = axRole(el)
     if role == "AXStaticText" {
       if let v = axString(el, kAXValueAttribute as String), !v.isEmpty {
-        out.append(Piece(text: v, frame: axFrame(el), heading: ctx.heading, marker: ctx.marker, code: ctx.code, row: ctx.row, cell: ctx.cell))
+        out.append(piece(v, el, ctx))
         joined = squash(v) + joined
         if joined.count > 4000 { joined = String(joined.prefix(4000)) }
         if joined.hasPrefix(marker) || squash(v).contains(marker) { found = true; return true }
       }
       return false
     }
+    if role == "AXCheckBox" {
+      // A task-list box: its tick is its value.
+      let on = (ax(el, kAXValueAttribute as String) as? NSNumber)?.intValue ?? 0
+      out.append(piece(on != 0 ? "[x] " : "[ ] ", el, ctx))
+      return false
+    }
     var c = ctx
     let id = Int(bitPattern: CFHash(el))
+    let codeStyle = axString(el, kAXSubroleAttribute as String) == "AXCodeStyleGroup"
+    // Children of a list are its items; everything else that isn't inline (a link, inline code) is a block.
+    if ctx.inList { c.item = id; c.inList = false }
+    if role != "AXLink" && !codeStyle { c.para = id }
     switch role {
-    case "AXHeading": c.heading = id
+    case "AXHeading":
+      c.heading = id
+      c.level = (ax(el, kAXValueAttribute as String) as? NSNumber)?.intValue
+    case "AXList": c.depth += 1; c.inList = true
     case "AXListMarker": c.marker = true
     case "AXRow": c.row = id
     case "AXCell": c.cell = id
     default: break
     }
-    if c.code == nil, axString(el, kAXSubroleAttribute as String) == "AXCodeStyleGroup" { c.code = id }
+    if c.code == nil, codeStyle { c.code = id }
     for ch in axChildren(el).reversed() where walk(ch, depth + 1, c) { return true }
     return false
   }
@@ -400,7 +425,8 @@ func assemble(_ pieces: [Piece]) -> String {
       var t = ""
       var j = i
       while j < pieces.count, pieces[j].heading == hid, pieces[j].code == nil { t += pieces[j].text; j += 1 }
-      md += "## " + t.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n"
+      let lv = min(max(p.level ?? 2, 1), 4)
+      md += String(repeating: "#", count: lv) + " " + t.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n"
       prev = pieces[j - 1]; i = j; continue
     }
     if p.marker {
@@ -409,8 +435,23 @@ func assemble(_ pieces: [Piece]) -> String {
       md += (m.first?.isNumber == true ? m : "-") + " "
       prev = p; i += 1; continue
     }
+    // The first run of a list item: start a bullet, indented by how deep the list is.
+    if let it = p.item, p.depth > 0, prev?.item != it {
+      breakLine(prev?.item == nil)
+      if prev?.marker != true {
+        md += String(repeating: "  ", count: max(p.depth - 1, 0)) + "- "
+      }
+      md += p.text.drop(while: { $0 == " " })
+      prev = p; i += 1; continue
+    }
     // Ordinary text: decide how it meets the run before it.
-    if let a = prev, !md.isEmpty, !a.marker {
+    if let a = prev, !md.isEmpty, !a.marker, let pa = a.para, let pb = p.para, pa == pb {
+      // Same paragraph: the runs are one stretch of text.
+    } else if let a = prev, let it = p.item, a.item == it, a.frame == nil || p.frame == nil {
+      if !md.hasSuffix(" ") && !p.text.hasPrefix(" ") { md += " " } // more of the same list item, off screen
+    } else if let a = prev, a.item != nil, p.item == nil, !md.isEmpty {
+      breakLine(true) // leaving a list
+    } else if let a = prev, !md.isEmpty, !a.marker {
       if let fa = a.frame, let fb = p.frame, fa.height > 0, fb.height > 0 {
         let lineH = min(fa.height, fb.height, 40)
         let sameLine = abs(fb.minY - fa.minY) < lineH * 0.5 || (fb.minY < fa.maxY - 2 && fb.minX >= fa.minX)
@@ -419,7 +460,8 @@ func assemble(_ pieces: [Piece]) -> String {
         else if gap < lineH * 0.35 { if !md.hasSuffix(" ") && !p.text.hasPrefix(" ") { md += " " } } // wrapped onto the next line
         else { breakLine(gap > lineH * 0.6) }
       } else {
-        breakLine(false) // no layout available: one run per line, as before
+        // Off screen, so no layout: a new block is a new paragraph.
+        breakLine(a.para != nil && p.para != nil)
       }
     }
     md += p.text
@@ -460,8 +502,14 @@ func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: St
   var i = 0
   // Skip the prompt itself (it may span several paragraphs).
   while i < pieces.count, p.contains(squash(pieces[i].text)) || squash(pieces[i].text).contains(String(p.prefix(40))) { i += 1 }
+  // Windows that label each turn ("Claude responded: …") mark exactly where the answer starts:
+  // jump there, past any of your message the matching above didn't catch.
+  if i < pieces.count, let k = pieces[i...].firstIndex(where: {
+    let t = $0.text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return t.hasPrefix("claude responded:") || t.hasPrefix("claude said:")
+  }) { i = k }
   // The prompt's bubble tells us where the conversation column is (side panels sit to its right).
-  let promptRight = pieces[..<i].compactMap { $0.frame }.filter { $0.height >= 4 }.map(\.maxX).max()
+  let promptRight = pieces[..<min(i, pieces.count)].compactMap { $0.frame }.filter { $0.height >= 4 }.map(\.maxX).max()
   var model: String?
   var activity: String?
   var busy = false
@@ -1011,8 +1059,15 @@ final class Helper: NSObject, NSApplicationDelegate {
   /// For tuning: copies how the latest reply is laid out (roles, positions, the first few characters of each run)
   /// to the clipboard, so it can be pasted to Claude. Only when you choose it from the menu.
   @objc func copyReplyLayout() {
-    guard let t = finder.current(), let prompt = lastPromptForLayout else { alert("Send a prompt in Claude first, then try again while the reply is on screen."); return }
-    guard let pieces = readTailPieces(t.web, marker: String(squash(prompt).prefix(30))) else { alert("Couldn't find your last prompt on screen. Scroll so it's visible, then try again."); return }
+    guard let t = finder.current() else { alert("Click your Claude window first, then try again."); return }
+    var said = lastPromptForLayout
+    var found = said.flatMap { readTailPieces(t.web, marker: String(squash($0).prefix(30))) }
+    if found == nil, let pieces = readTailPieces(t.web, marker: "yousaid:"), let label = pieces.first {
+      // No remembered prompt (say, just after an update): your latest message's label marks the spot.
+      said = label.text.replacingOccurrences(of: "^\\s*you said:\\s*", with: "", options: [.regularExpression, .caseInsensitive])
+      found = pieces
+    }
+    guard let pieces = found, let prompt = said else { alert("Couldn't find your latest message on screen. Scroll so it's visible, then try again."); return }
     var lines: [String] = ["Tugboat reply layout (\(pieces.count) runs)"]
     for p in pieces.suffix(400) {
       let f = p.frame.map { String(format: "x%.0f y%.0f w%.0f h%.0f", $0.minX, $0.minY, $0.width, $0.height) } ?? "no frame"
@@ -1021,6 +1076,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       if p.marker { tags.append("M") }
       if p.code != nil { tags.append("C") }
       if p.row != nil { tags.append("T") }
+      if p.item != nil { tags.append("L\(p.depth)") }
       let snippet = String(p.text.prefix(24)).replacingOccurrences(of: "\n", with: "⏎")
       lines.append("\(f) [\(tags.joined())] \(p.text.count)ch \"\(snippet)\"")
     }
