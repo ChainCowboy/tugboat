@@ -281,30 +281,151 @@ func readDraft(_ t: Target) -> String? {
 /// Claude often shows one message in several pieces (a file name or code gets its own formatting),
 /// so the pieces read so far are joined before looking for it.
 /// Returns the texts in reading order, starting at the prompt; nil if it wasn't found.
-func readTail(_ web: AXUIElement, marker: String, budget: Int = 25000) -> [String]? {
-  var out: [String] = []
+/// One run of text as the Claude window draws it: where it sits on screen, and what it's part of.
+struct Piece {
+  var text: String
+  var frame: CGRect?
+  var heading: Int?      // the heading it's in (an id), if any
+  var marker = false     // a list bullet or number
+  var code: Int?         // the code element it's in (an id), if any
+  var row: Int?          // table row / cell it's in (ids), if any
+  var cell: Int?
+}
+
+func axFrame(_ el: AXUIElement) -> CGRect? {
+  var p = CGPoint.zero, z = CGSize.zero
+  guard let pv = ax(el, kAXPositionAttribute as String), let sv = ax(el, kAXSizeAttribute as String),
+        CFGetTypeID(pv) == AXValueGetTypeID(), CFGetTypeID(sv) == AXValueGetTypeID(),
+        AXValueGetValue(pv as! AXValue, .cgPoint, &p), AXValueGetValue(sv as! AXValue, .cgSize, &z) else { return nil }
+  return CGRect(origin: p, size: z)
+}
+
+/// Reads the conversation from the bottom up until it reaches the prompt (marker), keeping each text run's
+/// layout and structure so the reply can be put back together as it looks: paragraphs, headings, lists, code, tables.
+func readTailPieces(_ web: AXUIElement, marker: String, budget: Int = 25000) -> [Piece]? {
+  var out: [Piece] = []
   var joined = ""   // squashed text of the pieces read so far, newest last, capped
   var count = 0
   var found = false
-  func walk(_ el: AXUIElement, _ depth: Int) -> Bool {
+  struct Ctx { var heading: Int?; var marker = false; var code: Int?; var row: Int?; var cell: Int? }
+  func walk(_ el: AXUIElement, _ depth: Int, _ ctx: Ctx) -> Bool {
     count += 1
     if count > budget { return true }
     if depth > 120 { return false }
-    if axRole(el) == "AXStaticText" {
+    let role = axRole(el)
+    if role == "AXStaticText" {
       if let v = axString(el, kAXValueAttribute as String), !v.isEmpty {
-        out.append(v)
+        out.append(Piece(text: v, frame: axFrame(el), heading: ctx.heading, marker: ctx.marker, code: ctx.code, row: ctx.row, cell: ctx.cell))
         joined = squash(v) + joined
         if joined.count > 4000 { joined = String(joined.prefix(4000)) }
         if joined.hasPrefix(marker) || squash(v).contains(marker) { found = true; return true }
       }
       return false
     }
-    for c in axChildren(el).reversed() where walk(c, depth + 1) { return true }
+    var c = ctx
+    let id = Int(bitPattern: CFHash(el))
+    switch role {
+    case "AXHeading": c.heading = id
+    case "AXListMarker": c.marker = true
+    case "AXRow": c.row = id
+    case "AXCell": c.cell = id
+    default: break
+    }
+    if c.code == nil, axString(el, kAXSubroleAttribute as String) == "AXCodeStyleGroup" { c.code = id }
+    for ch in axChildren(el).reversed() where walk(ch, depth + 1, c) { return true }
     return false
   }
-  _ = walk(web, 0)
+  _ = walk(web, 0, Ctx())
   Log.note("read conversation: \(count) elements, \(out.count) texts, prompt \(found ? "found" : "not found")")
   return found ? Array(out.reversed()) : nil
+}
+
+func readTail(_ web: AXUIElement, marker: String, budget: Int = 25000) -> [String]? {
+  readTailPieces(web, marker: marker, budget: budget)?.map(\.text)
+}
+
+/// Puts the reply back together as Markdown, the way it looks on screen: runs on the same line (or a wrapped
+/// continuation) join up; a gap starts a new paragraph; headings, bullets, code blocks and tables keep their shape.
+func assemble(_ pieces: [Piece]) -> String {
+  var md = ""
+  var i = 0
+  var prev: Piece?
+  func breakLine(_ blank: Bool) {
+    while md.hasSuffix(" ") { md.removeLast() }
+    if md.isEmpty { return }
+    if blank { if !md.hasSuffix("\n\n") { md += md.hasSuffix("\n") ? "\n" : "\n\n" } }
+    else if !md.hasSuffix("\n") { md += "\n" }
+  }
+  while i < pieces.count {
+    let p = pieces[i]
+    // Code: every run inside one code element, joined exactly. Multi-line → a fenced block; else `inline`.
+    if let cid = p.code {
+      var body = ""
+      var j = i
+      while j < pieces.count, pieces[j].code == cid { body += pieces[j].text; j += 1 }
+      if body.contains("\n") {
+        breakLine(true)
+        md += "```\n" + body.trimmingCharacters(in: .newlines) + "\n```\n\n"
+      } else {
+        md += "`" + body + "`"
+      }
+      prev = pieces[j - 1]; i = j; continue
+    }
+    // Tables: rows of cells.
+    if let rid = p.row {
+      breakLine(true)
+      var rows: [[String]] = []
+      var j = i
+      while j < pieces.count, let r = pieces[j].row {
+        var cells: [String] = []
+        var lastCell: Int? = nil
+        while j < pieces.count, pieces[j].row == r {
+          if pieces[j].cell != lastCell || cells.isEmpty { cells.append(""); lastCell = pieces[j].cell }
+          cells[cells.count - 1] += pieces[j].text.replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ")
+          j += 1
+        }
+        rows.append(cells.map { $0.trimmingCharacters(in: .whitespaces) })
+        _ = rid
+      }
+      if let head = rows.first {
+        md += "| " + head.joined(separator: " | ") + " |\n|" + String(repeating: " --- |", count: head.count) + "\n"
+        for row in rows.dropFirst() { md += "| " + row.joined(separator: " | ") + " |\n" }
+        md += "\n"
+      }
+      prev = pieces[j - 1]; i = j; continue
+    }
+    // Headings: all runs of one heading on one line.
+    if let hid = p.heading {
+      breakLine(true)
+      var t = ""
+      var j = i
+      while j < pieces.count, pieces[j].heading == hid, pieces[j].code == nil { t += pieces[j].text; j += 1 }
+      md += "## " + t.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n"
+      prev = pieces[j - 1]; i = j; continue
+    }
+    if p.marker {
+      breakLine(false)
+      let m = p.text.trimmingCharacters(in: .whitespaces)
+      md += (m.first?.isNumber == true ? m : "-") + " "
+      prev = p; i += 1; continue
+    }
+    // Ordinary text: decide how it meets the run before it.
+    if let a = prev, !md.isEmpty, !a.marker {
+      if let fa = a.frame, let fb = p.frame, fa.height > 0, fb.height > 0 {
+        let lineH = min(fa.height, fb.height, 40)
+        let sameLine = abs(fb.minY - fa.minY) < lineH * 0.5 || (fb.minY < fa.maxY - 2 && fb.minX >= fa.minX)
+        let gap = fb.minY - fa.maxY
+        if sameLine { /* inline: join as is */ }
+        else if gap < lineH * 0.35 { if !md.hasSuffix(" ") && !p.text.hasPrefix(" ") { md += " " } } // wrapped onto the next line
+        else { breakLine(gap > lineH * 0.6) }
+      } else {
+        breakLine(false) // no layout available: one run per line, as before
+      }
+    }
+    md += p.text
+    prev = p; i += 1
+  }
+  return md.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
 let CHROME = try! NSRegularExpression(pattern:
@@ -322,29 +443,33 @@ func matches(_ re: NSRegularExpression, _ s: String) -> Bool {
 
 /// Claude's reply after the prompt, without the app's buttons and labels; plus the model, if shown,
 /// and the status line Claude shows while working ("Reviewing why replies aren't reaching the feed · 11s").
-func extractReply(_ texts: [String], prompt: String) -> (text: String, model: String?, activity: String?) {
+func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: String?, activity: String?) {
   let p = squash(prompt)
   var i = 0
   // Skip the prompt itself (it may span several paragraphs).
-  while i < texts.count, p.contains(squash(texts[i])) || squash(texts[i]).contains(String(p.prefix(40))) { i += 1 }
-  var lines: [String] = []
+  while i < pieces.count, p.contains(squash(pieces[i].text)) || squash(pieces[i].text).contains(String(p.prefix(40))) { i += 1 }
+  var kept: [Piece] = []
   var model: String?
   var activity: String?
-  for raw in texts[i...] {
-    let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    if matches(MODEL_LINE, s) { model = s; continue }
-    if matches(ELAPSED, s) {
-      // The line just before the timer is Claude's status line, not part of the reply.
-      if let last = lines.last, last.count <= 160 {
-        activity = last.trimmingCharacters(in: .whitespacesAndNewlines) + " · " + s
-        lines.removeLast()
+  for piece in pieces[i...] {
+    let s = piece.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if piece.code == nil {
+      if matches(MODEL_LINE, s) { model = s; continue }
+      if matches(ELAPSED, s) {
+        // The run just before the timer is Claude's status line, not part of the reply.
+        if let last = kept.last, last.text.count <= 160, last.code == nil {
+          activity = last.text.trimmingCharacters(in: .whitespacesAndNewlines) + " · " + s
+          kept.removeLast()
+        }
+        continue
       }
-      continue
+      // Short runs ("," "." ")") are usually punctuation between styled words: keep them, unless they're an icon.
+      if s.count <= 2, !s.isEmpty, s.unicodeScalars.allSatisfy({ (0xE000...0xF8FF).contains($0.value) || (0xF0000...0x10FFFF).contains($0.value) }) { continue }
+      if s.count > 2 && matches(CHROME, s) && !piece.marker { continue }
     }
-    if matches(CHROME, s) { continue }
-    lines.append(raw)
+    kept.append(piece)
   }
-  return (lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), model, activity)
+  return (assemble(kept), model, activity)
 }
 
 // MARK: - Menu bar icon: a pixel tug (template image, so macOS tints it for light and dark menu bars)
@@ -434,6 +559,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   // Sending a prompt, then following the reply
   var pendingPrompt: (text: String, at: Date, wpm: Int?)? = nil
   var replyPrompt: String? = nil
+  var lastPromptForLayout: String? = nil
   var replyText = ""
   var replyModel: String? = nil
   var replyChangedAt = Date.distantPast
@@ -604,6 +730,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       if let w = p.wpm, w > 5, w < 220 { body["wpm"] = w; body["wpm_source"] = "keystrokes" }
       sender.post(body) { r in Log.note("prompt sent to Tugboat: \(r?["ok"] != nil ? "ok" : "no answer") \(r?["error"] as? String ?? "")") }
       replyPrompt = p.text
+      lastPromptForLayout = p.text
       replyText = ""
       replyModel = nil
       replyChangedAt = now
@@ -615,8 +742,8 @@ final class Helper: NSObject, NSApplicationDelegate {
     guard let prompt = replyPrompt, now.timeIntervalSince(lastReplyRead) >= REPLY_READ_EVERY else { return }
     lastReplyRead = now
     let marker = String(squash(prompt).prefix(30))
-    guard let texts = readTail(t.web, marker: marker) else { return }
-    let r = extractReply(texts, prompt: prompt)
+    guard let pieces = readTailPieces(t.web, marker: marker) else { return }
+    let r = extractReply(pieces, prompt: prompt)
     if let m = r.model { replyModel = m }
     let act = r.activity ?? ""
     if act != lastActivity {
@@ -811,6 +938,29 @@ final class Helper: NSObject, NSApplicationDelegate {
   }
 
   @objc func checkUpdates() { updater.check() }
+
+  /// For tuning: copies how the latest reply is laid out (roles, positions, the first few characters of each run)
+  /// to the clipboard, so it can be pasted to Claude. Only when you choose it from the menu.
+  @objc func copyReplyLayout() {
+    guard let t = finder.current(), let prompt = lastPromptForLayout else { alert("Send a prompt in Claude first, then try again while the reply is on screen."); return }
+    guard let pieces = readTailPieces(t.web, marker: String(squash(prompt).prefix(30))) else { alert("Couldn't find your last prompt on screen. Scroll so it's visible, then try again."); return }
+    var lines: [String] = ["Tugboat reply layout (\(pieces.count) runs)"]
+    for p in pieces.suffix(400) {
+      let f = p.frame.map { String(format: "x%.0f y%.0f w%.0f h%.0f", $0.minX, $0.minY, $0.width, $0.height) } ?? "no frame"
+      var tags: [String] = []
+      if p.heading != nil { tags.append("H") }
+      if p.marker { tags.append("M") }
+      if p.code != nil { tags.append("C") }
+      if p.row != nil { tags.append("T") }
+      let snippet = String(p.text.prefix(24)).replacingOccurrences(of: "\n", with: "⏎")
+      lines.append("\(f) [\(tags.joined())] \(p.text.count)ch \"\(snippet)\"")
+    }
+    lines.append("--- assembled ---")
+    lines.append(extractReply(pieces, prompt: prompt).text)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+    alert("Copied the layout of Claude's latest reply. Paste it into your chat with Claude.")
+  }
 
   // MARK: Listen along
 
@@ -1134,6 +1284,9 @@ final class Helper: NSObject, NSApplicationDelegate {
       u.target = self
       m.addItem(u)
     }
+    let cl = NSMenuItem(title: "Copy reply layout (for fixing the feed)", action: #selector(copyReplyLayout), keyEquivalent: "")
+    cl.target = self
+    m.addItem(cl)
     let lg = NSMenuItem(title: "Show diagnostic log", action: #selector(showLog), keyEquivalent: "")
     lg.target = self
     m.addItem(lg)

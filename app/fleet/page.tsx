@@ -249,7 +249,7 @@ function GoLive({ onLive }: { onLive: (id: string) => void }) {
             )}
           </fieldset>
         )}
-        <div><button className="btn pri" disabled={busy}>{busy ? 'Heading out…' : pick ? 'Go on deck' : 'Set sail and go on deck'}</button></div>
+        <div><button className="btn pri" disabled={busy}>{busy ? 'Heading out…' : pick ? 'Go on deck' : 'Set sail'} <kbd>⏎</kbd></button></div>
       </form>
     </section>
   );

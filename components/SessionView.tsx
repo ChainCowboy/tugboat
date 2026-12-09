@@ -23,21 +23,25 @@ export function Entry({ p, by, tone, flag, onFlag }: {
   flag?: { note: string | null; by: string } | null; onFlag?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const long = (p.response?.length ?? 0) > 1400;
+  const long = (p.response?.length ?? 0) > 3200;
   return (
     <div className={`entry ${tone !== undefined ? `tone t${tone % 4}` : ''} ${flag ? 'flagged' : ''}`}>
       {flag && <div className="flagnote">⚑ Look here{flag.note ? `: ${flag.note}` : ''} <span className="lbl">· {flag.by}</span></div>}
       {by && <div className="by">{by}</div>}
-      <div className="p">{p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={p.text} />}</div>
+      <div className="p">
+        <span className="p-n">#{pad2(p.n)}</span>
+        {p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={p.text} />}
+      </div>
       {p.status === 'working' && !p.response ? (
-        <div className="r">Claude is working…</div>
+        <div className="r r-wait"><span className="r-who"><span className="r-mark" aria-hidden="true" />Claude</span><span className="mute">is working…</span></div>
       ) : p.response ? (
-        <>
-          <div className={`r rich ${long && !open ? 'clip' : ''}`}><RichText text={p.response} /></div>
-          {long && <button className="more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show the whole answer'}</button>}
-        </>
+        <div className="r">
+          <div className="r-who"><span className="r-mark" aria-hidden="true" />Claude{p.model ? <span className="lbl"> · {prettyModel(p.model)}</span> : null}</div>
+          <div className={`rich ${long && !open ? 'clip' : ''}`}><RichText text={p.response} /></div>
+          {long && <button className="more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read the whole answer'}</button>}
+        </div>
       ) : null}
-      <div className="meta">#{pad2(p.n)} · {ago(p.created_at)}{p.model ? ` · ${prettyModel(p.model)}` : ''}
+      <div className="meta">{ago(p.created_at)}
         {onFlag && <button className="flagbtn" onClick={onFlag}>{flag ? 'Clear flag' : '⚑ Flag'}</button>}
       </div>
     </div>
