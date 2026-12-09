@@ -32,8 +32,14 @@ jobs:
             security create-keychain -p ci "$KC"
             security set-keychain-settings "$KC"
             security unlock-keychain -p ci "$KC"
-            echo "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
-            security import "$RUNNER_TEMP/id.p12" -k "$KC" -P tugboat -T /usr/bin/codesign
+            # Tolerate spaces or line breaks picked up when pasting the secret.
+            printf '%s' "$SIGNING_P12" | tr -d ' \r\n\t' | base64 --decode > "$RUNNER_TEMP/id.p12" || true
+            echo "key file: $(wc -c < "$RUNNER_TEMP/id.p12" | tr -d ' ') bytes, $(file -b "$RUNNER_TEMP/id.p12" | cut -c1-40)"
+            if ! openssl pkcs12 -in "$RUNNER_TEMP/id.p12" -passin pass:tugboat -noout 2>/dev/null && ! openssl pkcs12 -legacy -in "$RUNNER_TEMP/id.p12" -passin pass:tugboat -noout 2>/dev/null; then
+              echo "::error::HELPER_SIGNING_P12 doesn't decode to the signing key. Run helper/make-signing-key.sh again and paste the new value."
+              exit 1
+            fi
+            security import "$RUNNER_TEMP/id.p12" -f pkcs12 -k "$KC" -P tugboat -T /usr/bin/codesign
             security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC" >/dev/null
             security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
             codesign --force --keychain "$KC" --sign "Tugboat Helper Signing" "$APP"
