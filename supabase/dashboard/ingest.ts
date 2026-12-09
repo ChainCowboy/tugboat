@@ -719,6 +719,11 @@ Deno.serve(async (req) => {
       swarms
     });
   }
+  if (body.event === "listen") {
+    const { data } = await db.rpc("listen_target", { p_user: keyRow.user_id });
+    const t = data?.[0];
+    return json(200, t ? { ok: true, session_id: t.session_id, builder: t.builder_name, ...t.now_playing, age_ms: t.age_ms } : { ok: true, session_id: null });
+  }
   if (body.event === "go_live") {
     const title = scrub(String(body.title ?? "").trim()).text.slice(0, 120);
     if (!title) return json(400, { error: "say what you are building" });
@@ -760,6 +765,20 @@ Deno.serve(async (req) => {
     const text = liveText(String(body.activity ?? "").slice(0, 200));
     await broadcast(session.id, "activity", { text, at: Date.now() });
     return json(200, { ok: true, live: true });
+  }
+  if (body.event === "music") {
+    const m = body.music;
+    const track = String(m?.track ?? "");
+    const now_playing = m && /^spotify:(track|episode):[A-Za-z0-9]{10,40}$/.test(track) ? {
+      track,
+      name: scrub(String(m.name ?? "")).text.slice(0, 120),
+      artist: scrub(String(m.artist ?? "")).text.slice(0, 120),
+      playing: !!m.playing,
+      position: Math.max(0, Math.min(Number(m.position) || 0, 36e3)),
+      duration: Math.max(0, Math.min(Number(m.duration) || 0, 36e3))
+    } : null;
+    await db.from("sessions").update({ now_playing, now_playing_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", session.id);
+    return json(200, { ok: true });
   }
   if (body.event === "dark") {
     const dark = !!body.dark;

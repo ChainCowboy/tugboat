@@ -131,9 +131,23 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
     if (!me || mode !== 'watch') return;
     const beat = () => sb().from('session_views').upsert({ session_id: id, user_id: me.id, last_seen: new Date().toISOString() }, { onConflict: 'session_id,user_id', ignoreDuplicates: false });
     beat();
-    const t = setInterval(beat, 60_000);
-    return () => clearInterval(t);
+    const t = setInterval(beat, 20_000); // also tells your Mac helper which stream to listen along with
+    return () => {
+      clearInterval(t);
+      // Leaving: let listen-along stop right away instead of after it times out.
+      sb().from('session_views').update({ last_seen: new Date(Date.now() - 10 * 60_000).toISOString() }).eq('session_id', id).eq('user_id', me.id).then(() => {});
+    };
   }, [id, me, mode]);
+  const [listen, setListen] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!me) return;
+    sb().from('profiles').select('listen_along').eq('id', me.id).maybeSingle().then(({ data }) => setListen(data?.listen_along ?? true));
+  }, [me]);
+  const toggleListen = async () => {
+    if (!me || listen === null) return;
+    setListen(!listen);
+    await sb().from('profiles').update({ listen_along: !listen }).eq('id', me.id);
+  };
   const name = useNames([s?.builder_id]);
   const [tab, setTab] = useState<'feed' | 'arts'>('feed');
   const [newArts, setNewArts] = useState(0);
@@ -141,7 +155,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => { setTab('feed'); }, [id]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [prompts.length, prompts.at(-1)?.response, tab]);
-  useKeys({ f: () => setTab('feed'), a: () => setTab('arts') }, []);
+  useKeys({ f: () => setTab('feed'), a: () => setTab('arts'), h: () => mode === 'watch' && toggleListen() }, [mode, listen, me]);
   // New file from Claude while you're watching the Feed: the Artifacts tab lights up until you look.
   useEffect(() => { seenArts.current = null; setNewArts(0); }, [id]);
   useEffect(() => {
@@ -178,9 +192,22 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
   if (!s) return <div className="wrap"><section className="stage"><div className="empty"><h2>This session isn&apos;t available</h2><p>It may have ended, or it&apos;s a private project you weren&apos;t invited to.</p></div></section></div>;
 
   const cur = prompts.find((p) => p.status === 'working');
-  const music = s.playlist_name
-    ? s.playlist_url ? <a href={s.playlist_url} target="_blank" rel="noopener noreferrer">♪ {s.playlist_name} · listen along</a> : <span>♪ {s.playlist_name}</span>
-    : <span>No playlist</span>;
+  const np = s.now_playing && s.now_playing_at && Date.now() - Date.parse(s.now_playing_at) < 120_000 ? s.now_playing : null;
+  const music = np ? (
+    <span className="np">
+      <span className={`np-eq ${np.playing ? 'on' : ''}`} aria-hidden="true"><i /><i /><i /></span>
+      <a href={`https://open.spotify.com/${np.track.split(':')[1]}/${np.track.split(':')[2]}`} target="_blank" rel="noopener noreferrer">{np.name}</a>
+      <span className="mute"> · {np.artist}</span>
+      {mode === 'watch' && listen !== null && (
+        <button className={`btn sm ${listen ? 'pri' : ''}`} onClick={toggleListen} aria-pressed={listen}
+          title="Plays the same song, at the same spot, in your Spotify app (needs the Tugboat Helper on your Mac)">
+          🎧 Listen along {listen ? 'on' : 'off'} <kbd>H</kbd>
+        </button>
+      )}
+    </span>
+  ) : s.playlist_name
+    ? s.playlist_url ? <a href={s.playlist_url} target="_blank" rel="noopener noreferrer">♪ {s.playlist_name}</a> : <span>♪ {s.playlist_name}</span>
+    : <span>No music</span>;
 
   return (
     <div className="wrap">

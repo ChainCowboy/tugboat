@@ -36,7 +36,7 @@ const LANG: Record<string, string> = {
 };
 
 type Body = {
-  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity' | 'pair' | 'go_live' | 'end';
+  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity' | 'pair' | 'go_live' | 'end' | 'music' | 'listen';
   claude_session_id?: string;
   /** Where it came from: the Claude Code hook, or the Mac helper reading the Claude app or claude.ai. */
   source?: 'claude-code' | 'claude-app' | 'claude-web';
@@ -64,6 +64,8 @@ type Body = {
   visibility?: 'public' | 'private';
   /** Private sessions: let everyone in this Swarm watch. */
   swarm?: string;
+  /** Listen along: what the builder's Spotify is playing. */
+  music?: { track?: string; name?: string; artist?: string; playing?: boolean; position?: number; duration?: number } | null;
 };
 
 /** Live typing goes out over a private Realtime broadcast: nothing is stored. */
@@ -157,6 +159,13 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Listen along, viewer side: what should my Spotify play? (The stream I'm watching on the site, if any.)
+  if (body.event === 'listen') {
+    const { data } = await db.rpc('listen_target', { p_user: keyRow.user_id });
+    const t = (data as { session_id: string; builder_name: string; now_playing: Record<string, unknown>; age_ms: number }[] | null)?.[0];
+    return json(200, t ? { ok: true, session_id: t.session_id, builder: t.builder_name, ...t.now_playing, age_ms: t.age_ms } : { ok: true, session_id: null });
+  }
+
   // Go live, or end, from the Mac helper's menu.
   if (body.event === 'go_live') {
     const title = scrub(String(body.title ?? '').trim()).text.slice(0, 120);
@@ -202,6 +211,24 @@ Deno.serve(async (req) => {
     const text = liveText(String(body.activity ?? '').slice(0, 200));
     await broadcast(session.id, 'activity', { text, at: Date.now() });
     return json(200, { ok: true, live: true });
+  }
+
+  // Listen along, builder side: the song, whether it's playing, and where in it.
+  if (body.event === 'music') {
+    const m = body.music;
+    const track = String(m?.track ?? '');
+    const now_playing = m && /^spotify:(track|episode):[A-Za-z0-9]{10,40}$/.test(track)
+      ? {
+          track,
+          name: scrub(String(m.name ?? '')).text.slice(0, 120),
+          artist: scrub(String(m.artist ?? '')).text.slice(0, 120),
+          playing: !!m.playing,
+          position: Math.max(0, Math.min(Number(m.position) || 0, 36000)),
+          duration: Math.max(0, Math.min(Number(m.duration) || 0, 36000)),
+        }
+      : null; // nothing playing, or something that can't be shared (a local file)
+    await db.from('sessions').update({ now_playing, now_playing_at: new Date().toISOString() }).eq('id', session.id);
+    return json(200, { ok: true });
   }
 
   if (body.event === 'dark') {

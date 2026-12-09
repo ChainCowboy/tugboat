@@ -14,9 +14,9 @@ const NAV = [
 
 const HINTS: Record<string, [string, string][]> = {
   explore: [['← →', 'browse streams'], ['Enter', 'drop in'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
-  watch: [['N', 'next build'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
-  build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to publish'], ['E', 'end session'], ['F', 'feed'], ['A', 'artifacts'], ['?', 'all shortcuts']],
-  swarm: [['a–z', 'open a Swarm'], ['+', 'start a Swarm'], ['?', 'all shortcuts']],
+  watch: [['N', 'next build'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
+  build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to publish'], ['E', 'end session'], ['F', 'feed'], ['?', 'all shortcuts']],
+  swarm: [['a–z', 'open a Swarm'], ['N', 'start a Swarm'], ['?', 'all shortcuts']],
   other: [['1', 'explore'], ['2', 'swarm'], ['3', 'build'], ['4', 'you'], ['?', 'all shortcuts']],
 };
 
@@ -39,6 +39,7 @@ export const SHORTCUTS: [string, string][] = [
   ['U', 'Use newest suggestion (Build)'],
   ['E', 'End your session (Build)'],
   ['M', 'Sound on or off'],
+  ['H', 'Listen along: play the builder’s Spotify song in yours (needs the Mac helper)'],
   ['⌃⌥L / ⌃⌥D', 'Mac helper: go live or end / go dark'],
   ['?', 'This list'],
 ];

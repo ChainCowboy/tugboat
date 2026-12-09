@@ -380,6 +380,12 @@ final class Helper: NSObject, NSApplicationDelegate {
   var live = false
   var sessionId: String? = nil
   var sessionTitle: String? = nil
+  // Listen along (Spotify)
+  let share = MusicShare()
+  let follow = MusicFollow()
+  var shareMusic = UserDefaults.standard.object(forKey: "shareMusic") as? Bool ?? true
+  var musicLine: String? = nil
+  var musicBeat = 0
   var swarms: [(slug: String, name: String)] = []
   var dark = false
   var paused = false
@@ -433,6 +439,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     onHotKey = { [weak self] which in which == 2 ? self?.toggleLive() : self?.toggleDark() }
     installHotKey()
     Timer.scheduledTimer(withTimeInterval: TICK, repeats: true) { [weak self] _ in self?.tick() }
+    Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.music() }
     ping()
     refreshMenu()
     Log.note("helper started; accessibility \(trusted ? "allowed" : "not allowed yet"); \(sender.cfg == nil ? "not set up" : "set up")")
@@ -660,6 +667,48 @@ final class Helper: NSObject, NSApplicationDelegate {
     NSWorkspace.shared.open(sessionId.map { site.appendingPathComponent("s").appendingPathComponent($0) } ?? site)
   }
 
+  // MARK: Listen along
+
+  /// Every 2 seconds: if you're live, share what Spotify is playing; if you're watching someone, play along.
+  func music() {
+    guard sender.cfg != nil else { return }
+    var line: String? = nil
+    if live {
+      follow.stop()
+      if shareMusic && !paused, let body = share.update() { sender.post(body, lane: "music") }
+      if shareMusic, Spotify.running { line = Spotify.denied ? "♪ Allow Spotify under Automation to share music" : "♪ Sharing your Spotify with viewers" }
+    } else {
+      share.reset()
+      // Check every 2s while following someone; every 6s otherwise.
+      musicBeat += 1
+      if follow.following == nil && musicBeat % 3 != 0 { return }
+      let asked = Date()
+      sender.post(["event": "listen"], lane: "listen") { [weak self] r in
+        guard let self = self, let r = r else { return }
+        self.follow.apply(r, sentAt: asked)
+        self.setMusicLine(Spotify.denied && self.follow.following != nil ? "♪ Allow Spotify under Automation to listen along" : self.follow.status)
+      }
+      return
+    }
+    setMusicLine(line)
+  }
+
+  func setMusicLine(_ line: String?) {
+    if line != musicLine { musicLine = line; refreshMenu() }
+  }
+
+  @objc func toggleShareMusic() {
+    shareMusic.toggle()
+    UserDefaults.standard.set(shareMusic, forKey: "shareMusic")
+    share.reset()
+    if !shareMusic && live { sender.post(["event": "music", "music": NSNull()], lane: "music") }
+    refreshMenu()
+  }
+
+  @objc func openAutomation() {
+    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
+  }
+
   // MARK: Pairing (one-click setup)
 
   @objc func askForCode() {
@@ -870,6 +919,12 @@ final class Helper: NSObject, NSApplicationDelegate {
       ti.isEnabled = false
       m.addItem(ti)
     }
+    if let ml = musicLine {
+      let mi = NSMenuItem(title: ml, action: Spotify.denied ? #selector(openAutomation) : nil, keyEquivalent: "")
+      mi.target = self
+      mi.isEnabled = Spotify.denied
+      m.addItem(mi)
+    }
     m.addItem(.separator())
     if sender.cfg == nil {
       let c = NSMenuItem(title: "Connect to Tugboat…", action: #selector(askForCode), keyEquivalent: "")
@@ -905,6 +960,10 @@ final class Helper: NSObject, NSApplicationDelegate {
       a.target = self
       m.addItem(a)
     }
+    let sm = NSMenuItem(title: "Share my Spotify while live", action: #selector(toggleShareMusic), keyEquivalent: "")
+    sm.target = self
+    sm.state = shareMusic ? .on : .off
+    m.addItem(sm)
     if sender.cfg != nil {
       let c = NSMenuItem(title: "Connect a different account…", action: #selector(askForCode), keyEquivalent: "")
       c.target = self

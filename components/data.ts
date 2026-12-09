@@ -7,7 +7,9 @@ export type Session = {
   started_at: string; updated_at: string; model: string | null; wpm: number | null; prompt_count: number;
   held_count: number; playlist_name: string | null; playlist_url: string | null;
   dark: boolean; wpm_source: 'estimate' | 'keystrokes';
+  now_playing: NowPlaying | null; now_playing_at: string | null;
 };
+export type NowPlaying = { track: string; name: string; artist: string; playing: boolean; position: number; duration: number };
 export type Prompt = {
   id: string; session_id: string; n: number; text: string; held: boolean; response: string | null;
   model: string | null; status: 'working' | 'done'; created_at: string; responded_at: string | null;
