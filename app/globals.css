@@ -700,3 +700,8 @@ ol.rt-list li::marker { font-family: var(--sans); font-size: 13.5px; font-varian
 
 /* A Markdown file, shown formatted. */
 .amd { flex: 1; overflow-y: auto; padding: 20px 26px; font: 15px/1.65 var(--sans); background: #fff; }
+
+/* Build page while you're live: point to the Vessel, where everything happens. */
+.ondeck-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px 18px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--s1); box-shadow: var(--lift-1); font: 500 15px var(--sans); }
+.ondeck-banner .live { margin-right: 6px; }

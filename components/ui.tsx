@@ -209,3 +209,22 @@ export function useFeedScroll(box: RefObject<HTMLDivElement | null>, key: unknow
     caughtUp.current = el.scrollHeight - target - el.clientHeight < 80;
   }, key);
 }
+
+/** Stop streaming (end your live session), after a quick confirm. */
+export function useStopStreaming() {
+  const { modal, toast } = useUI();
+  return (sessionId: string, after?: () => void) =>
+    modal(
+      <>
+        <h3>Stop streaming?</h3>
+        <p className="note" style={{ margin: 0 }}>Claude keeps working as normal; Tugboat just stops showing it. Your prompts, artifacts and anything you launched stay on record.</p>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn pri" autoFocus onClick={async () => {
+            await sb().from('sessions').update({ live: false, ended_at: new Date().toISOString() }).eq('id', sessionId);
+            modal(null); toast('Stopped streaming'); after?.();
+          }}>Stop streaming</button>
+          <button className="btn" onClick={() => modal(null)}>Keep going</button>
+        </div>
+      </>,
+    );
+}

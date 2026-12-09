@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured, INGEST_URL } from '@/lib/supabase';
 import SessionView from '@/components/SessionView';
-import { ago, NotConfigured, useKeys, useMe, useUI } from '@/components/ui';
+import { ago, NotConfigured, useKeys, useMe, useStopStreaming, useUI } from '@/components/ui';
 
 type Key = { id: string; label: string; created_at: string; last_used_at: string | null; revoked_at: string | null };
 
@@ -163,7 +163,7 @@ function FleetList() {
 
 type MyBuild = { id: string; title: string; visibility: 'public' | 'private'; updated_at: string };
 
-function GoLive({ onLive }: { onLive: (id: string) => void }) {
+function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => void }) {
   const me = useMe();
   const { toast } = useUI();
   const [mine, setMine] = useState<MyBuild[]>([]);
@@ -212,7 +212,7 @@ function GoLive({ onLive }: { onLive: (id: string) => void }) {
     const { data, error } = await sb().rpc('go_live', { p_title: title, p_build: buildId });
     setBusy(false);
     if (error) return toast('Could not go on deck');
-    onLive(data as string);
+    onLive(data as string, buildId);
   };
 
   return (
@@ -284,26 +284,15 @@ export default function Build() {
     return () => clearInterval(t);
   }, [load]);
 
-  const end = () =>
-    modal(
-      <>
-        <h3>End your session?</h3>
-        <p className="note" style={{ margin: 0 }}>Claude Code keeps working as normal; Tugboat just stops showing it. Your prompts, artifacts and anything you launched stay on record.</p>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn pri" autoFocus onClick={async () => {
-            await sb().from('sessions').update({ live: false, ended_at: new Date().toISOString() }).eq('id', liveId!);
-            modal(null); setLiveId(null); toast('Session ended');
-          }}>End session</button>
-          <button className="btn" onClick={() => modal(null)}>Keep going</button>
-        </div>
-      </>,
-    );
+  const stopStreaming = useStopStreaming();
+  const end = () => liveId && stopStreaming(liveId, () => setLiveId(null));
   useKeys({ e: () => liveId && end(), b: () => liveBuild && router.push(`/v/${liveBuild}`) }, [liveId, me, liveBuild]);
 
   if (!configured) return <NotConfigured />;
   if (!me || liveId === undefined) return <div className="empty"><p>Loading…</p></div>;
 
-  if (liveId) {
+  // Older voyages that aren't part of a Vessel still get their own live view here.
+  if (liveId && !liveBuild) {
     return (
       <SessionView
         id={liveId}
@@ -324,8 +313,21 @@ export default function Build() {
         <h1>Build in Claude. Your crew comes aboard here.</h1>
         <p className="mute" style={{ margin: 0 }}>Connect once, then go on deck whenever you want company: here, from the tug in your menu bar, or with <kbd>⌃⌥L</kbd>. Keep this page open as a second screen for chat and suggestions.</p>
       </div>
+      {liveId && liveBuild && (
+        <div className="ondeck-banner">
+          <span><span className="live" /> You&apos;re on deck. Your Vessel&apos;s page is where it all happens.</span>
+          <span style={{ display: 'flex', gap: 8 }}>
+            <Link className="btn pri" href={`/v/${liveBuild}`}>Go to your Vessel <kbd>B</kbd></Link>
+            <button className="btn" onClick={end}>Stop streaming <kbd>E</kbd></button>
+          </span>
+        </div>
+      )}
       <FleetList />
-      <GoLive onLive={(id) => { setLiveId(id); toast("You're on deck. Prompt Claude as usual."); }} />
+      {!liveId && <GoLive onLive={(id, buildId) => {
+        setLiveId(id); setLiveBuild(buildId);
+        toast("You're on deck. Prompt Claude as usual.");
+        if (buildId) router.push(`/v/${buildId}`);
+      }} />}
       <Connect keys={keys} reload={load} />
     </main>
   );

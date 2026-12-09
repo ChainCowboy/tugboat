@@ -16,7 +16,7 @@ import { PublishForm } from './Publish';
 import { Inline } from './RichText';
 import { ChatRail, Entry } from './SessionView';
 import { sound } from './sound';
-import { ago, Avatar, dur, NotConfigured, useKeys, useMe, usePeople, useTick, useUI, useFeedScroll } from './ui';
+import { ago, Avatar, dur, NotConfigured, useKeys, useMe, usePeople, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
 
 type Person = { name: string; handle: string | null; avatar: string | null };
 
@@ -61,7 +61,7 @@ function GoLiveHere({ build, chapter, done }: { build: Build; chapter: number; d
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); go(); }}>
       <h3 style={{ margin: 0 }}>Go on deck: {build.title}</h3>
-      <p className="note" style={{ margin: 0 }}>Your prompts and Claude’s replies join this Vessel’s feed, next to everyone else on deck. Stop streaming from Build (E) or the tug menu (⌃⌥L).</p>
+      <p className="note" style={{ margin: 0 }}>Your prompts and Claude’s replies join this Vessel’s feed, next to everyone else on deck. Stop streaming here (E) or from the tug menu (⌃⌥L).</p>
       <label>What are you working on?<input className="field" autoFocus maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <div><button className="btn pri">Go on deck <kbd>Enter</kbd></button></div>
     </form>
@@ -130,6 +130,7 @@ export default function BuildRoom({ id }: { id: string }) {
     sound.star();
     toast('You’ve joined the crew. Go on deck when you’re ready (G).');
   };
+  const stopStreaming = useStopStreaming();
   const goLive = () => {
     if (!build) return;
     if (myLive) return toast('You’re already on deck');
@@ -160,7 +161,7 @@ export default function BuildRoom({ id }: { id: string }) {
   const pick = () => build && modal(<PickItUp build={build} crew={crew} prompts={prompts} artifacts={artifacts} sessions={sessions} />);
   const copyLink = async () => { try { await navigator.clipboard.writeText(window.location.href); toast('Link copied'); } catch { toast('Copy the address bar'); } };
   useKeys(
-    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, j: join, p: pick, r: () => router.push(`/v/${id}/replay`), o: toggleSpotter, y: nudge },
+    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, e: () => myLive && stopStreaming(myLive.id), j: join, p: pick, r: () => router.push(`/v/${id}/replay`), o: toggleSpotter, y: nudge },
     [build, myLive, isCrew, crew, prompts, artifacts, sessions, isSpotter, canSpot, live],
   );
 
@@ -206,7 +207,9 @@ export default function BuildRoom({ id }: { id: string }) {
             {build.description && <p className="mute" style={{ margin: 0 }}>{build.description}</p>}
           </div>
           <div className="room-actions">
-            {myLive ? <span className="badge ok"><span className="live" /> You&apos;re on deck</span>
+            {myLive
+              ? <button className="btn pri" onClick={() => stopStreaming(myLive.id)} title="Stop sharing what you do in Claude">
+                  <span className="live" /> Stop streaming <kbd>E</kbd></button>
               : <button className="btn pri" onClick={goLive}>Go on deck <kbd>G</kbd></button>}
             {!isCrew && <button className="btn" onClick={join}>Join the crew <kbd>J</kbd></button>}
             <button className={`btn ${isSpotter ? 'on' : ''}`} onClick={toggleSpotter} aria-pressed={isSpotter}>{isSpotter ? '🔭 Spotting' : '🔭 Spotter seat'} <kbd>O</kbd></button>
@@ -305,7 +308,7 @@ export default function BuildRoom({ id }: { id: string }) {
             </div>
           )}
         </div>
-        {myLive && <p className="note" style={{ margin: 0 }}>You&apos;re on deck in <span className={`toneword t${myTone % 4}`}>this color</span>. Stop streaming from Build (<kbd>3</kbd> then <kbd>E</kbd>) or the tug menu.</p>}
+        {myLive && <p className="note" style={{ margin: 0 }}>You&apos;re on deck in <span className={`toneword t${myTone % 4}`}>this color</span>. Stop streaming here (<kbd>E</kbd>) or from the tug menu.</p>}
       </section>
       <ChatRail target={{ build_id: id }} chat={chat} canUse={!!myLive} canSuggest canPin={canSpot} title="Crew chat" />
     </div>
