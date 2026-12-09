@@ -167,3 +167,144 @@ export function useSession(id: string | null) {
   const isFresh = (aid: string) => Date.now() - (fresh.current[aid] ?? 0) < 15_000;
   return { session, prompts, artifacts, chat, loaded, isFresh, setChat };
 }
+
+// ---------------------------------------------------------------------------
+// Builds: the thing being made. Sessions are its chapters; several crew can be live in it at once.
+// ---------------------------------------------------------------------------
+export type Build = {
+  id: string; title: string; description: string | null; note: string | null; created_by: string;
+  visibility: 'public' | 'private'; swarm_id: string | null; status: 'open' | 'done'; created_at: string; updated_at: string;
+};
+export type Crew = { build_id: string; user_id: string; role: 'owner' | 'crew'; joined_at: string };
+
+/** A Build with its crew, every session, every prompt and file, and its room chat, kept live. */
+export function useBuild(id: string | null) {
+  const [build, setBuild] = useState<Build | null>(null);
+  const [crew, setCrew] = useState<Crew[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [prompts, setPrompts] = useState<Prompt[]>([]);
+  const [artifacts, setArtifacts] = useState<Artifact[]>([]);
+  const [chat, setChat] = useState<Chat[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const ids = useRef<Set<string>>(new Set());
+  const fresh = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    setBuild(null); setCrew([]); setSessions([]); setPrompts([]); setArtifacts([]); setChat([]); setLoaded(false);
+    ids.current = new Set();
+    if (!id || !configured) return;
+    const db = sb();
+    let alive = true;
+    const byTime = (a: Prompt, b: Prompt) => a.created_at.localeCompare(b.created_at);
+    const byUpdated = (a: Artifact, b: Artifact) => b.updated_at.localeCompare(a.updated_at);
+    const byChat = (a: Chat, b: Chat) => a.created_at.localeCompare(b.created_at);
+    const loadSessions = async () => {
+      const { data } = await db.from('sessions').select('*').eq('build_id', id).order('started_at');
+      const list = (data as Session[]) ?? [];
+      const sids = list.map((s) => s.id);
+      ids.current = new Set(sids);
+      const [p, a] = sids.length
+        ? await Promise.all([
+            db.from('prompts').select('*').in('session_id', sids).order('created_at').limit(2000),
+            db.from('artifacts').select('*').in('session_id', sids).order('updated_at', { ascending: false }).limit(500),
+          ])
+        : [{ data: [] }, { data: [] }];
+      if (!alive) return;
+      setSessions(list);
+      setPrompts((p.data as Prompt[]) ?? []);
+      setArtifacts((a.data as Artifact[]) ?? []);
+    };
+    (async () => {
+      const [b, c, ch] = await Promise.all([
+        db.from('builds').select('*').eq('id', id).maybeSingle(),
+        db.from('build_members').select('*').eq('build_id', id).order('joined_at'),
+        db.from('chat_messages').select('*').eq('build_id', id).order('created_at', { ascending: false }).limit(150),
+        loadSessions(),
+      ]);
+      if (!alive) return;
+      setBuild(b.data as Build | null);
+      setCrew((c.data as Crew[]) ?? []);
+      setChat(((ch.data as Chat[]) ?? []).reverse());
+      setLoaded(true);
+    })();
+    const ch = db
+      .channel(`build-${id}-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'builds', filter: `id=eq.${id}` }, (e) => {
+        if (e.new && 'id' in e.new) setBuild((b) => ({ ...(b ?? {}), ...(e.new as Build) }));
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'build_members', filter: `build_id=eq.${id}` }, async () => {
+        const { data } = await db.from('build_members').select('*').eq('build_id', id).order('joined_at');
+        if (alive) setCrew((data as Crew[]) ?? []);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions', filter: `build_id=eq.${id}` }, (e) => {
+        const row = e.new as Session;
+        if (!row?.id) return;
+        if (!ids.current.has(row.id)) { loadSessions(); return; } // someone new went live in this Build
+        setSessions((l) => l.map((s) => (s.id === row.id ? { ...s, ...row } : s)));
+      })
+      // Prompts and files can't be filtered by Build on the server, so keep the ones from this Build's sessions.
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'prompts' }, (e) => {
+        const row = (e.eventType === 'DELETE' ? e.old : e.new) as Prompt;
+        if (!ids.current.has(row.session_id)) return;
+        if (e.eventType === 'DELETE') setPrompts((l) => l.filter((x) => x.id !== row.id));
+        else setPrompts((l) => upsert(l, row, byTime));
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'artifacts' }, (e) => {
+        const row = (e.eventType === 'DELETE' ? e.old : e.new) as Artifact;
+        if (!ids.current.has(row.session_id)) return;
+        if (e.eventType === 'DELETE') return setArtifacts((l) => l.filter((x) => x.id !== row.id));
+        fresh.current[row.id] = Date.now();
+        setArtifacts((l) => upsert(l, row, byUpdated));
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages', filter: `build_id=eq.${id}` }, (e) => {
+        if (e.eventType === 'DELETE') setChat((l) => l.filter((x) => x.id !== (e.old as Chat).id));
+        else setChat((l) => upsert(l, e.new as Chat, byChat).slice(-200));
+      })
+      .subscribe();
+    return () => {
+      alive = false;
+      db.removeChannel(ch);
+    };
+  }, [id]);
+
+  const isFresh = (aid: string) => Date.now() - (fresh.current[aid] ?? 0) < 15_000;
+  return { build, crew, sessions, prompts, artifacts, chat, loaded, isFresh };
+}
+
+export type Here = { user_id: string; name: string; avatar: string | null; live: boolean; tab: 'feed' | 'arts' | 'note' };
+
+/** Who's in a Build room right now (Realtime presence on a private channel). */
+export function useRoom(buildId: string | null, me: { id: string; name: string; avatar: string | null } | null, mine: Omit<Here, 'user_id' | 'name' | 'avatar'>) {
+  const [here, setHere] = useState<Here[]>([]);
+  const ch = useRef<ReturnType<ReturnType<typeof sb>['channel']> | null>(null);
+  useEffect(() => {
+    setHere([]);
+    if (!buildId || !me || !configured) return;
+    const db = sb();
+    let alive = true;
+    (async () => {
+      await db.realtime.setAuth();
+      if (!alive) return;
+      const c = db.channel(`room:${buildId}`, { config: { private: true, presence: { key: me.id } } });
+      c.on('presence', { event: 'sync' }, () => {
+        const state = c.presenceState<Here>();
+        setHere(Object.values(state).map((v) => v[0]).filter(Boolean));
+      }).subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') await c.track({ user_id: me.id, name: me.name, avatar: me.avatar, ...mine });
+      });
+      ch.current = c;
+    })();
+    return () => {
+      alive = false;
+      if (ch.current) db.removeChannel(ch.current);
+      ch.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buildId, me?.id]);
+  // Update what I'm doing (live, which tab) without rejoining.
+  useEffect(() => {
+    if (ch.current && me) ch.current.track({ user_id: me.id, name: me.name, avatar: me.avatar, ...mine }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mine.live, mine.tab]);
+  return here;
+}

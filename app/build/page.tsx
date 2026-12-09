@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured, INGEST_URL } from '@/lib/supabase';
 import SessionView from '@/components/SessionView';
@@ -131,28 +132,32 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
   );
 }
 
+type MyBuild = { id: string; title: string; visibility: 'public' | 'private'; updated_at: string };
+
 function GoLive({ onLive }: { onLive: (id: string) => void }) {
   const me = useMe();
   const { toast } = useUI();
+  const [mine, setMine] = useState<MyBuild[]>([]);
+  const [pick, setPick] = useState<MyBuild | null>(null);
   const [vis, setVis] = useState<'public' | 'private'>('public');
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<{ id: string; display_name: string }[]>([]);
   const [invited, setInvited] = useState<{ id: string; display_name: string }[]>([]);
+  const [swarm, setSwarm] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [swarms, setSwarms] = useState<{ id: string; slug: string; name: string }[]>([]);
   useEffect(() => {
     if (!me) return;
     sb().from('swarm_members').select('swarms(id, slug, name)').eq('user_id', me.id).then(({ data }) =>
       setSwarms(((data ?? []) as unknown as { swarms: { id: string; slug: string; name: string } | null }[]).map((x) => x.swarms!).filter(Boolean)));
+    sb().from('build_members').select('builds(id, title, visibility, updated_at, status)').eq('user_id', me.id).then(({ data }) => {
+      const list = ((data ?? []) as unknown as { builds: (MyBuild & { status: string }) | null }[]).map((x) => x.builds!).filter((b) => b && b.status === 'open');
+      setMine(list.sort((x, y) => y.updated_at.localeCompare(x.updated_at)).slice(0, 6));
+    });
   }, [me]);
-  const addSwarm = async (id: string) => {
-    const { data } = await sb().from('swarm_members').select('user_id, profiles(id, display_name)').eq('swarm_id', id);
-    const ppl = ((data ?? []) as unknown as { profiles: { id: string; display_name: string } | null }[]).map((x) => x.profiles!).filter((p) => p && p.id !== me?.id);
-    setInvited((cur) => [...cur, ...ppl.filter((p) => !cur.find((c) => c.id === p.id))]);
-  };
 
   useEffect(() => {
-    if (vis !== 'private') return;
+    if (vis !== 'private' || pick) return;
     const t = setTimeout(async () => {
       let req = sb().from('profiles').select('id, display_name').order('display_name').limit(8);
       if (q.trim()) req = req.ilike('display_name', `%${q.trim().replace(/[%_]/g, '')}%`);
@@ -160,21 +165,22 @@ function GoLive({ onLive }: { onLive: (id: string) => void }) {
       setHits((data ?? []).filter((p) => p.id !== me?.id && !invited.find((x) => x.id === p.id)));
     }, 200);
     return () => clearTimeout(t);
-  }, [q, vis, invited, me?.id]);
+  }, [q, vis, invited, me?.id, pick]);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const url = String(f.get('url') || '').trim();
-    if (url && !/^https:\/\//.test(url)) return toast('Playlist link must start with https://');
+    const title = String(new FormData(e.currentTarget).get('title')).trim();
+    if (!title) return;
     setBusy(true);
-    const { data, error } = await sb().rpc('go_live', {
-      p_title: String(f.get('title')).trim(),
-      p_visibility: vis,
-      p_members: invited.map((x) => x.id),
-      p_playlist_name: String(f.get('music') || ''),
-      p_playlist_url: url || null,
-    });
+    let buildId = pick?.id ?? null;
+    if (!buildId) {
+      const { data, error } = await sb().rpc('create_build', {
+        p_title: title, p_visibility: vis, p_swarm: vis === 'private' ? swarm?.id ?? null : null, p_members: vis === 'private' ? invited.map((x) => x.id) : [],
+      });
+      if (error || !data) { setBusy(false); return toast('Could not start the Build'); }
+      buildId = data as string;
+    }
+    const { data, error } = await sb().rpc('go_live', { p_title: title, p_build: buildId });
     setBusy(false);
     if (error) return toast('Could not go live');
     onLive(data as string);
@@ -184,28 +190,42 @@ function GoLive({ onLive }: { onLive: (id: string) => void }) {
     <section className="panel">
       <h2>Go live</h2>
       <form className="form" onSubmit={submit}>
-        <label>What are you building?<input className="field" name="title" required maxLength={120} placeholder="A Slack bot that summarizes our standups" /></label>
-        <fieldset>
-          <legend>Who can watch</legend>
-          <label className="opt"><input type="radio" name="vis" checked={vis === 'public'} onChange={() => setVis('public')} />
-            <span>Public project<br /><span className="note">On Explore. Anyone at the company can drop in, learn and suggest prompts.</span></span></label>
-          <label className="opt"><input type="radio" name="vis" checked={vis === 'private'} onChange={() => setVis('private')} />
-            <span>Private project<br /><span className="note">Only the teammates or Swarm you invite. Locked by the database, not just hidden.</span></span></label>
-          {vis === 'private' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {swarms.length > 0 && (
-                <div className="chips">{swarms.map((sw) => <button type="button" key={sw.slug} className="chip" onClick={() => addSwarm(sw.id)}>+ Everyone in {sw.name}</button>)}</div>
-              )}
-              <label>Invite teammates<input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" autoComplete="off" /></label>
-              <div className="chips">{hits.map((h) => <button type="button" key={h.id} className="chip" onClick={() => setInvited([...invited, h])}>+ {h.display_name}</button>)}</div>
-              <span className="lbl">Invited</span>
-              <div className="chips">{invited.length ? invited.map((h) => <button type="button" key={h.id} className="chip" onClick={() => setInvited(invited.filter((x) => x.id !== h.id))}>{h.display_name} ✕</button>) : <span className="note">Nobody yet</span>}</div>
+        {mine.length > 0 && (
+          <fieldset>
+            <legend>Continue a Build, or start a new one</legend>
+            <div className="chips">
+              <button type="button" className="chip" aria-pressed={!pick} onClick={() => setPick(null)}>+ New Build</button>
+              {mine.map((b) => <button type="button" key={b.id} className="chip" aria-pressed={pick?.id === b.id} onClick={() => setPick(b)}>{b.title}{b.visibility === 'private' ? ' · private' : ''}</button>)}
             </div>
-          )}
-        </fieldset>
-        <label>Your playlist <span className="note">optional; viewers get a link to listen along in their own app</span><input className="field" name="music" maxLength={80} placeholder="Deep focus" /></label>
-        <label>Playlist link <span className="note">optional, https only</span><input className="field" name="url" maxLength={300} placeholder="https://open.spotify.com/playlist/…" /></label>
-        <div><button className="btn pri" disabled={busy}>{busy ? 'Going live…' : 'Go live'}</button></div>
+          </fieldset>
+        )}
+        <label>{pick ? `What are you working on in ${pick.title}?` : 'What are you building?'}
+          <input className="field" name="title" required maxLength={120} key={pick?.id ?? 'new'} defaultValue={pick ? '' : undefined} placeholder={pick ? 'Adding a snooze button' : 'A Slack bot that summarizes our standups'} />
+        </label>
+        {pick ? (
+          <p className="note" style={{ margin: 0 }}>You’ll join its Build room, next to anyone else live in it. Who can watch follows the Build ({pick.visibility}).</p>
+        ) : (
+          <fieldset>
+            <legend>Who can watch and join</legend>
+            <label className="opt"><input type="radio" name="vis" checked={vis === 'public'} onChange={() => setVis('public')} />
+              <span>Public Build<br /><span className="note">On Explore. Anyone at the company can drop in, suggest prompts, and join the crew.</span></span></label>
+            <label className="opt"><input type="radio" name="vis" checked={vis === 'private'} onChange={() => setVis('private')} />
+              <span>Private Build<br /><span className="note">Only the crew you invite, or a whole Swarm. Locked by the database, not just hidden.</span></span></label>
+            {vis === 'private' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {swarms.length > 0 && (
+                  <div className="chips">
+                    {swarms.map((sw) => <button type="button" key={sw.slug} className="chip" aria-pressed={swarm?.id === sw.id} onClick={() => setSwarm(swarm?.id === sw.id ? null : sw)}>Everyone in {sw.name}</button>)}
+                  </div>
+                )}
+                <label>Invite to the crew<input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" autoComplete="off" /></label>
+                <div className="chips">{hits.map((h) => <button type="button" key={h.id} className="chip" onClick={() => setInvited([...invited, h])}>+ {h.display_name}</button>)}</div>
+                {invited.length > 0 && <div className="chips">{invited.map((h) => <button type="button" key={h.id} className="chip" onClick={() => setInvited(invited.filter((x) => x.id !== h.id))}>{h.display_name} ✕</button>)}</div>}
+              </div>
+            )}
+          </fieldset>
+        )}
+        <div><button className="btn pri" disabled={busy}>{busy ? 'Going live…' : pick ? 'Go live in this Build' : 'Start the Build and go live'}</button></div>
       </form>
     </section>
   );
@@ -216,15 +236,18 @@ export default function Build() {
   const { modal, toast } = useUI();
   const [keys, setKeys] = useState<Key[]>([]);
   const [liveId, setLiveId] = useState<string | null | undefined>(undefined);
+  const [liveBuild, setLiveBuild] = useState<string | null>(null);
+  const router = useRouter();
 
   const load = useCallback(async () => {
     if (!me) return;
     const [k, s] = await Promise.all([
       sb().from('builder_keys').select('id, label, created_at, last_used_at, revoked_at').order('created_at', { ascending: false }),
-      sb().from('sessions').select('id').eq('builder_id', me.id).eq('live', true).order('started_at', { ascending: false }).limit(1).maybeSingle(),
+      sb().from('sessions').select('id, build_id').eq('builder_id', me.id).eq('live', true).order('started_at', { ascending: false }).limit(1).maybeSingle(),
     ]);
     setKeys((k.data as Key[]) ?? []);
     setLiveId(s.data?.id ?? null);
+    setLiveBuild((s.data as { build_id?: string | null } | null)?.build_id ?? null);
   }, [me]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -246,7 +269,7 @@ export default function Build() {
         </div>
       </>,
     );
-  useKeys({ e: () => liveId && end() }, [liveId, me]);
+  useKeys({ e: () => liveId && end(), b: () => liveBuild && router.push(`/b/${liveBuild}`) }, [liveId, me, liveBuild]);
 
   if (!configured) return <NotConfigured />;
   if (!me || liveId === undefined) return <div className="empty"><p>Loading…</p></div>;
@@ -258,7 +281,7 @@ export default function Build() {
         mode="build"
         actions={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Link className="btn" href={`/s/${liveId}`}>Viewer&apos;s view</Link>
+            {liveBuild ? <Link className="btn pri" href={`/b/${liveBuild}`}>Open the Build room <kbd>B</kbd></Link> : <Link className="btn" href={`/s/${liveId}`}>Viewer&apos;s view</Link>}
             <button className="btn" onClick={end}>End <kbd>E</kbd></button>
           </div>
         }

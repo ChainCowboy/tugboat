@@ -15,14 +15,36 @@ jobs:
       - name: Build
         working-directory: helper
         run: swift build -c release
-      - name: Package app
+      - name: Package and sign app
         working-directory: helper
+        env:
+          SIGNING_P12: ${{ secrets.HELPER_SIGNING_P12 }}
         run: |
           APP="Tugboat Helper.app"
           mkdir -p "$APP/Contents/MacOS"
           cp .build/release/TugboatHelper "$APP/Contents/MacOS/TugboatHelper"
           cp Info.plist "$APP/Contents/Info.plist"
-          codesign --force --sign - "$APP"
+          # Each build gets a number, so the helper can tell when there's a newer one.
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" "$APP/Contents/Info.plist"
+          if [ -n "$SIGNING_P12" ]; then
+            # The permanent identity: macOS keeps the Accessibility permission from one build to the next.
+            KC="$RUNNER_TEMP/signing.keychain-db"
+            security create-keychain -p ci "$KC"
+            security set-keychain-settings "$KC"
+            security unlock-keychain -p ci "$KC"
+            echo "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
+            security import "$RUNNER_TEMP/id.p12" -k "$KC" -P tugboat -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC" >/dev/null
+            security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+            codesign --force --keychain "$KC" --sign "Tugboat Helper Signing" "$APP"
+            rm -f "$RUNNER_TEMP/id.p12"
+            echo "signed=identity" >> "$GITHUB_OUTPUT"
+          else
+            codesign --force --sign - "$APP"
+            echo "::warning::HELPER_SIGNING_P12 isn't set, so this build is signed ad hoc and macOS will ask for Accessibility again."
+          fi
+          codesign -dvv "$APP" 2>&1 | grep -E "Authority|Identifier" || true
+          echo "${GITHUB_RUN_NUMBER}" > version.txt
           ditto -c -k --keepParent "$APP" TugboatHelper.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -35,8 +57,8 @@ jobs:
         run: |
           NOTES="Tugboat Helper for Mac, built from ${GITHUB_SHA::7}. Unzip, drag to Applications, open. On first open macOS may ask you to allow it in System Settings → Privacy & Security."
           if gh release view helper-latest >/dev/null 2>&1; then
-            gh release upload helper-latest helper/TugboatHelper.zip --clobber
+            gh release upload helper-latest helper/TugboatHelper.zip helper/version.txt --clobber
             gh release edit helper-latest --notes "$NOTES"
           else
-            gh release create helper-latest helper/TugboatHelper.zip --title "Tugboat Helper (latest)" --notes "$NOTES" --latest=false
+            gh release create helper-latest helper/TugboatHelper.zip helper/version.txt --title "Tugboat Helper (latest)" --notes "$NOTES" --latest=false
           fi

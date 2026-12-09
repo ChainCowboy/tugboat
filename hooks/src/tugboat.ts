@@ -12,7 +12,7 @@
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, chmodSync, statSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { join, relative, isAbsolute, resolve } from 'node:path';
+import { join, relative, isAbsolute, resolve, dirname } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { scrub } from '../../packages/filter/filter.ts';
 
@@ -214,8 +214,55 @@ async function statusLine(cfg: Config | null) {
   }
 }
 
+const say = (s: string) => process.stdout.write(s + '\n');
+
+type Pulled = {
+  ok?: boolean; error?: string; chapters: number; last_answer: string | null;
+  build: { id: string; title: string; description: string | null; note: string | null };
+  prompts: { who: string; text: string }[]; files: { path: string; content: string }[];
+};
+
+/** Pick it up: write a Build's latest files and a brief into this folder. Never writes outside it. */
+async function pull(id: string, force: boolean) {
+  const cfg = loadConfig();
+  if (!cfg) { say('Not set up yet. Get the setup command on the Tugboat Build page.'); process.exitCode = 1; return; }
+  if (!/^[0-9a-f-]{36}$/.test(id)) { say('Usage: node tugboat.mjs pull <build id>  (copy the command from Pick it up in the Build room)'); process.exitCode = 1; return; }
+  let r: Pulled;
+  try {
+    const res = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.key}` }, body: JSON.stringify({ event: 'pull', build: id }) });
+    r = (await res.json()) as Pulled;
+  } catch { say('Could not reach Tugboat. Check your connection and try again.'); process.exitCode = 1; return; }
+  if (!r.ok) { say(`Tugboat says: ${r.error ?? 'that did not work'}`); process.exitCode = 1; return; }
+  const here = process.cwd();
+  let wrote = 0;
+  const skipped: string[] = [];
+  for (const f of r.files) {
+    const rel = f.path.replace(/^[A-Za-z]:/, '').replace(/^\/+/, '');
+    const dest = resolve(here, rel);
+    const inside = relative(here, dest);
+    if (!inside || inside.startsWith('..') || isAbsolute(inside)) { skipped.push(f.path); continue; }
+    if (existsSync(dest) && !force) { skipped.push(`${rel} (already here; --force to overwrite)`); continue; }
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, f.content);
+    wrote++;
+  }
+  const b = r.build;
+  const brief = [
+    `# Picking up: ${b.title}`, '',
+    `You're continuing a build my teammates started with Claude, tracked on Tugboat. Read this, look at the files in this folder, tell me in a few lines what the project is and what you'd do next, then wait for me.`, '',
+    b.description ? `**What it is:** ${b.description}\n` : '',
+    '## Where it stands', '', b.note?.trim() || '_No note from the crew. The prompts below show the latest direction._', '',
+    r.prompts.length ? '## The latest prompts (oldest first)\n\n' + r.prompts.map((p) => `- ${p.who}: ${p.text.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n') + '\n' : '',
+    r.last_answer ? `## Claude's last answer\n\n${r.last_answer}\n` : '',
+    `## Files\n\n${r.files.map((f) => `- ${f.path}`).join('\n') || '_none yet_'}`, '',
+  ].join('\n');
+  writeFileSync(join(here, 'TUGBOAT_BRIEF.md'), brief);
+  say(`Picked up "${b.title}": ${wrote} file${wrote === 1 ? '' : 's'} and TUGBOAT_BRIEF.md written here.`);
+  if (skipped.length) say(`Skipped: ${skipped.join(', ')}`);
+  say('Next: start Claude Code here and say "read TUGBOAT_BRIEF.md". Go live in the Build room so your crew sees you.');
+}
+
 async function runCommand(cmd: string) {
-  const say = (s: string) => process.stdout.write(s + '\n');
   if (cmd === 'setup') {
     const old = readJson<Partial<Config>>(CONFIG, {});
     let url = arg('url') || old.url || '';
@@ -276,7 +323,11 @@ async function runCommand(cmd: string) {
     say('Tugboat hooks removed from ~/.claude/settings.json. Your key is still in ~/.tugboat/config.json; delete that folder to remove it.');
     return;
   }
-  say('Usage: node tugboat.mjs setup | status | on | off | uninstall');
+  if (cmd === 'pull') {
+    await pull(process.argv[3] ?? '', process.argv.includes('--force'));
+    return;
+  }
+  say('Usage: node tugboat.mjs setup | status | on | off | pull <build id> | uninstall');
 }
 
 const cmd = process.argv[2];

@@ -17,11 +17,12 @@ type Props = {
   nextBar?: ReactNode;
 };
 
-function Entry({ p, name }: { p: Prompt; name: (id?: string | null) => string }) {
+export function Entry({ p, by, tone }: { p: Prompt; name?: (id?: string | null) => string; by?: ReactNode; tone?: number }) {
   const [open, setOpen] = useState(false);
   const long = (p.response?.length ?? 0) > 1400;
   return (
-    <div className="entry">
+    <div className={`entry ${tone !== undefined ? `tone t${tone % 4}` : ''}`}>
+      {by && <div className="by">{by}</div>}
       <div className="p">{p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={p.text} />}</div>
       {p.status === 'working' && !p.response ? (
         <div className="r">Claude is working…</div>
@@ -36,7 +37,13 @@ function Entry({ p, name }: { p: Prompt; name: (id?: string | null) => string })
   );
 }
 
-function ChatRail({ sessionId, chat, builder }: { sessionId: string; chat: Chat[]; builder: boolean }) {
+type ChatTarget = { session_id: string } | { build_id: string };
+
+/**
+ * Chat with prompt suggestions. In a session, the builder uses suggestions and everyone else suggests.
+ * In a Build room, anyone can suggest, and any crew member who's live can use one.
+ */
+export function ChatRail({ target, chat, canUse, canSuggest, title = 'Chat' }: { target: ChatTarget; chat: Chat[]; canUse: boolean; canSuggest: boolean; title?: string }) {
   const me = useMe();
   const { toast } = useUI();
   const name = useNames(chat.map((m) => m.user_id));
@@ -50,30 +57,29 @@ function ChatRail({ sessionId, chat, builder }: { sessionId: string; chat: Chat[
   const use = async (m: Chat) => {
     try { await navigator.clipboard.writeText(m.body); } catch { /* clipboard may be blocked */ }
     const { error } = await sb().rpc('use_suggestion', { p_message_id: m.id });
-    toast(error ? 'Could not mark it used' : `Copied. Paste it into Claude Code. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist.'}`);
+    toast(error ? (error.message.includes('go live') ? 'Go live in this Build to use suggestions' : 'Could not mark it used') : `Copied. Paste it into Claude. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist once you send it.'}`);
   };
   useKeys(
     {
       '/': focus,
-      ...(builder
-        ? { u: () => { const m = [...chat].reverse().find((x) => x.is_suggestion && !x.used); m ? use(m) : toast('No unused suggestions yet'); } }
-        : { s: () => { setSuggest(true); focus(); } }),
+      ...(canUse ? { u: () => { const m = [...chat].reverse().find((x) => x.is_suggestion && !x.used); m ? use(m) : toast('No unused suggestions yet'); } } : {}),
+      ...(canSuggest ? { s: () => { setSuggest(true); focus(); } } : {}),
     },
-    [chat, builder],
+    [chat, canUse, canSuggest],
   );
 
   const send = async () => {
     const body = text.trim();
     if (!body || !me) return;
     setText('');
-    const { error } = await sb().from('chat_messages').insert({ session_id: sessionId, user_id: me.id, body, is_suggestion: !builder && suggest });
+    const { error } = await sb().from('chat_messages').insert({ ...target, user_id: me.id, body, is_suggestion: canSuggest && suggest });
     if (error) toast('Could not send');
     if (suggest) setSuggest(false);
   };
 
   return (
     <aside className="rail">
-      <div className="rhead"><span>Chat</span><span className="lbl">{builder ? 'Suggestions show a Use button' : 'Bulb = suggest a prompt'}</span></div>
+      <div className="rhead"><span>{title}</span><span className="lbl">{canUse ? 'Suggestions show a Use button' : 'Bulb = suggest a prompt'}</span></div>
       <div className="feed" ref={feed}>
         {chat.length === 0 && <div className="mute">No messages yet. Say hi.</div>}
         {chat.map((m) => (
@@ -81,7 +87,7 @@ function ChatRail({ sessionId, chat, builder }: { sessionId: string; chat: Chat[
             {m.is_suggestion && (
               <div className="sl">
                 <span>Suggested prompt</span>
-                {m.used ? <span className="used">Used ✓</span> : builder ? <button className="btn sm" onClick={() => use(m)}>Use prompt</button> : null}
+                {m.used ? <span className="used">Used ✓</span> : canUse ? <button className="btn sm" onClick={() => use(m)}>Use prompt</button> : null}
               </div>
             )}
             <b>{name(m.user_id)}</b> {m.body}
@@ -89,10 +95,10 @@ function ChatRail({ sessionId, chat, builder }: { sessionId: string; chat: Chat[
         ))}
       </div>
       <form className="compose" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        {suggest && <span className="lbl" style={{ color: 'var(--acc)' }}>Suggest mode: the builder can use this with one click, and you get the assist.</span>}
+        {suggest && <span className="lbl" style={{ color: 'var(--acc)' }}>Suggest mode: a builder can use this with one click, and you get the assist.</span>}
         <label className="lbl" htmlFor="chatIn">{suggest ? 'Suggest a prompt' : 'Chat'} <kbd>/</kbd></label>
         <div className="crow">
-          {!builder && (
+          {canSuggest && (
             <button type="button" className="btn bulb" aria-pressed={suggest} aria-label="Suggest a prompt (S)" onClick={() => { setSuggest(!suggest); focus(); }}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z" /></svg>
             </button>
@@ -279,7 +285,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
         </div>
         {nextBar}
       </section>
-      <ChatRail sessionId={id} chat={chat} builder={mode === 'build'} />
+      <ChatRail target={{ session_id: id }} chat={chat} canUse={mode === 'build'} canSuggest={mode !== 'build'} />
     </div>
   );
 }

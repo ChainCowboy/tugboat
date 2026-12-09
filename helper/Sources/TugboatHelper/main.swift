@@ -386,7 +386,10 @@ final class Helper: NSObject, NSApplicationDelegate {
   var shareMusic = UserDefaults.standard.object(forKey: "shareMusic") as? Bool ?? true
   var musicLine: String? = nil
   var musicBeat = 0
+  let updater = Updater()
   var swarms: [(slug: String, name: String)] = []
+  var builds: [(id: String, title: String, visibility: String)] = []
+  var buildId: String? = nil
   var dark = false
   var paused = false
   var trusted = false
@@ -440,6 +443,11 @@ final class Helper: NSObject, NSApplicationDelegate {
     installHotKey()
     Timer.scheduledTimer(withTimeInterval: TICK, repeats: true) { [weak self] _ in self?.tick() }
     Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.music() }
+    // Updates: check now and every 3 hours; install on their own whenever you're not live.
+    updater.onChange = { [weak self] in self?.refreshMenu(); self?.autoUpdate() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.updater.check() }
+    Timer.scheduledTimer(withTimeInterval: 3 * 3600, repeats: true) { [weak self] _ in self?.updater.check() }
+    Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.autoUpdate() }
     ping()
     refreshMenu()
     Log.note("helper started; accessibility \(trusted ? "allowed" : "not allowed yet"); \(sender.cfg == nil ? "not set up" : "set up")")
@@ -457,9 +465,14 @@ final class Helper: NSObject, NSApplicationDelegate {
       self.live = (r["live"] as? Bool) ?? false
       self.sessionId = r["session_id"] as? String
       self.sessionTitle = r["title"] as? String
+      self.buildId = r["build_id"] as? String
       self.swarms = ((r["swarms"] as? [[String: Any]]) ?? []).compactMap {
         guard let s = $0["slug"] as? String, let n = $0["name"] as? String else { return nil }
         return (s, n)
+      }
+      self.builds = ((r["builds"] as? [[String: Any]]) ?? []).compactMap {
+        guard let i = $0["id"] as? String, let t = $0["title"] as? String else { return nil }
+        return (i, t, ($0["visibility"] as? String) ?? "public")
       }
       if wasLive != self.live { self.resetTyping() }
       if wasLive != self.live || wasTitle != self.sessionTitle { self.refreshMenu() }
@@ -664,8 +677,24 @@ final class Helper: NSObject, NSApplicationDelegate {
 
   @objc func openStream() {
     guard let site = sender.cfg?.site else { return }
+    // Your Build room, where your crew is; otherwise your session page.
+    if let b = buildId { NSWorkspace.shared.open(site.appendingPathComponent("b").appendingPathComponent(b)); return }
     NSWorkspace.shared.open(sessionId.map { site.appendingPathComponent("s").appendingPathComponent($0) } ?? site)
   }
+
+  // MARK: Updates
+
+  func autoUpdate() {
+    guard let n = updater.available, n != updater.gaveUpOn, !live, !updater.busy else { return }
+    updater.install { _ in } // quiet: if it can't, the menu still offers Install update
+  }
+
+  @objc func installUpdate() {
+    guard !live else { alert("Updates install when you're not live. End your session, or it'll update on its own later."); return }
+    updater.install { [weak self] msg in if let m = msg { self?.alert("Couldn't update Tugboat Helper: \(m).") } }
+  }
+
+  @objc func checkUpdates() { updater.check() }
 
   // MARK: Listen along
 
@@ -784,14 +813,18 @@ final class Helper: NSObject, NSApplicationDelegate {
   @objc func goLive() {
     let a = NSAlert()
     a.messageText = "Go live on Tugboat"
-    a.informativeText = "What are you building? Teammates see this on Explore."
+    a.informativeText = "Start a new Build or continue one. Your crew sees you in its Build room."
+    let which = NSPopUpButton(frame: NSRect(x: 0, y: 60, width: 300, height: 26), pullsDown: false)
+    which.addItem(withTitle: "Start a new Build")
+    for b in builds { which.addItem(withTitle: "Continue: \(b.title.prefix(40))\(b.visibility == "private" ? " (private)" : "")") }
     let field = NSTextField(frame: NSRect(x: 0, y: 30, width: 300, height: 24))
     field.placeholderString = "A Slack bot that summarizes our standups"
     field.stringValue = trusted ? claudeTitle() : ""
     let who = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26), pullsDown: false)
-    who.addItem(withTitle: "Public: anyone at the company can watch")
+    who.addItem(withTitle: "Public: anyone at the company can watch and join")
     for s in swarms { who.addItem(withTitle: "Private: only \(s.name)") }
-    let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 56))
+    let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 88))
+    box.addSubview(which)
     box.addSubview(field)
     box.addSubview(who)
     a.accessoryView = box
@@ -803,8 +836,10 @@ final class Helper: NSObject, NSApplicationDelegate {
     let title = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !title.isEmpty else { alert("Give it a title so teammates know what you're building."); return }
     var body: [String: Any] = ["event": "go_live", "title": String(title.prefix(120)), "visibility": "public"]
+    let b = which.indexOfSelectedItem
+    if b > 0, b - 1 < builds.count { body["build"] = builds[b - 1].id } // who can watch follows the Build
     let pick = who.indexOfSelectedItem
-    if pick > 0, pick - 1 < swarms.count {
+    if b == 0, pick > 0, pick - 1 < swarms.count {
       body["visibility"] = "private"
       body["swarm"] = swarms[pick - 1].slug
     }
@@ -817,6 +852,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       self.live = true
       self.sessionId = r?["session_id"] as? String
       self.sessionTitle = r?["title"] as? String
+      self.buildId = r?["build_id"] as? String
       self.resetTyping()
       self.refreshMenu()
       Log.note("went live from the menu")
@@ -931,7 +967,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       c.target = self
       m.addItem(c)
     } else if live {
-      let o = NSMenuItem(title: "Open my stream", action: #selector(openStream), keyEquivalent: "")
+      let o = NSMenuItem(title: buildId != nil ? "Open the Build room" : "Open my stream", action: #selector(openStream), keyEquivalent: "")
       o.target = self
       m.addItem(o)
       let e = NSMenuItem(title: "End session (⌃⌥L)", action: #selector(endSession), keyEquivalent: "")
@@ -968,6 +1004,15 @@ final class Helper: NSObject, NSApplicationDelegate {
       let c = NSMenuItem(title: "Connect a different account…", action: #selector(askForCode), keyEquivalent: "")
       c.target = self
       m.addItem(c)
+    }
+    if let n = updater.available {
+      let u = NSMenuItem(title: live ? "Update ready (installs after you end)" : "Install update (build \(n))", action: #selector(installUpdate), keyEquivalent: "")
+      u.target = self
+      m.addItem(u)
+    } else {
+      let u = NSMenuItem(title: "Check for updates (build \(updater.current))", action: #selector(checkUpdates), keyEquivalent: "")
+      u.target = self
+      m.addItem(u)
     }
     let lg = NSMenuItem(title: "Show diagnostic log", action: #selector(showLog), keyEquivalent: "")
     lg.target = self

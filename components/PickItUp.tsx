@@ -1,0 +1,95 @@
+'use client';
+/**
+ * Pick it up: everything someone needs to keep going on a Build in their own Claude.
+ * Claude app / claude.ai: a starter pack to paste. Claude Code: one command that writes the files here.
+ */
+import { useMemo, useState } from 'react';
+import { sb } from '@/lib/supabase';
+import type { Artifact, Build, Crew, Prompt, Session } from './data';
+import { usePeople, useMe, useUI } from './ui';
+
+const MAX_INLINE = 60_000; // characters of file content to put in the pasted pack
+
+export function starterPack(opts: {
+  build: Build; crewNames: string[]; files: Artifact[]; prompts: Prompt[]; sessions: Session[]; nameOf: (uid: string) => string; inline: boolean;
+}) {
+  const { build, crewNames, files, prompts, sessions, nameOf, inline } = opts;
+  const owner = new Map(sessions.map((s) => [s.id, nameOf(s.builder_id)]));
+  const lines: string[] = [];
+  lines.push(`# Picking up: ${build.title}`, '');
+  lines.push(`I'm continuing a build my teammates started with Claude. Here's where it stands. Read it all, tell me in a few lines what you understand the project to be and what you'd do next, then wait for me.`, '');
+  if (build.description) lines.push(`**What it is:** ${build.description}`, '');
+  lines.push(`**Crew so far:** ${crewNames.join(', ') || 'just the starter'} · ${sessions.length} working session${sessions.length === 1 ? '' : 's'}`, '');
+  lines.push('## Where it stands', '', build.note?.trim() || '_The crew didn’t leave a note. The prompts below show the latest direction._', '');
+  const worked = prompts.filter((p) => !p.held && p.text.trim()).slice(-12);
+  if (worked.length) {
+    lines.push('## The latest prompts (oldest first)', '');
+    for (const p of worked) lines.push(`- ${owner.get(p.session_id) ?? 'Someone'}: ${p.text.replace(/\s+/g, ' ').slice(0, 400)}`);
+    lines.push('');
+    const last = [...prompts].reverse().find((p) => p.response);
+    if (last?.response) lines.push('## Claude’s last answer', '', last.response.slice(0, 3000), '');
+  }
+  if (files.length) {
+    lines.push('## Files', '');
+    let budget = MAX_INLINE;
+    for (const f of files) {
+      const fits = inline && f.content.length <= budget;
+      if (fits) {
+        budget -= f.content.length;
+        lines.push(`### ${f.path}`, '', '```' + (f.language && f.language !== 'plaintext' ? f.language : ''), f.content, '```', '');
+      } else lines.push(`- ${f.path} (${Math.round(f.bytes / 1024)} KB${inline ? ', too big to paste here' : ''})`);
+    }
+  }
+  return lines.join('\n');
+}
+
+export function PickItUp({ build, crew, prompts, artifacts, sessions }: { build: Build; crew: Crew[]; prompts: Prompt[]; artifacts: Artifact[]; sessions: Session[] }) {
+  const me = useMe();
+  const { toast, modal } = useUI();
+  const people = usePeople(crew.map((c) => c.user_id));
+  const [tab, setTab] = useState<'app' | 'code'>('app');
+  const files = useMemo(() => {
+    const seen = new Map<string, Artifact>();
+    for (const a of artifacts) if (!seen.has(a.path)) seen.set(a.path, a);
+    return [...seen.values()];
+  }, [artifacts]);
+  const pack = starterPack({ build, crewNames: crew.map((c) => people(c.user_id).name), files, prompts, sessions, nameOf: (u) => people(u).name, inline: true });
+  const cmd = `node ~/.tugboat/tugboat.mjs pull ${build.id}`;
+
+  const joinCrew = async () => {
+    if (me && !crew.some((c) => c.user_id === me.id)) await sb().from('build_members').insert({ build_id: build.id, user_id: me.id });
+  };
+  const copy = async (t: string, msg: string) => {
+    try { await navigator.clipboard.writeText(t); toast(msg); } catch { toast('Select it and copy'); }
+    joinCrew();
+  };
+
+  return (
+    <div className="form pick">
+      <h3 style={{ margin: 0 }}>Pick up {build.title}</h3>
+      <p className="note" style={{ margin: 0 }}>Take it from here in your own Claude: the note on where it stands, the latest prompts, and the current files. Picking it up puts you on the crew; go live in the room (G) so they can see you working.</p>
+      <div className="stabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')}>Claude app or claude.ai</button>
+        <button role="tab" aria-selected={tab === 'code'} onClick={() => setTab('code')}>Claude Code</button>
+      </div>
+      {tab === 'app' ? (
+        <>
+          <p style={{ margin: 0 }}>Copy the starter pack, open a new chat in Claude, and paste it. Claude reads it and tells you where things stand.</p>
+          <pre className="cmd pack">{pack.slice(0, 1800)}{pack.length > 1800 ? '\n…' : ''}</pre>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button className="btn pri" onClick={() => copy(pack, 'Copied. Paste it into a new Claude chat.')}>Copy starter pack</button>
+            <span className="lbl">{Math.round(pack.length / 1000)}k characters · {files.length} files</span>
+          </div>
+        </>
+      ) : (
+        <>
+          <p style={{ margin: 0 }}>In your terminal, go to an empty folder and run this. It writes the current files there plus a <code className="mono">TUGBOAT_BRIEF.md</code>, then start Claude Code and say “read TUGBOAT_BRIEF.md”.</p>
+          <pre className="cmd">{cmd}</pre>
+          <div><button className="btn pri" onClick={() => copy(cmd, 'Copied. Run it in an empty folder.')}>Copy command</button></div>
+          <p className="note" style={{ margin: 0 }}>Haven’t connected Claude Code yet? Get the setup command on the Build page (3).</p>
+        </>
+      )}
+      <div><button className="btn" onClick={() => modal(null)}>Close <kbd>Esc</kbd></button></div>
+    </div>
+  );
+}

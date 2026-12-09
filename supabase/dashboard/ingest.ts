@@ -705,15 +705,18 @@ Deno.serve(async (req) => {
   const { data: keyRow } = await db.from("builder_keys").select("id, user_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
   if (!keyRow || keyRow.revoked_at) return json(401, { error: "unknown or revoked key" });
   await db.from("builder_keys").update({ last_used_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", keyRow.id);
-  const { data: session } = await db.from("sessions").select("id, title, visibility, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark").eq("builder_id", keyRow.user_id).eq("live", true).order("started_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: session } = await db.from("sessions").select("id, title, visibility, build_id, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark").eq("builder_id", keyRow.user_id).eq("live", true).order("started_at", { ascending: false }).limit(1).maybeSingle();
   if (body.event === "ping") {
     const { data: sw } = await db.from("swarm_members").select("swarms(slug, name)").eq("user_id", keyRow.user_id);
     const swarms = (sw ?? []).map((x) => x.swarms).filter(Boolean);
+    const { data: bl } = await db.rpc("my_builds", { p_user: keyRow.user_id });
     return json(200, {
+      builds: bl ?? [],
       ok: true,
       live: !!session,
       session_id: session?.id ?? null,
       title: session?.title ?? null,
+      build_id: session?.build_id ?? null,
       visibility: session?.visibility ?? null,
       dark: session?.dark ?? false,
       swarms
@@ -727,22 +730,49 @@ Deno.serve(async (req) => {
   if (body.event === "go_live") {
     const title = scrub(String(body.title ?? "").trim()).text.slice(0, 120);
     if (!title) return json(400, { error: "say what you are building" });
-    const visibility = body.visibility === "private" ? "private" : "public";
-    let members = [];
-    if (visibility === "private" && body.swarm) {
-      const { data: s } = await db.from("swarms").select("id").eq("slug", String(body.swarm)).maybeSingle();
-      if (!s) return json(404, { error: "no such Swarm" });
-      const { data: m } = await db.from("swarm_members").select("user_id").eq("swarm_id", s.id);
-      const ids = (m ?? []).map((x) => x.user_id);
-      if (!ids.includes(keyRow.user_id)) return json(403, { error: "you are not in that Swarm" });
-      members = ids.filter((id) => id !== keyRow.user_id);
+    let buildId = typeof body.build === "string" && /^[0-9a-f-]{36}$/.test(body.build) ? body.build : null;
+    let visibility = body.visibility === "private" ? "private" : "public";
+    if (buildId) {
+      const { data: vis } = await db.rpc("join_build_as", { p_build: buildId, p_user: keyRow.user_id });
+      if (!vis) return json(403, { error: "you can\u2019t see that Build" });
+      visibility = vis;
+    } else {
+      let swarmId = null;
+      if (visibility === "private" && body.swarm) {
+        const { data: s } = await db.from("swarms").select("id").eq("slug", String(body.swarm)).maybeSingle();
+        if (!s) return json(404, { error: "no such Swarm" });
+        const { data: m } = await db.from("swarm_members").select("user_id").eq("swarm_id", s.id).eq("user_id", keyRow.user_id).maybeSingle();
+        if (!m) return json(403, { error: "you are not in that Swarm" });
+        swarmId = s.id;
+      }
+      const { data: b, error: be } = await db.from("builds").insert({ title, created_by: keyRow.user_id, visibility, swarm_id: swarmId }).select("id").single();
+      if (be || !b) return json(500, { error: "could not start the Build" });
+      buildId = b.id;
+      await db.from("build_members").insert({ build_id: buildId, user_id: keyRow.user_id, role: "owner" });
     }
     const stamp = (/* @__PURE__ */ new Date()).toISOString();
     await db.from("sessions").update({ live: false, ended_at: stamp, updated_at: stamp }).eq("builder_id", keyRow.user_id).eq("live", true);
-    const { data: made, error } = await db.from("sessions").insert({ builder_id: keyRow.user_id, title, visibility }).select("id").single();
+    const { data: made, error } = await db.from("sessions").insert({ builder_id: keyRow.user_id, title, visibility, build_id: buildId }).select("id").single();
     if (error || !made) return json(500, { error: "could not go live" });
-    if (members.length) await db.from("session_members").insert(members.map((user_id) => ({ session_id: made.id, user_id })));
-    return json(200, { ok: true, live: true, session_id: made.id, title, visibility });
+    return json(200, { ok: true, live: true, session_id: made.id, build_id: buildId, title, visibility });
+  }
+  if (body.event === "pull") {
+    const bid = typeof body.build === "string" && /^[0-9a-f-]{36}$/.test(body.build) ? body.build : "";
+    const { data: vis } = await db.rpc("join_build_as", { p_build: bid, p_user: keyRow.user_id });
+    if (!vis) return json(404, { error: "no Build with that id that you can see" });
+    const { data: b } = await db.from("builds").select("id, title, description, note").eq("id", bid).single();
+    const { data: ss } = await db.from("sessions").select("id, builder_id, title, profiles(display_name)").eq("build_id", bid).order("started_at");
+    const sids = (ss ?? []).map((x) => x.id);
+    const names = new Map((ss ?? []).map((x) => [x.id, x.profiles?.display_name ?? "Someone"]));
+    const [{ data: ps }, { data: arts }] = sids.length ? await Promise.all([
+      db.from("prompts").select("session_id, text, held, response, created_at").in("session_id", sids).order("created_at", { ascending: false }).limit(40),
+      db.from("artifacts").select("path, language, content, updated_at").in("session_id", sids).order("updated_at", { ascending: false }).limit(300)
+    ]) : [{ data: [] }, { data: [] }];
+    const seen = /* @__PURE__ */ new Set();
+    const files = (arts ?? []).filter((a) => seen.has(a.path) ? false : (seen.add(a.path), true)).map((a) => ({ path: a.path, content: a.content }));
+    const prompts = (ps ?? []).reverse().filter((p) => !p.held && p.text).slice(-12).map((p) => ({ who: names.get(p.session_id) ?? "Someone", text: p.text }));
+    const last = (ps ?? []).find((p) => p.response)?.response ?? null;
+    return json(200, { ok: true, build: b, chapters: sids.length, prompts, last_answer: last ? String(last).slice(0, 3e3) : null, files });
   }
   if (body.event === "end") {
     if (session) {
