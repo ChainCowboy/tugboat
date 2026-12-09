@@ -84,6 +84,11 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
               ) : <span className="note">Then allow it under Accessibility when macOS asks, so it can read the Claude window.</span>}
             </li>
             <li><span>Go on deck from the tug menu, or press <kbd>⌃⌥L</kbd> anywhere. <kbd>⌃⌥D</kbd> goes dark.</span></li>
+            <li>
+              <span><b>Artifacts in full.</b> The helper makes a <b>Tugboat</b> folder in your home folder. While you&apos;re live, whatever is saved there sails into your feed, and pages show as pages.</span>
+              <a className="btn sm" href="/tugboat-dock.skill" download>Get the Tugboat skill</a>
+              <span className="note">Add it in Claude under Settings → Capabilities → Skills. From then on, Claude saves a copy of each artifact it makes to your Tugboat folder. The first time in a chat, it asks to use that folder: say yes.</span>
+            </li>
           </ol>
         </div>
 

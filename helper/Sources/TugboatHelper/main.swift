@@ -692,6 +692,7 @@ func installHotKey() {
 
 final class Helper: NSObject, NSApplicationDelegate {
   let filter = Filter()
+  let dock = Dock()
   let sender = Sender()
   let finder = Finder()
   var status: NSStatusItem!
@@ -768,6 +769,13 @@ final class Helper: NSObject, NSApplicationDelegate {
     installHotKey()
     Timer.scheduledTimer(withTimeInterval: TICK, repeats: true) { [weak self] _ in self?.tick() }
     Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.music() }
+    Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.watchDock() }
+    // The Tugboat folder: made on first run, with a one-time hello.
+    let madeDock = Dock.ensure()
+    if madeDock || !UserDefaults.standard.bool(forKey: "dockWelcomed") {
+      UserDefaults.standard.set(true, forKey: "dockWelcomed")
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.welcomeDock() }
+    }
     // Updates: check now and every 3 hours; install on their own whenever you're not live.
     updater.onChange = { [weak self] in self?.refreshMenu(); self?.autoUpdate() }
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.updater.check() }
@@ -1395,6 +1403,35 @@ final class Helper: NSObject, NSApplicationDelegate {
     NSWorkspace.shared.activateFileViewerSelecting([Log.file])
   }
 
+  // MARK: The Tugboat folder
+
+  /// While you're live (and not dark), files saved in ~/Tugboat go to your feed with their contents.
+  func watchDock() {
+    dock.check(live: live && !paused && sender.cfg != nil) { path, content in
+      let f = filter.scrub(content)
+      if f.hold { Log.note("Tugboat folder: a file was held by the privacy filter, not sent"); return }
+      let size = content.count
+      sender.post(["event": "artifact", "artifact": ["path": path, "content": f.text]]) { r in
+        Log.note("Tugboat folder: sent a file (\(size) characters): \(outcome(r))")
+      }
+    }
+  }
+
+  func welcomeDock() {
+    let a = NSAlert()
+    a.messageText = "Your Tugboat folder is ready"
+    a.informativeText = "It's in your home folder, called Tugboat. While you're live, anything saved there (web pages, notes, code) shows up in your feed, and pages show as pages.\n\nTo have Claude save copies there for you, add the Tugboat skill in Claude. The Build page on Tugboat shows how."
+    a.addButton(withTitle: "Open the folder")
+    a.addButton(withTitle: "OK")
+    NSApp.activate(ignoringOtherApps: true)
+    if a.runModal() == .alertFirstButtonReturn { openDock() }
+  }
+
+  @objc func openDock() {
+    Dock.ensure()
+    NSWorkspace.shared.open(Dock.folder)
+  }
+
   func alert(_ text: String) {
     let a = NSAlert()
     a.messageText = "Tugboat Helper"
@@ -1495,6 +1532,9 @@ final class Helper: NSObject, NSApplicationDelegate {
       u.target = self
       m.addItem(u)
     }
+    let dk = NSMenuItem(title: "Open the Tugboat folder", action: #selector(openDock), keyEquivalent: "")
+    dk.target = self
+    m.addItem(dk)
     let cl = NSMenuItem(title: "Copy reply layout (for fixing the feed)", action: #selector(copyReplyLayout), keyEquivalent: "")
     cl.target = self
     m.addItem(cl)
