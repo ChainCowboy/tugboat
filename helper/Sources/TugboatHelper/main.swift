@@ -447,22 +447,40 @@ func matches(_ re: NSRegularExpression, _ s: String) -> Bool {
 
 /// Claude's reply after the prompt, without the app's buttons and labels; plus the model, if shown,
 /// and the status line Claude shows while working ("Reviewing why replies aren't reaching the feed · 11s").
+/// Where Claude's answer ends: the timestamp and rating under it, the message box, the screen-reader status line.
+let REPLY_END = try! NSRegularExpression(pattern:
+  "^(just now|a few seconds ago|\\d+\\s+(second|minute|hour|day)s?\\s+ago|yesterday|how is claude doing this session\\??|" +
+  "claude finished the response\\.?|claude is ai and can make mistakes.*|claude can make mistakes.*|" +
+  "reply to claude.*|how can i help you today\\??)$", options: [.caseInsensitive])
+/// Screen-reader labels on each turn ("Claude responded: …", "You said: …"): not part of the answer.
+let TURN_LABEL = try! NSRegularExpression(pattern: "^(claude responded|claude said|you said)\\s*:", options: [.caseInsensitive])
+
 func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: String?, activity: String?, busy: Bool) {
   let p = squash(prompt)
   var i = 0
   // Skip the prompt itself (it may span several paragraphs).
   while i < pieces.count, p.contains(squash(pieces[i].text)) || squash(pieces[i].text).contains(String(p.prefix(40))) { i += 1 }
-  var kept: [Piece] = []
+  // The prompt's bubble tells us where the conversation column is (side panels sit to its right).
+  let promptRight = pieces[..<i].compactMap { $0.frame }.filter { $0.height >= 4 }.map(\.maxX).max()
   var model: String?
   var activity: String?
   var busy = false
+  // Status anywhere on screen (the screen-reader line sits at the very end): is Claude still working?
+  for piece in pieces[i...] where piece.code == nil {
+    let s = piece.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if matches(BUSY, s) || matches(ELAPSED, s) { busy = true }
+    if matches(MODEL_LINE, s) { model = s }
+  }
+  var kept: [Piece] = []
+  var afterLabel = false
+  var columnRight: CGFloat? = promptRight
   for piece in pieces[i...] {
     let s = piece.text.trimmingCharacters(in: .whitespacesAndNewlines)
     if piece.code == nil {
-      if matches(MODEL_LINE, s) { model = s; continue }
-      if matches(BUSY, s) { busy = true; continue }
+      if matches(REPLY_END, s) { break } // everything after this is the window around the answer
+      if matches(TURN_LABEL, s) { afterLabel = true; continue }
+      if matches(MODEL_LINE, s) || matches(BUSY, s) { continue }
       if matches(ELAPSED, s) {
-        busy = true
         // The run just before the timer is Claude's status line, not part of the reply.
         if let last = kept.last, last.text.count <= 160, last.code == nil {
           activity = last.text.trimmingCharacters(in: .whitespacesAndNewlines) + " · " + s
@@ -473,6 +491,20 @@ func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: St
       // Short runs ("," "." ")") are usually punctuation between styled words: keep them, unless they're an icon.
       if s.count <= 2, !s.isEmpty, s.unicodeScalars.allSatisfy({ (0xE000...0xF8FF).contains($0.value) || (0xF0000...0x10FFFF).contains($0.value) }) { continue }
       if s.count > 2 && matches(CHROME, s) && !piece.marker && piece.row == nil && piece.heading == nil { continue }
+      // Side panels (a browser, an artifact preview) sit to the right of the conversation.
+      if let right = columnRight, let f = piece.frame, f.height >= 4, f.minX > right + 30 { continue }
+      // Right after "Claude responded:", a short line with no ending punctuation is Claude's summary of
+      // what it's doing ("Checking which text the screen shows"), shown above the answer, not part of it.
+      if afterLabel, kept.allSatisfy({ $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }), !s.isEmpty {
+        afterLabel = false
+        if s.count < 90, let last = s.last, !".!?:)\"”’`".contains(last) {
+          if busy { activity = s }
+          continue
+        }
+      }
+    }
+    if let f = piece.frame, f.height >= 4, !piece.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      columnRight = max(columnRight ?? f.maxX, f.maxX)
     }
     kept.append(piece)
   }
