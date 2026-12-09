@@ -734,32 +734,32 @@ Deno.serve(async (req) => {
     let visibility = body.visibility === "private" ? "private" : "public";
     if (buildId) {
       const { data: vis } = await db.rpc("join_build_as", { p_build: buildId, p_user: keyRow.user_id });
-      if (!vis) return json(403, { error: "you can\u2019t see that Build" });
+      if (!vis) return json(403, { error: "you can\u2019t see that Vessel" });
       visibility = vis;
     } else {
       let swarmId = null;
       if (visibility === "private" && body.swarm) {
         const { data: s } = await db.from("swarms").select("id").eq("slug", String(body.swarm)).maybeSingle();
-        if (!s) return json(404, { error: "no such Swarm" });
+        if (!s) return json(404, { error: "no such Crew" });
         const { data: m } = await db.from("swarm_members").select("user_id").eq("swarm_id", s.id).eq("user_id", keyRow.user_id).maybeSingle();
-        if (!m) return json(403, { error: "you are not in that Swarm" });
+        if (!m) return json(403, { error: "you are not in that Crew" });
         swarmId = s.id;
       }
       const { data: b, error: be } = await db.from("builds").insert({ title, created_by: keyRow.user_id, visibility, swarm_id: swarmId }).select("id").single();
-      if (be || !b) return json(500, { error: "could not start the Build" });
+      if (be || !b) return json(500, { error: "could not launch the Vessel" });
       buildId = b.id;
       await db.from("build_members").insert({ build_id: buildId, user_id: keyRow.user_id, role: "owner" });
     }
     const stamp = (/* @__PURE__ */ new Date()).toISOString();
     await db.from("sessions").update({ live: false, ended_at: stamp, updated_at: stamp }).eq("builder_id", keyRow.user_id).eq("live", true);
     const { data: made, error } = await db.from("sessions").insert({ builder_id: keyRow.user_id, title, visibility, build_id: buildId }).select("id").single();
-    if (error || !made) return json(500, { error: "could not go live" });
+    if (error || !made) return json(500, { error: "could not go on deck" });
     return json(200, { ok: true, live: true, session_id: made.id, build_id: buildId, title, visibility });
   }
   if (body.event === "pull") {
     const bid = typeof body.build === "string" && /^[0-9a-f-]{36}$/.test(body.build) ? body.build : "";
     const { data: vis } = await db.rpc("join_build_as", { p_build: bid, p_user: keyRow.user_id });
-    if (!vis) return json(404, { error: "no Build with that id that you can see" });
+    if (!vis) return json(404, { error: "no Vessel with that id that you can see" });
     const { data: b } = await db.from("builds").select("id, title, description, note").eq("id", bid).single();
     const { data: ss } = await db.from("sessions").select("id, builder_id, title, profiles(display_name)").eq("build_id", bid).order("started_at");
     const sids = (ss ?? []).map((x) => x.id);

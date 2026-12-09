@@ -226,7 +226,7 @@ type Pulled = {
 async function pull(id: string, force: boolean) {
   const cfg = loadConfig();
   if (!cfg) { say('Not set up yet. Get the setup command on the Tugboat Build page.'); process.exitCode = 1; return; }
-  if (!/^[0-9a-f-]{36}$/.test(id)) { say('Usage: node tugboat.mjs pull <build id>  (copy the command from Pick it up in the Build room)'); process.exitCode = 1; return; }
+  if (!/^[0-9a-f-]{36}$/.test(id)) { say('Usage: node tugboat.mjs pull <vessel id>  (copy the command from Pick it up on the Vessel)'); process.exitCode = 1; return; }
   let r: Pulled;
   try {
     const res = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.key}` }, body: JSON.stringify({ event: 'pull', build: id }) });
@@ -259,7 +259,7 @@ async function pull(id: string, force: boolean) {
   writeFileSync(join(here, 'TUGBOAT_BRIEF.md'), brief);
   say(`Picked up "${b.title}": ${wrote} file${wrote === 1 ? '' : 's'} and TUGBOAT_BRIEF.md written here.`);
   if (skipped.length) say(`Skipped: ${skipped.join(', ')}`);
-  say('Next: start Claude Code here and say "read TUGBOAT_BRIEF.md". Go live in the Build room so your crew sees you.');
+  say('Next: start Claude Code here and say "read TUGBOAT_BRIEF.md". Go on deck on the Vessel so your crew sees you.');
 }
 
 async function runCommand(cmd: string) {
@@ -327,7 +327,7 @@ async function runCommand(cmd: string) {
     await pull(process.argv[3] ?? '', process.argv.includes('--force'));
     return;
   }
-  say('Usage: node tugboat.mjs setup | status | on | off | pull <build id> | uninstall');
+  say('Usage: node tugboat.mjs setup | status | on | off | pull <vessel id> | uninstall');
 }
 
 const cmd = process.argv[2];

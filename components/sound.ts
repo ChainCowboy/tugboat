@@ -5,7 +5,7 @@
  *   send   a low "thunk" when a prompt fires
  *   done   a two-note chime when Claude finishes
  *   tick   a detent click when you flip through streams on Explore
- *   horn   a short tugboat horn when you drop into a stream
+ *   horn   a short tugboat horn when you board a stream
  *   star   a bright sparkle for stars and publishing
  * M mutes everything (remembered on this browser).
  */

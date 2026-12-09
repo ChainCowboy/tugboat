@@ -1,7 +1,7 @@
 'use client';
 /**
- * A Build room: everyone working on (or watching) one Build. Crew faces light up when they're here,
- * everyone's prompts and Claude's replies land in one feed, and you see each live crew member typing.
+ * A Vessel: one project, its crew and everyone aboard watching. Faces light up when they're here, the Captain
+ * is marked, everyone on deck lands in one feed, and you see each of them typing or Claude working for them.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -18,7 +18,7 @@ import { ago, Avatar, dur, NotConfigured, useKeys, useMe, usePeople, useTick, us
 
 type Person = { name: string; handle: string | null; avatar: string | null };
 
-/** One live crew member: what they're typing, or what Claude is doing for them. */
+/** One crew member on deck: what they're typing, or what Claude is doing for them. */
 function Lane({ s, who, tone, mine, prompts }: { s: Session; who: Person; tone: number; mine: boolean; prompts: Prompt[] }) {
   const { draft, activity } = useTyping(s.id);
   const cur = prompts.find((p) => p.session_id === s.id && p.status === 'working');
@@ -47,21 +47,21 @@ function Lane({ s, who, tone, mine, prompts }: { s: Session; who: Person; tone: 
 
 function GoLiveHere({ build, chapter, done }: { build: Build; chapter: number; done: () => void }) {
   const { toast, modal } = useUI();
-  const [title, setTitle] = useState(`${build.title}: chapter ${chapter}`);
+  const [title, setTitle] = useState(`${build.title}: voyage ${chapter}`);
   const go = async () => {
     const { error } = await sb().rpc('go_live', { p_title: title.trim() || build.title, p_build: build.id });
-    if (error) return toast('Could not go live');
+    if (error) return toast('Could not go on deck');
     modal(null);
     sound.send();
-    toast('You’re live in this Build. Prompt Claude as usual; your crew sees it here.');
+    toast('You’re on deck. Prompt Claude as usual; everyone aboard sees it here.');
     done();
   };
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); go(); }}>
-      <h3 style={{ margin: 0 }}>Go live in {build.title}</h3>
-      <p className="note" style={{ margin: 0 }}>Your prompts and Claude’s replies join this room’s feed, alongside anyone else live here. Ending is on the Build page (E) or the ferry menu (⌃⌥L).</p>
+      <h3 style={{ margin: 0 }}>Go on deck: {build.title}</h3>
+      <p className="note" style={{ margin: 0 }}>Your prompts and Claude’s replies join this Vessel’s feed, next to everyone else on deck. Leave the deck from your Fleet (E) or the tug menu (⌃⌥L).</p>
       <label>What are you working on?<input className="field" autoFocus maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-      <div><button className="btn pri">Go live <kbd>Enter</kbd></button></div>
+      <div><button className="btn pri">Go on deck <kbd>Enter</kbd></button></div>
     </form>
   );
 }
@@ -76,6 +76,7 @@ export default function BuildRoom({ id }: { id: string }) {
   const live = sessions.filter((s) => s.live);
   const myLive = live.find((s) => s.builder_id === me?.id);
   const isCrew = !!me && crew.some((c) => c.user_id === me.id);
+  const captain = crew.find((c) => c.role === 'owner')?.user_id ?? build?.created_by;
   const here = useRoom(id, me ? { id: me.id, name: me.name, avatar: me.avatar } : null, { live: !!myLive, tab });
   const people = usePeople([...crew.map((c) => c.user_id), ...sessions.map((s) => s.builder_id), ...here.map((h) => h.user_id)]);
   const tones = useMemo(() => {
@@ -120,17 +121,17 @@ export default function BuildRoom({ id }: { id: string }) {
     const { error } = await sb().from('build_members').insert({ build_id: id, user_id: me.id });
     if (error) return toast('Could not join');
     sound.star();
-    toast('You’re on the crew. Go live here when you’re ready (G).');
+    toast('You’ve joined the crew. Go on deck when you’re ready (G).');
   };
   const goLive = () => {
     if (!build) return;
-    if (myLive) return toast('You’re already live here');
+    if (myLive) return toast('You’re already on deck');
     modal(<GoLiveHere build={build} chapter={sessions.length + 1} done={() => router.refresh()} />);
   };
   const pick = () => build && modal(<PickItUp build={build} crew={crew} prompts={prompts} artifacts={artifacts} sessions={sessions} />);
   const copyLink = async () => { try { await navigator.clipboard.writeText(window.location.href); toast('Link copied'); } catch { toast('Copy the address bar'); } };
   useKeys(
-    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, j: join, p: pick, r: () => router.push(`/b/${id}/replay`) },
+    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, j: join, p: pick, r: () => router.push(`/v/${id}/replay`) },
     [build, myLive, isCrew, crew, prompts, artifacts, sessions],
   );
 
@@ -143,7 +144,7 @@ export default function BuildRoom({ id }: { id: string }) {
 
   if (!configured) return <NotConfigured />;
   if (!loaded) return <div className="wrap"><section className="stage"><div className="empty"><p>Opening the room…</p></div></section></div>;
-  if (!build) return <div className="wrap"><section className="stage"><div className="empty"><h2>This Build isn&apos;t available</h2><p>It may be private to a crew or Swarm you&apos;re not in.</p></div></section></div>;
+  if (!build) return <div className="wrap"><section className="stage"><div className="empty"><h2>This Vessel isn&apos;t in view</h2><p>It may be private to a crew you&apos;re not part of.</p></div></section></div>;
 
   const hereIds = new Set(here.map((h) => h.user_id));
   const liveIds = new Set(live.map((s) => s.builder_id));
@@ -157,7 +158,7 @@ export default function BuildRoom({ id }: { id: string }) {
         <div className="room-head">
           <div style={{ flex: 1, minWidth: 240 }}>
             <span className="kicker">
-              {live.length ? <><span className="live" /> {live.length > 1 ? `Co-op: ${live.length} live` : 'Live'}</> : `Build · last worked on ${ago(build.updated_at)}`}
+              {live.length ? <><span className="live" /> {live.length > 1 ? `${live.length} on deck` : 'On deck'}</> : `Vessel · last out ${ago(build.updated_at)}`}
               <span className="pill">{build.visibility === 'private' ? 'Private' : 'Public'}</span>
               {build.status === 'done' && <span className="pill">Done</span>}
             </span>
@@ -165,24 +166,25 @@ export default function BuildRoom({ id }: { id: string }) {
             {build.description && <p className="mute" style={{ margin: 0 }}>{build.description}</p>}
           </div>
           <div className="room-actions">
-            {myLive ? <span className="badge ok"><span className="live" /> You&apos;re live here</span>
-              : <button className="btn pri" onClick={goLive}>Go live here <kbd>G</kbd></button>}
-            {!isCrew && <button className="btn" onClick={join}>Join crew <kbd>J</kbd></button>}
+            {myLive ? <span className="badge ok"><span className="live" /> You&apos;re on deck</span>
+              : <button className="btn pri" onClick={goLive}>Go on deck <kbd>G</kbd></button>}
+            {!isCrew && <button className="btn" onClick={join}>Join the crew <kbd>J</kbd></button>}
             <button className="btn" onClick={pick}>Pick it up <kbd>P</kbd></button>
-            <Link className="btn" href={`/b/${id}/replay`}>Replay <kbd>R</kbd></Link>
+            <Link className="btn" href={`/v/${id}/replay`}>Replay <kbd>R</kbd></Link>
             <button className="btn" onClick={copyLink}>Copy link</button>
           </div>
         </div>
 
-        <div className="roster" aria-label="Crew and who’s here">
+        <div className="roster" aria-label="The crew, and who’s aboard">
           {roster.map((uid) => {
             const p = people(uid);
             const isHere = hereIds.has(uid), isLive = liveIds.has(uid);
             return (
               <Link key={uid} href={p.handle ? `/u/${p.handle}` : '#'} className={`rmate t${tones(uid) % 4} ${isHere ? 'here' : ''} ${isLive ? 'live' : ''}`}
-                title={`${p.name}${isLive ? ' · live' : isHere ? ' · here' : ' · away'}`}>
+                title={`${p.name}${captain === uid ? ' · Captain' : ''}${isLive ? ' · on deck' : isHere ? ' · aboard' : ' · ashore'}`}>
                 <Avatar p={p} size={40} />
-                {isLive && <span className="rmate-tag">LIVE</span>}
+                {isLive && <span className="rmate-tag">ON DECK</span>}
+                {captain === uid && <span className="rmate-cap" title="Captain" aria-label="Captain">⚓</span>}
                 <span className="rmate-name">{uid === me?.id ? 'You' : p.name.split(' ')[0]}</span>
               </Link>
             );
@@ -197,7 +199,7 @@ export default function BuildRoom({ id }: { id: string }) {
               <button role="tab" aria-selected={tab === 'arts'} onClick={() => setTab('arts')}>Artifacts {files.length} <kbd>A</kbd></button>
               <button role="tab" aria-selected={tab === 'note'} onClick={() => setTab('note')}>Where it stands <kbd>W</kbd></button>
             </div>
-            <span className="lbl">{sessions.length} {sessions.length === 1 ? 'chapter' : 'chapters'} · {crew.length} crew</span>
+            <span className="lbl">{sessions.length} {sessions.length === 1 ? 'voyage' : 'voyages'} · {crew.length} crew</span>
           </div>
           {live.some((s) => prompts.some((p) => p.session_id === s.id && p.status === 'working')) && <div className="run" />}
 
@@ -206,7 +208,7 @@ export default function BuildRoom({ id }: { id: string }) {
               {prompts.length === 0 && (
                 <div className="empty" style={{ minHeight: 200 }}>
                   <h2>Nothing yet</h2>
-                  <p>{isCrew ? 'Go live here (G) and prompt Claude as usual. Your crew’s prompts land in this same feed.' : 'When the crew starts prompting, it shows up here.'}</p>
+                  <p>{isCrew ? 'Go on deck (G) and prompt Claude as usual. Everyone on deck lands in this same feed.' : 'When the crew starts prompting, it shows up here.'}</p>
                 </div>
               )}
               {prompts.map((p, k) => {
@@ -218,7 +220,7 @@ export default function BuildRoom({ id }: { id: string }) {
                 return (
                   <Fragment key={p.id}>
                     {newChapter && k === prompts.findIndex((x) => x.session_id === p.session_id) && s && (
-                      <div className="chapter"><span className="lbl">{who.name} · {s.title} · {ago(s.started_at)}</span></div>
+                      <div className="chapter"><span className="lbl">{who.name} set out · {s.title} · {ago(s.started_at)}</span></div>
                     )}
                     <Entry p={p} tone={tones(s?.builder_id ?? '')}
                       by={fresh ? <><Avatar p={who} size={20} /> <b>{s?.builder_id === me?.id ? 'You' : who.name}</b></> : undefined} />
@@ -234,7 +236,7 @@ export default function BuildRoom({ id }: { id: string }) {
               sub={(a) => people(bySession.get(a.session_id)?.builder_id).name}
               onPublish={isCrew ? (a) => modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={build.visibility === 'private'} />) : undefined}
               onPublishLink={isCrew ? () => modal(<PublishForm sessionId={myLive?.id ?? null} defaultPrivate={build.visibility === 'private'} />) : undefined}
-              empty="Files Claude writes in any chapter of this Build show up here."
+              empty="Files Claude writes on any voyage of this Vessel show up here."
             />
           )}
           {tab === 'note' && <Note build={build} canEdit={isCrew} />}
@@ -245,9 +247,9 @@ export default function BuildRoom({ id }: { id: string }) {
             </div>
           )}
         </div>
-        {myLive && <p className="note" style={{ margin: 0 }}>You&apos;re live as <span className={`toneword t${myTone % 4}`}>this color</span>. End from the Build page (<kbd>3</kbd> then <kbd>E</kbd>) or the ferry menu.</p>}
+        {myLive && <p className="note" style={{ margin: 0 }}>You&apos;re on deck in <span className={`toneword t${myTone % 4}`}>this color</span>. Leave the deck from your Fleet (<kbd>3</kbd> then <kbd>E</kbd>) or the tug menu.</p>}
       </section>
-      <ChatRail target={{ build_id: id }} chat={chat} canUse={!!myLive} canSuggest title="Room chat" />
+      <ChatRail target={{ build_id: id }} chat={chat} canUse={!!myLive} canSuggest title="Crew chat" />
     </div>
   );
 }

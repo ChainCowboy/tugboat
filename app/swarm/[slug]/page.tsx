@@ -1,6 +1,6 @@
-import SwarmPage from '@/components/SwarmPage';
+import { redirect } from 'next/navigation';
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  return <SwarmPage slug={decodeURIComponent(slug).toLowerCase()} />;
+  redirect(`/crews/${encodeURIComponent(slug)}`);
 }

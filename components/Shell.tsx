@@ -8,22 +8,24 @@ import { Avatar, useKeys, useMe, useUI } from './ui';
 
 const NAV = [
   { href: '/', label: 'Explore', key: '1' },
-  { href: '/swarm', label: 'Swarm', key: '2' },
-  { href: '/build', label: 'Build', key: '3' },
+  { href: '/crews', label: 'Crews', key: '2' },
+  { href: '/fleet', label: 'Fleet', key: '3' },
 ];
 
 const HINTS: Record<string, [string, string][]> = {
-  explore: [['← →', 'browse streams'], ['Enter', 'drop in'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
-  watch: [['N', 'next build'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
-  build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to publish'], ['E', 'end session'], ['F', 'feed'], ['?', 'all shortcuts']],
-  swarm: [['a–z', 'open a Swarm'], ['N', 'start a Swarm'], ['?', 'all shortcuts']],
-  other: [['1', 'explore'], ['2', 'swarm'], ['3', 'build'], ['4', 'you'], ['?', 'all shortcuts']],
+  explore: [['← →', 'browse streams'], ['Enter', 'board'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
+  watch: [['N', 'next vessel'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
+  build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to publish'], ['E', 'leave the deck'], ['F', 'feed'], ['?', 'all shortcuts']],
+  vessel: [['G', 'go on deck'], ['J', 'join the crew'], ['P', 'pick it up'], ['R', 'replay'], ['W', 'where it stands'], ['?', 'all shortcuts']],
+  swarm: [['a–z', 'open a Crew'], ['N', 'start a Crew'], ['?', 'all shortcuts']],
+  other: [['1', 'explore'], ['2', 'crews'], ['3', 'fleet'], ['4', 'you'], ['?', 'all shortcuts']],
 };
 
 export const SHORTCUTS: [string, string][] = [
-  ['1 2 3 4', 'Explore, Swarm, Build, your profile'],
-  ['← → / Enter', 'Explore: browse live streams, drop into one'],
-  ['N or →', 'In a stream: next live build'],
+  ['1 2 3 4', 'Explore, Crews, your Fleet, your profile'],
+  ['← → / Enter', 'Explore: browse who’s on deck, board one'],
+  ['G / J / P / R', 'On a Vessel: go on deck, join the crew, pick it up, replay'],
+  ['N or →', 'In a stream: next vessel on the water'],
   ['F / A', 'Feed or Artifacts'],
   ['[ / ]', 'Previous or next file'],
   ['P', 'Preview an HTML artifact'],
@@ -32,30 +34,22 @@ export const SHORTCUTS: [string, string][] = [
   ['/', 'Jump to chat'],
   ['S', 'Suggest a prompt (in a stream) · Star (on an artifact)'],
   ['F', 'Follow (on a profile)'],
-  ['a–z / N', 'Swarms: open one, or start a new one'],
-  ['I', 'Invite someone (on a Swarm)'],
+  ['a–z / N', 'Crews: open one, or start a new one'],
+  ['I', 'Invite someone (on a Crew)'],
   ['E', 'Edit your profile'],
   ['Enter / Esc', 'Send message / leave the box or go back'],
-  ['U', 'Use newest suggestion (Build)'],
-  ['E', 'End your session (Build)'],
+  ['U', 'Use newest suggestion (Fleet, while on deck)'],
+  ['E', 'Leave the deck (Fleet)'],
   ['M', 'Sound on or off'],
   ['H', 'Listen along: play the builder’s Spotify song in yours (needs the Mac helper)'],
-  ['⌃⌥L / ⌃⌥D', 'Mac helper: go live or end / go dark'],
+  ['⌃⌥L / ⌃⌥D', 'Mac helper: go on deck or leave / go dark'],
   ['?', 'This list'],
 ];
 
 export function Brand() {
-  // A neon-tube tugboat under an eight-point star: original drawing, in the sign's colors.
-  return (
-    <svg width="30" height="30" viewBox="0 0 32 32" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M24 3.5v6M21 6.5h6M22 4.5l4 4M26 4.5l-4 4" stroke="var(--gold)" strokeWidth="1.4" />
-      <path d="M3 20h26l-3.5 6h-19z" stroke="var(--acc)" strokeWidth="1.8" />
-      <path d="M9 20v-7h10v7" stroke="var(--blue)" strokeWidth="1.8" />
-      <path d="M12 13V9h4v4" stroke="var(--blue)" strokeWidth="1.8" />
-      <circle cx="12.5" cy="16.5" r="1.1" fill="var(--bulb)" />
-      <circle cx="16" cy="16.5" r="1.1" fill="var(--bulb)" />
-    </svg>
-  );
+  // The pixel tug: an original drawing (public/art/tug.svg), always shown at whole-pixel scale.
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className="tug" src="/art/tug.svg" width={32} height={24} alt="" />;
 }
 
 export default function Shell({ children }: { children: ReactNode }) {
@@ -84,12 +78,12 @@ export default function Shell({ children }: { children: ReactNode }) {
     );
 
   useKeys(
-    { m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/swarm'), '3': () => router.push('/build'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
+    { m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/crews'), '3': () => router.push('/fleet'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
     [router, me?.handle],
   );
 
   if (bare) return <>{children}</>;
-  const area = path === '/' ? 'explore' : path.startsWith('/s/') ? 'watch' : path.startsWith('/build') ? 'build' : path.startsWith('/swarm') ? 'swarm' : 'other';
+  const area = path === '/' ? 'explore' : path.startsWith('/s/') ? 'watch' : path.startsWith('/fleet') ? 'build' : path.startsWith('/v/') ? 'vessel' : path.startsWith('/crews') ? 'swarm' : 'other';
   const current = (href: string) => (href === '/' ? path === '/' || path.startsWith('/s/') || path.startsWith('/a/') : path.startsWith(href));
   const mine = !!me?.handle && path === `/u/${me.handle}`;
 

@@ -1,5 +1,6 @@
-import SwarmList from '@/components/SwarmList';
+import { redirect } from 'next/navigation';
 
+// Swarms are Crews now.
 export default function Page() {
-  return <SwarmList />;
+  redirect('/crews');
 }

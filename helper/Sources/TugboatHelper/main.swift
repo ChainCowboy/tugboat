@@ -347,6 +347,29 @@ func extractReply(_ texts: [String], prompt: String) -> (text: String, model: St
   return (lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), model, activity)
 }
 
+// MARK: - Menu bar icon: a pixel tug (template image, so macOS tints it for light and dark menu bars)
+
+func tugIcon() -> NSImage {
+  // 18×18 grid, origin bottom-left. Each pair is (x, y, w, h) in pixels.
+  let px: [(Int, Int, Int, Int)] = [
+    (1, 4, 16, 2), (2, 3, 14, 1), (3, 2, 12, 1),      // hull
+    (5, 6, 7, 4), (6, 10, 5, 1),                       // wheelhouse
+    (12, 6, 2, 6), (12, 12, 2, 1),                     // stack
+    (0, 6, 2, 1), (16, 6, 2, 1),                       // fenders
+  ]
+  let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+    NSColor.black.setFill()
+    for (x, y, w, h) in px { NSRect(x: x, y: y, width: w, height: h).fill() }
+    NSColor.clear.setFill()
+    // windows
+    for x in [6, 9] { NSRect(x: x, y: 7, width: 2, height: 2).fill(using: .clear) }
+    return true
+  }
+  img.isTemplate = true
+  img.accessibilityDescription = "Tugboat"
+  return img
+}
+
 // MARK: - Global hotkeys ⌃⌥D (go dark) and ⌃⌥L (go live / end). No extra permission needed.
 
 var onHotKey: ((UInt32) -> Void)?
@@ -690,7 +713,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   }
 
   @objc func installUpdate() {
-    guard !live else { alert("Updates install when you're not live. End your session, or it'll update on its own later."); return }
+    guard !live else { alert("Updates install when you're not on deck. Leave the deck, or it'll update on its own later."); return }
     updater.install { [weak self] msg in if let m = msg { self?.alert("Couldn't update Tugboat Helper: \(m).") } }
   }
 
@@ -743,7 +766,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   @objc func askForCode() {
     let a = NSAlert()
     a.messageText = "Connect to Tugboat"
-    a.informativeText = "On the Tugboat site, open Build and press Connect this Mac. If the button didn't open this app, type the code it shows."
+    a.informativeText = "On the Tugboat site, open your Fleet (3) and press Connect this Mac. If the button didn't open this app, type the code it shows."
     let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
     field.placeholderString = "ABCD-EFGH"
     a.accessoryView = field
@@ -768,7 +791,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       let handle = (r?["handle"] as? String).map { " (@\($0))" } ?? ""
       let a = NSAlert()
       a.messageText = "Connect this Mac as \(name)\(handle)?"
-      a.informativeText = "When you go live, what you do in Claude streams to Tugboat under this name. If this isn't you, press Cancel."
+      a.informativeText = "When you go on deck, what you do in Claude streams to Tugboat under this name. If this isn't you, press Cancel."
         + (self.sender.cfg != nil ? "\n\nThis replaces the account this Mac is connected to now." : "")
       a.addButton(withTitle: "Connect")
       a.addButton(withTitle: "Cancel")
@@ -777,13 +800,13 @@ final class Helper: NSObject, NSApplicationDelegate {
       let label = (Host.current().localizedName ?? "Mac").prefix(60)
       postJSON(url, ["event": "pair", "code": code, "confirm": true, "label": "Mac helper: \(label)"]) { r in
         guard let key = r?["key"] as? String, key.hasPrefix("tug_") else {
-          self.alert("That code expired or was already used. Make a new one on the Build page.")
+          self.alert("That code expired or was already used. Make a new one on your Fleet page.")
           return
         }
         saveConfig(url: url, key: key, site: DEFAULT_SITE)
         Log.note("paired")
         self.ping()
-        self.alert("Connected. Press ⌃⌥L (or Go live in the ferry menu) when you're ready to stream."
+        self.alert("Connected. Press ⌃⌥L (or Go on deck in the tug menu) when you're ready."
           + (self.trusted ? "" : "\n\nOne more step: allow Tugboat Helper under Accessibility in System Settings, so it can read the Claude window."))
         if !self.trusted { self.openAccessibility() }
       }
@@ -812,23 +835,23 @@ final class Helper: NSObject, NSApplicationDelegate {
 
   @objc func goLive() {
     let a = NSAlert()
-    a.messageText = "Go live on Tugboat"
-    a.informativeText = "Start a new Build or continue one. Your crew sees you in its Build room."
+    a.messageText = "Go on deck"
+    a.informativeText = "Launch a new Vessel or board one of yours. Everyone aboard sees you on deck."
     let which = NSPopUpButton(frame: NSRect(x: 0, y: 60, width: 300, height: 26), pullsDown: false)
-    which.addItem(withTitle: "Start a new Build")
-    for b in builds { which.addItem(withTitle: "Continue: \(b.title.prefix(40))\(b.visibility == "private" ? " (private)" : "")") }
+    which.addItem(withTitle: "Launch a new Vessel")
+    for b in builds { which.addItem(withTitle: "Board: \(b.title.prefix(40))\(b.visibility == "private" ? " (private)" : "")") }
     let field = NSTextField(frame: NSRect(x: 0, y: 30, width: 300, height: 24))
     field.placeholderString = "A Slack bot that summarizes our standups"
     field.stringValue = trusted ? claudeTitle() : ""
     let who = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26), pullsDown: false)
-    who.addItem(withTitle: "Public: anyone at the company can watch and join")
-    for s in swarms { who.addItem(withTitle: "Private: only \(s.name)") }
+    who.addItem(withTitle: "Public: anyone at the company can board")
+    for s in swarms { who.addItem(withTitle: "Private: only the \(s.name) crew") }
     let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 88))
     box.addSubview(which)
     box.addSubview(field)
     box.addSubview(who)
     a.accessoryView = box
-    a.addButton(withTitle: "Go live")
+    a.addButton(withTitle: "Go on deck")
     a.addButton(withTitle: "Cancel")
     a.window.initialFirstResponder = field
     NSApp.activate(ignoringOtherApps: true)
@@ -846,7 +869,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     sender.post(body) { [weak self] r in
       guard let self = self else { return }
       guard (r?["live"] as? Bool) == true else {
-        self.alert((r?["error"] as? String).map { "Tugboat says: \($0)" } ?? "Couldn't go live. Check your connection and try again.")
+        self.alert((r?["error"] as? String).map { "Tugboat says: \($0)" } ?? "Couldn't go on deck. Check your connection and try again.")
         return
       }
       self.live = true
@@ -861,9 +884,9 @@ final class Helper: NSObject, NSApplicationDelegate {
 
   @objc func endSession() {
     let a = NSAlert()
-    a.messageText = "End your session?"
+    a.messageText = "Leave the deck?"
     a.informativeText = "Claude keeps working as normal; Tugboat just stops showing it."
-    a.addButton(withTitle: "End session")
+    a.addButton(withTitle: "Leave the deck")
     a.addButton(withTitle: "Keep going")
     NSApp.activate(ignoringOtherApps: true)
     guard a.runModal() == .alertFirstButtonReturn else { return }
@@ -936,13 +959,13 @@ final class Helper: NSObject, NSApplicationDelegate {
     let badge: String
     if sender.cfg == nil { state = "Not connected to Tugboat yet"; badge = "!" }
     else if !trusted { state = "Needs Accessibility permission"; badge = "!" }
-    else if !live { state = "Not live: nothing is shown"; badge = "" }
-    else if paused { state = "Live, but paused here"; badge = "PAUSED" }
-    else if dark { state = "Live and DARK: typing hidden"; badge = "DARK" }
-    else { state = "Live: typing and replies stream as you work"; badge = "LIVE" }
+    else if !live { state = "Ashore: nothing is shown"; badge = "" }
+    else if paused { state = "On deck, but paused here"; badge = "PAUSED" }
+    else if dark { state = "On deck and DARK: typing hidden"; badge = "DARK" }
+    else { state = "On deck: typing and replies stream as you work"; badge = "ON DECK" }
 
     if let b = status.button {
-      b.image = NSImage(systemSymbolName: "ferry", accessibilityDescription: "Tugboat")
+      b.image = tugIcon()
       b.imagePosition = .imageLeading
       b.title = badge.isEmpty ? "" : " " + badge
     }
@@ -967,14 +990,14 @@ final class Helper: NSObject, NSApplicationDelegate {
       c.target = self
       m.addItem(c)
     } else if live {
-      let o = NSMenuItem(title: buildId != nil ? "Open the Build room" : "Open my stream", action: #selector(openStream), keyEquivalent: "")
+      let o = NSMenuItem(title: buildId != nil ? "Open my Vessel" : "Open my stream", action: #selector(openStream), keyEquivalent: "")
       o.target = self
       m.addItem(o)
-      let e = NSMenuItem(title: "End session (⌃⌥L)", action: #selector(endSession), keyEquivalent: "")
+      let e = NSMenuItem(title: "Leave the deck (⌃⌥L)", action: #selector(endSession), keyEquivalent: "")
       e.target = self
       m.addItem(e)
     } else {
-      let g = NSMenuItem(title: "Go live… (⌃⌥L)", action: #selector(goLive), keyEquivalent: "")
+      let g = NSMenuItem(title: "Go on deck… (⌃⌥L)", action: #selector(goLive), keyEquivalent: "")
       g.target = self
       m.addItem(g)
     }
@@ -996,7 +1019,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       a.target = self
       m.addItem(a)
     }
-    let sm = NSMenuItem(title: "Share my Spotify while live", action: #selector(toggleShareMusic), keyEquivalent: "")
+    let sm = NSMenuItem(title: "Share my Spotify while on deck", action: #selector(toggleShareMusic), keyEquivalent: "")
     sm.target = self
     sm.state = shareMusic ? .on : .off
     m.addItem(sm)
@@ -1006,7 +1029,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       m.addItem(c)
     }
     if let n = updater.available {
-      let u = NSMenuItem(title: live ? "Update ready (installs after you end)" : "Install update (build \(n))", action: #selector(installUpdate), keyEquivalent: "")
+      let u = NSMenuItem(title: live ? "Update ready (installs when you leave the deck)" : "Install update (build \(n))", action: #selector(installUpdate), keyEquivalent: "")
       u.target = self
       m.addItem(u)
     } else {

@@ -31,7 +31,7 @@ const BADGES: Badge[] = [
   { id: 'hot-streak', name: 'Hot Streak', how: 'Published 5 days in a row', icon: 'M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z', color: 'var(--acc)', earned: (s) => s.longest_streak >= 5 },
   { id: 'fast-hands', name: 'Fast Hands', how: 'Measured 90+ words per minute', icon: 'M13 2L4 14h7l-1 8 9-12h-7z', color: 'var(--gold)', earned: (s) => s.wpm_measured && (s.wpm ?? 0) >= 90 },
   { id: 'regular', name: 'Regular', how: '10 live sessions', icon: 'M4 4h16v12H4zM8 20h8M12 16v4', color: 'var(--blue)', earned: (s) => s.sessions >= 10 },
-  { id: 'founder', name: 'Founder', how: 'Started a Human Swarm', icon: 'M12 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM5 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM6 20c0-3 3-5 6-5s6 2 6 5M1 19c0-2 2-4 4-4M23 19c0-2-2-4-4-4', color: 'var(--gold)', earned: (s) => s.swarms_founded >= 1 },
+  { id: 'founder', name: 'Founder', how: 'Started a Crew', icon: 'M12 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM5 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM6 20c0-3 3-5 6-5s6 2 6 5M1 19c0-2 2-4 4-4M23 19c0-2-2-4-4-4', color: 'var(--gold)', earned: (s) => s.swarms_founded >= 1 },
 ];
 
 function Medal({ b, on }: { b: Badge; on: boolean }) {
@@ -166,9 +166,9 @@ export default function Profile({ handle }: { handle: string }) {
         <h2 className="side-h">Achievements</h2>
         <div className="medals">{BADGES.map((b) => <Medal key={b.id} b={b} on={!!stats && b.earned(stats)} />)}</div>
 
-        <h2 className="side-h">Human Swarms</h2>
-        {swarms.length ? <div className="chips">{swarms.map((s) => <Link key={s.slug} className="chip" href={`/swarm/${s.slug}`}>{s.name}</Link>)}</div>
-          : <p className="note">{isMe ? <>Not in a Swarm yet. <Link href="/swarm">Start one</Link>.</> : 'Not in a Swarm yet.'}</p>}
+        <h2 className="side-h">Crews</h2>
+        {swarms.length ? <div className="chips">{swarms.map((s) => <Link key={s.slug} className="chip" href={`/crews/${s.slug}`}>{s.name}</Link>)}</div>
+          : <p className="note">{isMe ? <>Not in a Crew yet. <Link href="/crews">Start one</Link>.</> : 'Not in a Crew yet.'}</p>}
       </aside>
 
       <section className="prof-main">

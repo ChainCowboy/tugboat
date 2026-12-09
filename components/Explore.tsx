@@ -53,13 +53,13 @@ function StreamCard({ s, crew, active, onOpen }: { s: Session; crew: string[]; a
           <span className="stack">{crew.slice(0, 4).map((u) => <Avatar key={u} p={person(u)} size={32} />)}</span>
         ) : <Avatar p={p} size={36} />}
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="kicker"><span className="live" /> {crew.length > 1 ? `Co-op · ${crew.length} live` : 'Live'} · {dur(s.started_at)} · {crew.length > 1 ? crew.map((u) => person(u).name.split(' ')[0]).join(' + ') : p.name}</div>
+          <div className="kicker"><span className="live" /> {crew.length > 1 ? `${crew.length} on deck` : 'On deck'} · {dur(s.started_at)} · {crew.length > 1 ? crew.map((u) => person(u).name.split(' ')[0]).join(' + ') : p.name}</div>
           <h2 className="pv-title">{s.title}</h2>
         </div>
       </header>
       <div className="pv-stats lbl">{s.wpm ?? '—'} wpm · {s.prompt_count} prompts · {prettyModel(s.model)}</div>
       {active ? <LivePreview s={s} /> : <div className="pv-body pv-dim" />}
-      {active && <div className="pv-enter"><kbd>Enter</kbd> drop in</div>}
+      {active && <div className="pv-enter"><kbd>Enter</kbd> board</div>}
     </article>
   );
 }
@@ -68,7 +68,7 @@ export default function Explore() {
   useTick(30000);
   const router = useRouter();
   const pub = useLiveSessions('public');
-  const priv = useLiveSessions('private'); // only the private ones you're in (crew, Swarm or invited)
+  const priv = useLiveSessions('private'); // only the private ones you're in (aboard, your Crew, or invited)
   const live = pub && priv ? [...pub, ...priv].sort((a, b) => b.updated_at.localeCompare(a.updated_at)) : pub;
   const [builds, setBuilds] = useState<BuildCard[] | null>(null);
   const [i, setI] = useState(0);
@@ -94,7 +94,7 @@ export default function Explore() {
   }, []);
   useEffect(() => { if (configured) load(); }, [load]);
 
-  // One card per Build: co-op sessions share a card and open the Build room.
+  // One card per Vessel: crew on deck together share a card, and boarding opens the Vessel.
   const grouped = new Map<string, { s: Session; crew: string[] }>();
   for (const s of live ?? []) {
     const k = s.build_id ?? s.id;
@@ -103,7 +103,7 @@ export default function Explore() {
   }
   const cards = [...grouped.values()];
   const list = cards.map((c) => c.s);
-  const href = (s: Session) => (s.build_id ? `/b/${s.build_id}` : `/s/${s.id}`);
+  const href = (s: Session) => (s.build_id ? `/v/${s.build_id}` : `/s/${s.id}`);
   const idx = Math.min(i, Math.max(0, list.length - 1));
   const go = (n: number) => {
     if (!list.length) return;
@@ -142,13 +142,25 @@ export default function Explore() {
 
   return (
     <main className="explore">
-      <section className="carousel" aria-label="Live streams">
+      <section className="hero">
+        <div>
+          <p className="kicker">{list.length ? <><span className="live" /> {list.length} {list.length === 1 ? 'Vessel' : 'Vessels'} out on the water</> : 'The harbor is quiet'}</p>
+          <h1 className="hero-h">Small boats move <em>big ships.</em></h1>
+          <p className="hero-sub">Watch your teammates build with Claude, live. Board a Vessel, suggest the next prompt, or join the crew and build it together.</p>
+          <div className="hero-actions">
+            {list.length > 0 && <button className="btn pri" onClick={() => router.push(href(list[idx]))}>Board <kbd>Enter</kbd></button>}
+            <Link className="btn" href="/fleet">Launch a Vessel <kbd>3</kbd></Link>
+          </div>
+        </div>
+        <div className="hero-art" role="img" aria-label="A tugboat towing a container ship" />
+      </section>
+      <section className="carousel" aria-label="Who’s on deck">
         {!live ? <div className="empty"><p>Tuning in…</p></div> : list.length === 0 ? (
-          <div className="empty" style={{ minHeight: 360 }}>
-            <span className="flourish">Quiet night on the strip</span>
-            <h2>No one is live right now</h2>
-            <p>Go live from the ferry icon in your menu bar, or from Build.</p>
-            <Link className="btn pri" href="/build">Start building <kbd>3</kbd></Link>
+          <div className="empty harbor" style={{ minHeight: 360 }}>
+            <span className="flourish">Calm seas this morning</span>
+            <h2>No one is on deck right now</h2>
+            <p>Go on deck from the tug in your menu bar (⌃⌥L), or from your Fleet.</p>
+            <Link className="btn pri" href="/fleet">Launch a Vessel <kbd>3</kbd></Link>
           </div>
         ) : (
           <>
@@ -165,14 +177,14 @@ export default function Explore() {
       </section>
 
       <section className="band">
-        <h2 className="band-h">Builds you can join</h2>
-        {builds && builds.length === 0 && <p className="note">No Builds yet. Start one from Build (3): it gets a room your crew can work in together.</p>}
+        <h2 className="band-h">Vessels you can board</h2>
+        {builds && builds.length === 0 && <p className="note">No Vessels yet. Launch one from your Fleet (3) and your crew can come aboard and build it with you.</p>}
         <div className="art-grid">
           {(builds ?? []).map((b) => {
             const liveHere = (live ?? []).filter((s) => s.build_id === b.id).length;
             return (
-              <Link key={b.id} href={`/b/${b.id}`} className="acard bcard">
-                <span className="acard-kind">{liveHere ? <><span className="live" /> {liveHere > 1 ? `co-op · ${liveHere} live` : 'live now'}</> : `Build · ${ago(b.updated_at)}`}{b.visibility === 'private' ? ' · private' : ''}</span>
+              <Link key={b.id} href={`/v/${b.id}`} className="acard bcard">
+                <span className="acard-kind">{liveHere ? <><span className="live" /> {liveHere > 1 ? `${liveHere} on deck` : 'on deck'}</> : `Vessel · ${ago(b.updated_at)}`}{b.visibility === 'private' ? ' · private' : ''}</span>
                 <span className="acard-title">{b.title}</span>
                 {b.description && <span className="mute acard-path">{b.description}</span>}
                 <span className="acard-foot"><span className="stack">{b.build_members.slice(0, 5).map((m) => <Avatar key={m.user_id} p={people(m.user_id)} size={22} />)}</span><span className="lbl">{b.build_members.length} crew</span></span>
@@ -204,7 +216,7 @@ export default function Explore() {
             <button role="tab" aria-selected={sort === 'recent'} onClick={() => setSort('recent')}>Recent <kbd>R</kbd></button>
           </div>
         </div>
-        {arts && arts.length === 0 && <p className="note">Nothing published yet. Builders publish from the Artifacts tab or the Build page.</p>}
+        {arts && arts.length === 0 && <p className="note">Nothing published yet. Builders publish from the Artifacts tab on any Vessel or stream.</p>}
         <div className="art-grid">
           {shown.map((a) => <ArtifactCard key={a.id} a={a} who={people(a.builder_id)} />)}
         </div>

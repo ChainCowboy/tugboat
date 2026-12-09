@@ -1,6 +1,6 @@
 'use client';
 /**
- * Replays: game film of a session or a whole Build. Each prompt is typed out, Claude works, the answer streams
+ * Replays: game film of a session or a whole Vessel. Each prompt is typed out, Claude works, the answer streams
  * back, and files land when they were written. Long waits are squeezed out so a build plays in minutes.
  */
 import Link from 'next/link';
@@ -123,7 +123,7 @@ export default function Replay({ buildId, sessionId }: { buildId?: string; sessi
       ArrowRight: () => jump((curIdx < 0 ? segs.length : curIdx) + 1),
       ArrowLeft: () => jump((curIdx < 0 ? segs.length : curIdx) - (t - (segs[curIdx]?.start ?? 0) > 1.5 ? 0 : 1)),
       x: () => setSpeed((v) => SPEEDS[(SPEEDS.indexOf(v) + 1) % SPEEDS.length]),
-      Escape: () => router.push(buildId ? `/b/${buildId}` : `/s/${sessionId}`),
+      Escape: () => router.push(buildId ? `/v/${buildId}` : `/s/${sessionId}`),
     },
     [t, total, segs, curIdx],
   );
@@ -139,7 +139,7 @@ export default function Replay({ buildId, sessionId }: { buildId?: string; sessi
   const latest = new Map<string, { a: Artifact; at: number }>();
   for (const f of files) latest.set(f.a.path, f);
   const mmss = (x: number) => `${Math.floor(x / 60)}:${pad2(Math.floor(x % 60))}`;
-  const span = sessions.length ? `${new Date(sessions[0].started_at).toLocaleDateString()} · ${segs.length} prompts · ${sessions.length} ${sessions.length === 1 ? 'session' : 'chapters'}` : '';
+  const span = sessions.length ? `${new Date(sessions[0].started_at).toLocaleDateString()} · ${segs.length} prompts · ${sessions.length} ${sessions.length === 1 ? 'voyage' : 'voyages'}` : '';
 
   return (
     <div className="wrap replay">
@@ -150,7 +150,7 @@ export default function Replay({ buildId, sessionId }: { buildId?: string; sessi
             <h1>{title}</h1>
             <span className="stack">{[...new Set(sessions.map((s) => s.builder_id))].map((u) => <Avatar key={u} p={people(u)} size={24} />)}</span>
           </div>
-          <Link className="btn" href={buildId ? `/b/${buildId}` : `/s/${sessionId}`}>Back <kbd>Esc</kbd></Link>
+          <Link className="btn" href={buildId ? `/v/${buildId}` : `/s/${sessionId}`}>Back <kbd>Esc</kbd></Link>
         </div>
 
         <div className="screen">

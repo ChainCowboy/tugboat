@@ -41,7 +41,7 @@ type ChatTarget = { session_id: string } | { build_id: string };
 
 /**
  * Chat with prompt suggestions. In a session, the builder uses suggestions and everyone else suggests.
- * In a Build room, anyone can suggest, and any crew member who's live can use one.
+ * On a Vessel, anyone aboard can suggest, and anyone on deck can use one.
  */
 export function ChatRail({ target, chat, canUse, canSuggest, title = 'Chat' }: { target: ChatTarget; chat: Chat[]; canUse: boolean; canSuggest: boolean; title?: string }) {
   const me = useMe();
@@ -57,7 +57,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, title = 'Chat' }: {
   const use = async (m: Chat) => {
     try { await navigator.clipboard.writeText(m.body); } catch { /* clipboard may be blocked */ }
     const { error } = await sb().rpc('use_suggestion', { p_message_id: m.id });
-    toast(error ? (error.message.includes('go live') ? 'Go live in this Build to use suggestions' : 'Could not mark it used') : `Copied. Paste it into Claude. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist once you send it.'}`);
+    toast(error ? (error.message.includes('go live') ? 'Go on deck on this Vessel to use suggestions' : 'Could not mark it used') : `Copied. Paste it into Claude. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist once you send it.'}`);
   };
   useKeys(
     {
@@ -221,13 +221,13 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 240 }}>
             <span className="kicker">
-              {s.live ? <><span className="live" /> {mode === 'build' ? "You're live" : 'Live'} · {dur(s.started_at)}</> : <>Ended {ago(s.updated_at)}</>}
+              {s.live ? <><span className="live" /> {mode === 'build' ? "You're on deck" : 'On deck'} · {dur(s.started_at)}</> : <>Ended {ago(s.updated_at)}</>}
               <span className="pill">{s.visibility === 'private' ? 'Private' : 'Public'}</span>
               {s.dark && <span className="pill dark">Dark: typing hidden</span>}
             </span>
             <h1>{s.title}</h1>
             <span className="mute">{name(s.builder_id)}</span>
-            {s.build_id && <> · <a href={`/b/${s.build_id}`} className="rt-link">Open the Build room</a></>}
+            {s.build_id && <> · <a href={`/v/${s.build_id}`} className="rt-link">Board the Vessel</a></>}
             {!s.live && <> · <a href={`/s/${id}/replay`} className="rt-link">Watch the replay</a></>}
           </div>
           {actions}

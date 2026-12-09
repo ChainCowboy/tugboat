@@ -26,7 +26,8 @@ export default function Login() {
     <main className="empty" style={{ minHeight: '100vh' }}>
       <span className="flourish">Welcome aboard</span>
       <div className="brand" style={{ fontSize: 'clamp(40px, 8vw, 72px)', gap: 16 }}><Brand />Tugboat</div>
-      <p style={{ maxWidth: 440 }}>Watch teammates build with Claude, suggest the next prompt, and star what they publish.</p>
+      <p className="hero-h" style={{ fontSize: 'clamp(24px, 3.4vw, 34px)', margin: 0 }}>Small boats move <em>big ships.</em></p>
+      <p style={{ maxWidth: 460, margin: 0 }}>Watch your teammates build with Claude, live. Board a Vessel, suggest the next prompt, or join the crew and build it together.</p>
       <button className="btn pri" onClick={go} disabled={busy}>{busy ? 'Opening Google…' : 'Sign in with Google'}</button>
       {err && <p style={{ color: 'var(--acc)' }}>Sign-in failed: {err}</p>}
     </main>

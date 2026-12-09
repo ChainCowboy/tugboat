@@ -8,7 +8,8 @@ import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './
 
 type Swarm = { id: string; slug: string; name: string; description: string | null; created_by: string };
 type Member = { user_id: string; role: 'owner' | 'member' };
-type Live = { id: string; title: string; builder_id: string; started_at: string; visibility: string; prompt_count: number };
+type Live = { id: string; title: string; builder_id: string; started_at: string; visibility: string; prompt_count: number; build_id: string | null };
+type Vessel = { id: string; title: string; visibility: string; updated_at: string; created_by: string };
 type Builder = { user_id: string; display_name: string; handle: string; published: number; stars: number };
 type Assister = { user_id: string; display_name: string; handle: string; assists: number; points: number };
 
@@ -22,7 +23,8 @@ export default function SwarmPage({ slug }: { slug: string }) {
   const [pubs, setPubs] = useState<PublishedRow[]>([]);
   const [builders, setBuilders] = useState<Builder[]>([]);
   const [assisters, setAssisters] = useState<Assister[]>([]);
-  const people = usePeople([...members.map((m) => m.user_id), ...live.map((l) => l.builder_id)]);
+  const [fleet, setFleet] = useState<Vessel[]>([]);
+  const people = usePeople([...members.map((m) => m.user_id), ...live.map((l) => l.builder_id), ...fleet.map((b) => b.created_by)]);
 
   const load = useCallback(async () => {
     const db = sb();
@@ -33,10 +35,13 @@ export default function SwarmPage({ slug }: { slug: string }) {
     const ids = ((m as Member[]) ?? []).map((x) => x.user_id);
     setMembers((m as Member[]) ?? []);
     const [l, p, b, a] = await Promise.all([
-      db.from('sessions').select('id, title, builder_id, started_at, visibility, prompt_count').eq('live', true).in('builder_id', ids).order('started_at', { ascending: false }),
+      db.from('sessions').select('id, title, builder_id, started_at, visibility, prompt_count, build_id').eq('live', true).in('builder_id', ids).order('started_at', { ascending: false }),
       db.from('published').select('id, builder_id, title, kind, path, language, created_at, stars(count)').in('builder_id', ids).order('created_at', { ascending: false }).limit(12),
       db.rpc('leaderboard_builders', { p_swarm: s.id }),
       db.rpc('leaderboard_assists', { p_swarm: s.id }),
+      // The Crew's Fleet: Vessels private to this Crew, and open Vessels captained by its members.
+      db.from('builds').select('id, title, visibility, updated_at, created_by').or(`swarm_id.eq.${s.id},created_by.in.(${ids.join(',') || '00000000-0000-0000-0000-000000000000'})`).eq('status', 'open').order('updated_at', { ascending: false }).limit(12)
+        .then((r) => setFleet((r.data as Vessel[]) ?? [])),
     ]);
     setLive((l.data as Live[]) ?? []);
     setPubs((p.data as unknown as PublishedRow[]) ?? []);
@@ -53,17 +58,17 @@ export default function SwarmPage({ slug }: { slug: string }) {
     toast(`Left ${sw.name}`);
     router.push('/swarm');
   };
-  useKeys({ i: () => mine && invite(), Enter: () => live[0] && router.push(`/s/${live[0].id}`) }, [mine, sw, live]);
+  useKeys({ i: () => mine && invite(), Enter: () => live[0] && router.push(live[0].build_id ? `/v/${live[0].build_id}` : `/s/${live[0].id}`) }, [mine, sw, live]);
 
   if (!configured) return <NotConfigured />;
   if (sw === undefined) return <div className="empty"><p>Loading…</p></div>;
-  if (!sw) return <div className="empty"><h2>No Swarm by that name</h2><p><Link href="/swarm">See your Swarms</Link></p></div>;
+  if (!sw) return <div className="empty"><h2>No Crew by that name</h2><p><Link href="/crews">See your Crews</Link></p></div>;
 
   return (
     <main className="page">
       <div className="band-row">
         <div>
-          <span className="flourish">Human Swarm</span>
+          <span className="flourish">Crew</span>
           <h1 style={{ margin: 0 }}>{sw.name}</h1>
           {sw.description && <p className="mute" style={{ margin: '4px 0 0' }}>{sw.description}</p>}
         </div>
@@ -83,18 +88,34 @@ export default function SwarmPage({ slug }: { slug: string }) {
             <Link key={m.user_id} href={p.handle ? `/u/${p.handle}` : '#'} className="face">
               <span className={`ring ${isLive ? 'r0' : 'r3'}`}><Avatar p={p} size={56} /></span>
               <span className="face-name">{p.name}</span>
-              <span className="lbl">{isLive ? <span style={{ color: 'var(--acc)' }}>live now</span> : m.role === 'owner' ? 'founder' : 'member'}</span>
+              <span className="lbl">{isLive ? <span style={{ color: 'var(--acc)' }}>on deck</span> : m.role === 'owner' ? 'founder' : 'crew'}</span>
             </Link>
           );
         })}
       </div>
 
-      <h2 className="band-h">Live now</h2>
-      {live.length === 0 ? <p className="note">Nobody in {sw.name} is live.</p> : (
+      <h2 className="band-h">{sw.name}’s Fleet</h2>
+      {fleet.length === 0 ? <p className="note">No Vessels yet. Launch one from your Fleet (3) and make it private to {sw.name}.</p> : (
+        <div className="art-grid">
+          {fleet.map((b) => {
+            const onDeck = live.filter((l) => l.build_id === b.id).length;
+            return (
+              <Link key={b.id} href={`/v/${b.id}`} className="acard bcard">
+                <span className="acard-kind">{onDeck ? <><span className="live" /> {onDeck} on deck</> : `Vessel · ${ago(b.updated_at)}`}{b.visibility === 'private' ? ' · private' : ''}</span>
+                <span className="acard-title">{b.title}</span>
+                <span className="acard-foot"><Avatar p={people(b.created_by)} size={20} /><span className="lbl">Captain {people(b.created_by).name}</span></span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      <h2 className="band-h">On deck now</h2>
+      {live.length === 0 ? <p className="note">Nobody in {sw.name} is on deck.</p> : (
         <ol className="timeline">
           {live.map((l, k) => (
             <li key={l.id}>
-              <Link href={`/s/${l.id}`}>{l.title}</Link>
+              <Link href={l.build_id ? `/v/${l.build_id}` : `/s/${l.id}`}>{l.title}</Link>
               <span className="lbl"> · {people(l.builder_id).name} · {l.prompt_count} prompts · started {ago(l.started_at)}{l.visibility === 'private' ? ' · private' : ''}</span>
               {k === 0 && <span className="lbl"> · <kbd>Enter</kbd></span>}
             </li>
@@ -102,7 +123,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
         </ol>
       )}
 
-      <h2 className="band-h">Published by the Swarm</h2>
+      <h2 className="band-h">Published by the Crew</h2>
       {pubs.length ? <div className="art-grid">{pubs.map((a) => <ArtifactCard key={a.id} a={a} who={people(a.builder_id)} />)}</div>
         : <p className="note">Nothing published yet.</p>}
 
@@ -141,7 +162,7 @@ function InviteForm({ swarm, done }: { swarm: Swarm; done: () => void }) {
     });
   }, [swarm.id, toast]);
 
-  const message = link ? `Join ${swarm.name} on Tugboat, where we watch each other build with Claude: ${link}` : '';
+  const message = link ? `Come aboard: join ${swarm.name} on Tugboat, where we build with Claude together: ${link}` : '';
   const mail = `mailto:${encodeURIComponent(email.trim())}?subject=${encodeURIComponent(`Join ${swarm.name} on Tugboat`)}&body=${encodeURIComponent(message)}`;
   const text = `sms:${phone.replace(/[^0-9+]/g, '')}${/iPhone|iPad|Mac/.test(typeof navigator !== 'undefined' ? navigator.userAgent : '') ? '&' : '?'}body=${encodeURIComponent(message)}`;
   const copy = async () => { try { await navigator.clipboard.writeText(link!); toast('Link copied'); } catch { toast('Select and copy it'); } };
@@ -158,7 +179,7 @@ function InviteForm({ swarm, done }: { swarm: Swarm; done: () => void }) {
   return (
     <div className="form">
       <h3 style={{ margin: 0 }}>Invite to {swarm.name}</h3>
-      <p className="note" style={{ margin: 0 }}>Anyone who opens this link and signs in joins the Swarm. It works for 14 days, for as many people as you send it to.</p>
+      <p className="note" style={{ margin: 0 }}>Anyone who opens this link and signs in joins the Crew. It works for 14 days, for as many people as you send it to.</p>
       <div style={{ display: 'flex', gap: 8 }}>
         <input className="field mono" readOnly value={link ?? 'Making a link…'} onFocus={(e) => e.currentTarget.select()} />
         <button className="btn" disabled={!link} onClick={copy}>Copy</button>
