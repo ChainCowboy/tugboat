@@ -227,6 +227,8 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
             </span>
             <h1>{s.title}</h1>
             <span className="mute">{name(s.builder_id)}</span>
+            {s.build_id && <> · <a href={`/b/${s.build_id}`} className="rt-link">Open the Build room</a></>}
+            {!s.live && <> · <a href={`/s/${id}/replay`} className="rt-link">Watch the replay</a></>}
           </div>
           {actions}
         </div>

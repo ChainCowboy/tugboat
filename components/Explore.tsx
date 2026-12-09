@@ -12,6 +12,7 @@ import RichText, { Inline } from './RichText';
 import { sound } from './sound';
 import { ago, Avatar, dur, NotConfigured, pad2, prettyModel, useKeys, usePeople, useTick } from './ui';
 
+type BuildCard = { id: string; title: string; description: string | null; visibility: string; updated_at: string; build_members: { user_id: string }[] };
 type Builder = { user_id: string; display_name: string; handle: string; published: number; stars: number };
 type Assister = { user_id: string; display_name: string; handle: string; assists: number; points: number };
 export type PublishedRow = {
@@ -42,15 +43,17 @@ function LivePreview({ s }: { s: Session }) {
   );
 }
 
-function StreamCard({ s, active, onOpen }: { s: Session; active: boolean; onOpen: () => void }) {
-  const person = usePeople([s.builder_id]);
+function StreamCard({ s, crew, active, onOpen }: { s: Session; crew: string[]; active: boolean; onOpen: () => void }) {
+  const person = usePeople([s.builder_id, ...crew]);
   const p = person(s.builder_id);
   return (
     <article className={`pv ${active ? 'on' : ''}`} onClick={onOpen} role="button" tabIndex={-1} aria-label={`${p.name}: ${s.title}. Press Enter to watch.`}>
       <header className="pv-head">
-        <Avatar p={p} size={36} />
+        {crew.length > 1 ? (
+          <span className="stack">{crew.slice(0, 4).map((u) => <Avatar key={u} p={person(u)} size={32} />)}</span>
+        ) : <Avatar p={p} size={36} />}
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="kicker"><span className="live" /> Live · {dur(s.started_at)} · {p.name}</div>
+          <div className="kicker"><span className="live" /> {crew.length > 1 ? `Co-op · ${crew.length} live` : 'Live'} · {dur(s.started_at)} · {crew.length > 1 ? crew.map((u) => person(u).name.split(' ')[0]).join(' + ') : p.name}</div>
           <h2 className="pv-title">{s.title}</h2>
         </div>
       </header>
@@ -64,14 +67,17 @@ function StreamCard({ s, active, onOpen }: { s: Session; active: boolean; onOpen
 export default function Explore() {
   useTick(30000);
   const router = useRouter();
-  const live = useLiveSessions('public');
+  const pub = useLiveSessions('public');
+  const priv = useLiveSessions('private'); // only the private ones you're in (crew, Swarm or invited)
+  const live = pub && priv ? [...pub, ...priv].sort((a, b) => b.updated_at.localeCompare(a.updated_at)) : pub;
+  const [builds, setBuilds] = useState<BuildCard[] | null>(null);
   const [i, setI] = useState(0);
   const track = useRef<HTMLDivElement>(null);
   const [builders, setBuilders] = useState<Builder[] | null>(null);
   const [assisters, setAssisters] = useState<Assister[] | null>(null);
   const [arts, setArts] = useState<PublishedRow[] | null>(null);
   const [sort, setSort] = useState<'popular' | 'recent'>('popular');
-  const people = usePeople([...(arts ?? []).map((a) => a.builder_id), ...(builders ?? []).map((b) => b.user_id)]);
+  const people = usePeople([...(arts ?? []).map((a) => a.builder_id), ...(builders ?? []).map((b) => b.user_id), ...(builds ?? []).flatMap((b) => b.build_members.map((m) => m.user_id))]);
 
   const load = useCallback(async () => {
     const db = sb();
@@ -79,6 +85,8 @@ export default function Explore() {
       db.rpc('leaderboard_builders'),
       db.rpc('leaderboard_assists'),
       db.from('published').select('id, builder_id, title, kind, path, language, created_at, stars(count)').order('created_at', { ascending: false }).limit(60),
+      db.from('builds').select('id, title, description, visibility, updated_at, build_members(user_id)').eq('status', 'open').order('updated_at', { ascending: false }).limit(9)
+        .then((r) => setBuilds((r.data as unknown as BuildCard[]) ?? [])),
     ]);
     setBuilders((b.data as Builder[]) ?? []);
     setAssisters((a.data as Assister[]) ?? []);
@@ -86,7 +94,16 @@ export default function Explore() {
   }, []);
   useEffect(() => { if (configured) load(); }, [load]);
 
-  const list = live ?? [];
+  // One card per Build: co-op sessions share a card and open the Build room.
+  const grouped = new Map<string, { s: Session; crew: string[] }>();
+  for (const s of live ?? []) {
+    const k = s.build_id ?? s.id;
+    const g = grouped.get(k);
+    if (g) { if (!g.crew.includes(s.builder_id)) g.crew.push(s.builder_id); } else grouped.set(k, { s, crew: [s.builder_id] });
+  }
+  const cards = [...grouped.values()];
+  const list = cards.map((c) => c.s);
+  const href = (s: Session) => (s.build_id ? `/b/${s.build_id}` : `/s/${s.id}`);
   const idx = Math.min(i, Math.max(0, list.length - 1));
   const go = (n: number) => {
     if (!list.length) return;
@@ -112,7 +129,7 @@ export default function Explore() {
     {
       ArrowRight: () => go(idx + 1),
       ArrowLeft: () => go(idx - 1),
-      Enter: () => list[idx] && router.push(`/s/${list[idx].id}`),
+      Enter: () => list[idx] && router.push(href(list[idx])),
       p: () => setSort('popular'),
       r: () => setSort('recent'),
     },
@@ -136,7 +153,7 @@ export default function Explore() {
         ) : (
           <>
             <div className="track" ref={track} onScroll={onScroll}>
-              {list.map((s, k) => <StreamCard key={s.id} s={s} active={k === idx} onOpen={() => (k === idx ? router.push(`/s/${s.id}`) : go(k))} />)}
+              {cards.map(({ s, crew }, k) => <StreamCard key={s.id} s={s} crew={crew} active={k === idx} onOpen={() => (k === idx ? router.push(href(s)) : go(k))} />)}
             </div>
             <div className="car-nav">
               <button className="btn sm" onClick={() => go(idx - 1)} aria-label="Previous stream"><kbd>←</kbd></button>
@@ -145,6 +162,24 @@ export default function Explore() {
             </div>
           </>
         )}
+      </section>
+
+      <section className="band">
+        <h2 className="band-h">Builds you can join</h2>
+        {builds && builds.length === 0 && <p className="note">No Builds yet. Start one from Build (3): it gets a room your crew can work in together.</p>}
+        <div className="art-grid">
+          {(builds ?? []).map((b) => {
+            const liveHere = (live ?? []).filter((s) => s.build_id === b.id).length;
+            return (
+              <Link key={b.id} href={`/b/${b.id}`} className="acard bcard">
+                <span className="acard-kind">{liveHere ? <><span className="live" /> {liveHere > 1 ? `co-op · ${liveHere} live` : 'live now'}</> : `Build · ${ago(b.updated_at)}`}{b.visibility === 'private' ? ' · private' : ''}</span>
+                <span className="acard-title">{b.title}</span>
+                {b.description && <span className="mute acard-path">{b.description}</span>}
+                <span className="acard-foot"><span className="stack">{b.build_members.slice(0, 5).map((m) => <Avatar key={m.user_id} p={people(m.user_id)} size={22} />)}</span><span className="lbl">{b.build_members.length} crew</span></span>
+              </Link>
+            );
+          })}
+        </div>
       </section>
 
       <section className="band">

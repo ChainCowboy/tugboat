@@ -385,3 +385,17 @@ td.n, th.n { text-align: right; font-family: var(--mono); white-space: nowrap; }
 .pick { max-width: 720px; }
 .pick .pack { max-height: 260px; overflow: auto; white-space: pre-wrap; font-size: 12px; }
 .chip[aria-pressed=true] { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 10px rgba(255,210,63,.3); }
+.stack { display: inline-flex; }
+.stack .avatar + .avatar { margin-left: -8px; }
+.stack .avatar { box-shadow: 0 0 0 2px var(--s1); }
+.bcard .acard-kind { display: inline-flex; gap: 6px; align-items: center; }
+
+/* ---------- Replays ---------- */
+.scrub { display: flex; gap: 12px; align-items: center; }
+.scrub-bar { position: relative; flex: 1; height: 26px; border-radius: 6px; background: var(--s1); border: 1px solid var(--line); cursor: pointer; overflow: hidden; }
+.scrub-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, rgba(255,77,46,.25), rgba(255,77,46,.45)); border-right: 2px solid var(--acc); pointer-events: none; }
+.scrub-bar .tick { position: absolute; top: 4px; bottom: 4px; width: 3px; border-radius: 2px; background: var(--tc, var(--mute)); }
+.scrub-bar .tick.t0 { --tc: var(--t0); } .scrub-bar .tick.t1 { --tc: var(--t1); } .scrub-bar .tick.t2 { --tc: var(--t2); } .scrub-bar .tick.t3 { --tc: var(--t3); }
+.scrub-bar .ftick { position: absolute; bottom: 0; width: 6px; height: 6px; margin-left: -3px; background: var(--gold); transform: rotate(45deg) translateY(3px); }
+.rfile { transition: background .6s; }
+.rfile.fresh { background: rgba(255,210,63,.14); }

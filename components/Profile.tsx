@@ -210,7 +210,7 @@ export default function Profile({ handle }: { handle: string }) {
         <ol className="timeline">
           {sessions.map((s) => (
             <li key={s.id}>
-              <Link href={`/s/${s.id}`}>{s.title}</Link>
+              <Link href={`/s/${s.id}`}>{s.title}</Link>{!s.live && <> · <Link className="lbl" href={`/s/${s.id}/replay`}>replay</Link></>}
               <span className="lbl"> · {s.prompt_count} prompts · {s.live ? <span style={{ color: 'var(--acc)' }}>live now</span> : ago(s.started_at)}{s.visibility === 'private' ? ' · private' : ''}</span>
             </li>
           ))}

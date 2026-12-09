@@ -8,6 +8,7 @@ export type Session = {
   held_count: number; playlist_name: string | null; playlist_url: string | null;
   dark: boolean; wpm_source: 'estimate' | 'keystrokes';
   now_playing: NowPlaying | null; now_playing_at: string | null;
+  build_id: string | null;
 };
 export type NowPlaying = { track: string; name: string; artist: string; playing: boolean; position: number; duration: number };
 export type Prompt = {
