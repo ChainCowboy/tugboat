@@ -94,7 +94,7 @@ export default function PublishedView({ id }: { id: string }) {
             {isHtml && <button className="btn sm" onClick={() => setPreview((v) => !v)}>{preview ? 'Code' : 'Preview'} <kbd>P</kbd></button>}
           </div>
           {isHtml && preview ? (
-            <iframe className="preview" title={`Preview of ${p.title}`} sandbox="allow-scripts" srcDoc={p.content ?? ''} style={{ minHeight: 520 }} />
+            <iframe className="preview" title={`Preview of ${p.title}`} sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock" srcDoc={p.content ?? ''} style={{ minHeight: 520 }} />
           ) : code ? (
             <pre className="code hljs" dangerouslySetInnerHTML={{ __html: code }} />
           ) : (

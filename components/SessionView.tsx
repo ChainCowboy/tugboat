@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sb } from '@/lib/supabase';
 import { useSession, useTyping, type Artifact, type Chat, type Prompt, type Session } from './data';
-import Artifacts, { ArtButton } from './Artifacts';
+import Artifacts, { ArtButton, withoutDupes } from './Artifacts';
 import { sound } from './sound';
 import { PublishForm } from './Publish';
 import RichText, { Inline } from './RichText';
@@ -184,11 +184,12 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => { setTab('feed'); }, [id]);
   // Each artifact shows up in the feed under the prompt that last made or changed it.
+  const arts = useMemo(() => withoutDupes(artifacts), [artifacts]);
   const artsByPrompt = useMemo(() => {
     const m = new Map<number, Artifact[]>();
-    for (const a of artifacts) if (a.last_prompt_n) m.set(a.last_prompt_n, [...(m.get(a.last_prompt_n) ?? []), a]);
+    for (const a of arts) if (a.last_prompt_n) m.set(a.last_prompt_n, [...(m.get(a.last_prompt_n) ?? []), a]);
     return m;
-  }, [artifacts]);
+  }, [arts]);
   const [artFocus, setArtFocus] = useState<{ id: string; at: number } | null>(null);
   const openArt = (a: Artifact) => { setArtFocus({ id: a.id, at: Date.now() }); setTab('arts'); };
   useFeedScroll(log, [prompts.length, prompts.at(-1)?.response, tab], [tab, id]);
@@ -272,7 +273,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
             <div className="stabs" role="tablist">
               <button role="tab" aria-selected={tab === 'feed'} onClick={() => setTab('feed')}>Feed {prompts.length} <kbd>F</kbd></button>
               <button role="tab" aria-selected={tab === 'arts'} className={newArts ? 'pulse' : undefined} onClick={() => setTab('arts')}>
-                Artifacts {artifacts.length}{newArts > 0 && <span className="newdot">+{newArts}</span>} <kbd>A</kbd>
+                Artifacts {arts.length}{newArts > 0 && <span className="newdot">+{newArts}</span>} <kbd>A</kbd>
               </button>
             </div>
             {music}
@@ -288,7 +289,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
             </div>
           ) : (
             <Artifacts
-              items={artifacts}
+              items={arts}
               isFresh={isFresh}
               focus={artFocus}
               onPublish={s.builder_id === me?.id ? (a) => modal(<PublishForm file={a} sessionId={id} defaultPrivate={s.visibility === 'private'} />) : undefined}

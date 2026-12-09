@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
-import Artifacts from './Artifacts';
+import Artifacts, { withoutDupes } from './Artifacts';
 import { useBuild, useRoom, useTyping, type Artifact, type Build, type Crew, type Prompt, type Session } from './data';
 import Todos from './Todos';
 import { MatePanel, useLastAboard, WhileAway } from './FirstMate';
@@ -170,7 +170,7 @@ export default function BuildRoom({ id }: { id: string }) {
   const files = useMemo(() => {
     const seen = new Map<string, Artifact>();
     for (const a of artifacts) if (!seen.has(a.path)) seen.set(a.path, a);
-    return [...seen.values()];
+    return withoutDupes([...seen.values()]);
   }, [artifacts]);
   // Each artifact shows up in the feed under the prompt that last made or changed it.
   const artsByPrompt = useMemo(() => {

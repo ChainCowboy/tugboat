@@ -8,6 +8,15 @@ import { ago, useKeys } from './ui';
 
 /** Lines in a file (none for a claude.ai link). */
 export const artLines = (a: Artifact) => (a.link ? null : a.content ? a.content.replace(/\n$/, '').split('\n').length : 0);
+const slug = (t: string) => t.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/**
+ * The same thing twice (the claude.ai link and the full copy from the Tugboat folder, e.g. "Lighthouse Morse"
+ * and lighthouse-morse.html): keep the full copy, drop the link.
+ */
+export function withoutDupes(items: Artifact[]): Artifact[] {
+  const files = new Set(items.filter((a) => !a.link).map((a) => `${a.session_id}:${slug(a.path.split('/').pop() ?? a.path)}`));
+  return items.filter((a) => !a.link || !files.has(`${a.session_id}:${slug(a.path)}`));
+}
 /** What to call it: a file's name, or a claude.ai artifact's title. */
 export const artName = (a: Artifact) => (a.link ? a.path : a.path.split('/').pop() || a.path);
 const kindOf = (a: Artifact) => (a.link ? 'link' : /\.html?$/i.test(a.path) ? 'html' : /\.(md|markdown)$/i.test(a.path) ? 'md' : 'code');
@@ -153,8 +162,9 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
               <span className="lbl">{ago(cur.updated_at)}{cur.last_prompt_n ? ` · after #${String(cur.last_prompt_n).padStart(2, '0')}` : ''}</span>
             </div>
           ) : preview && kind === 'html' ? (
-            // Sandboxed: scripts may run but cannot reach Tugboat, cookies or the page around it.
-            <iframe className="preview" title={`Preview of ${cur.path}`} sandbox="allow-scripts" srcDoc={cur.content} />
+            // Sandboxed: it runs and you can use it (type, press buttons, submit its forms), but it can't reach
+            // Tugboat, your sign-in, cookies or the page around it.
+            <iframe className="preview" title={`Preview of ${cur.path}`} sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock" srcDoc={cur.content} />
           ) : preview && kind === 'md' ? (
             <div className="amd rich"><RichText text={cur.content} /></div>
           ) : (
