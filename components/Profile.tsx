@@ -79,7 +79,7 @@ export function Calendar({ days }: { days: Day[] }) {
               const d = w[r];
               return d ? (
                 <span key={`${c}-${r}`} className={`cal-c l${level(d)}`} style={{ gridColumn: c + 1, gridRow: r + 1 }}
-                  title={`${new Date(d.day + 'T00:00:00').toDateString()}: ${d.published} published, ${d.prompts} prompts`} />
+                  title={`${new Date(d.day + 'T00:00:00').toDateString()}: ${d.published} launched, ${d.prompts} prompts`} />
               ) : <span key={`${c}-${r}`} style={{ gridColumn: c + 1, gridRow: r + 1 }} />;
             }),
           )}
@@ -190,7 +190,7 @@ export default function Profile({ handle }: { handle: string }) {
         </div>
         {tab === 'published' ? (
           pubs.length ? <div className="art-grid">{pubs.map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div>
-            : <p className="note">{isMe ? <>Nothing launched yet. Open <button className="btn sm" onClick={() => setTab('all')}>Everything Claude made</button>, pick a file and press Publish.</> : 'Nothing published yet.'}</p>
+            : <p className="note">{isMe ? <>Nothing launched yet. Open <button className="btn sm" onClick={() => setTab('all')}>Everything Claude made</button>, pick a file and press Launch.</> : 'Nothing published yet.'}</p>
         ) : (
           <div className="prof-arts">
             <Artifacts
