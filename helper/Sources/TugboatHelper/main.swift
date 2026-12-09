@@ -290,10 +290,11 @@ struct Piece {
   var code: Int?         // the code element it's in, if any
   var row: Int?          // table row
   var cell: Int?         // table cell
-  var level: Int?        // heading level (1–6), when the page says
   var para: Int?         // the block it's in (paragraph, list item, cell…): runs in one block join up
   var item: Int?         // the list item it starts or is in
   var depth = 0          // how deeply nested in lists
+  var style = ""         // "**", "*", "~~" (or a mix) when the run is bold, italic or struck through
+  var cols: Int?         // columns in the table it's in
 }
 
 func axFrame(_ el: AXUIElement) -> CGRect? {
@@ -311,23 +312,24 @@ func readTailPieces(_ web: AXUIElement, marker: String, budget: Int = 25000) -> 
   var joined = ""   // squashed text of the pieces read so far, newest last, capped
   var count = 0
   var found = false
-  struct Ctx { var heading: Int?; var level: Int?; var marker = false; var code: Int?; var row: Int?; var cell: Int?
-               var para: Int?; var item: Int?; var depth = 0; var inList = false }
-  func piece(_ text: String, _ el: AXUIElement, _ c: Ctx) -> Piece {
+  struct Ctx { var heading: Int?; var marker = false; var code: Int?; var row: Int?; var cell: Int?; var cols: Int?
+               var para: Int?; var item: Int?; var depth = 0; var inList = false; var inline = false }
+  func piece(_ text: String, _ el: AXUIElement, _ c: Ctx, style: String = "") -> Piece {
     // Off-screen runs report a squashed, made-up frame (all at the top edge, 1pt tall): treat as unknown.
     var f = axFrame(el)
     if let r = f, r.height < 4 { f = nil }
     return Piece(text: text, frame: f, heading: c.heading, marker: c.marker, code: c.code, row: c.row, cell: c.cell,
-                 level: c.level, para: c.para, item: c.item, depth: c.depth)
+                 para: c.para, item: c.item, depth: c.depth, style: style, cols: c.cols)
   }
-  func walk(_ el: AXUIElement, _ depth: Int, _ ctx: Ctx) -> Bool {
+  func walk(_ el: AXUIElement, _ depth: Int, _ ctx: Ctx, _ knownRole: String? = nil) -> Bool {
     count += 1
     if count > budget { return true }
     if depth > 120 { return false }
-    let role = axRole(el)
+    let role = knownRole ?? axRole(el)
     if role == "AXStaticText" {
       if let v = axString(el, kAXValueAttribute as String), !v.isEmpty {
-        out.append(piece(v, el, ctx))
+        let style = (ctx.code == nil && ctx.heading == nil) ? axStyle(el, v.utf16.count) : ""
+        out.append(piece(v, el, ctx, style: style))
         joined = squash(v) + joined
         if joined.count > 4000 { joined = String(joined.prefix(4000)) }
         if joined.hasPrefix(marker) || squash(v).contains(marker) { found = true; return true }
@@ -335,34 +337,73 @@ func readTailPieces(_ web: AXUIElement, marker: String, budget: Int = 25000) -> 
       return false
     }
     if role == "AXCheckBox" {
-      // A task-list box: its tick is its value.
-      let on = (ax(el, kAXValueAttribute as String) as? NSNumber)?.intValue ?? 0
-      out.append(piece(on != 0 ? "[x] " : "[ ] ", el, ctx))
+      // A task-list box (its tick is its value). Outside a list it's a button, like thumbs up/down.
+      if ctx.item != nil {
+        let on = (ax(el, kAXValueAttribute as String) as? NSNumber)?.intValue ?? 0
+        out.append(piece(on != 0 ? "[x] " : "[ ] ", el, ctx))
+      }
       return false
     }
     var c = ctx
-    let id = Int(bitPattern: CFHash(el))
+    let id = count // unique for this read
     let codeStyle = axString(el, kAXSubroleAttribute as String) == "AXCodeStyleGroup"
-    // Children of a list are its items; everything else that isn't inline (a link, inline code) is a block.
+    // Children of a list are its items. Anything that isn't styling inside a line of text is a block.
     if ctx.inList { c.item = id; c.inList = false }
-    if role != "AXLink" && !codeStyle { c.para = id }
+    if !ctx.inline && role != "AXLink" && !codeStyle { c.para = id }
     switch role {
-    case "AXHeading":
-      c.heading = id
-      c.level = (ax(el, kAXValueAttribute as String) as? NSNumber)?.intValue
+    case "AXHeading": c.heading = id
     case "AXList": c.depth += 1; c.inList = true
     case "AXListMarker": c.marker = true
+    case "AXTable": c.cols = (ax(el, kAXColumnsAttribute as String) as? [AnyObject])?.count
     case "AXRow": c.row = id
     case "AXCell": c.cell = id
     default: break
     }
     if c.code == nil, codeStyle { c.code = id }
-    for ch in axChildren(el).reversed() where walk(ch, depth + 1, c) { return true }
+    var kids = axChildren(el)
+    var roles = kids.map(axRole)
+    if role == "AXTable" {
+      // A table is also listed by column and by header: read it once, row by row.
+      let keep = roles.indices.filter { roles[$0] == "AXRow" }
+      if !keep.isEmpty { kids = keep.map { kids[$0] }; roles = keep.map { roles[$0] } }
+    }
+    // Text sitting directly in here makes this a line of text: groups beside it are bold, italic, links…
+    c.inline = roles.contains("AXStaticText")
+    for k in kids.indices.reversed() where walk(kids[k], depth + 1, c, roles[k]) { return true }
     return false
   }
   _ = walk(web, 0, Ctx())
   Log.note("read conversation: \(count) elements, \(out.count) texts, prompt \(found ? "found" : "not found")")
   return found ? Array(out.reversed()) : nil
+}
+
+/// Bold, italic or struck through, from the run's own text attributes (as Markdown markers).
+func axStyle(_ el: AXUIElement, _ length: Int) -> String {
+  guard length > 0 else { return "" }
+  var range = CFRange(location: 0, length: length)
+  guard let rv = AXValueCreate(.cfRange, &range) else { return "" }
+  var out: CFTypeRef?
+  guard AXUIElementCopyParameterizedAttributeValue(el, kAXAttributedStringForRangeParameterizedAttribute as CFString, rv, &out) == .success,
+        let a = out as? NSAttributedString, a.length > 0 else { return "" }
+  let at = a.attributes(at: 0, effectiveRange: nil)
+  var style = ""
+  if let f = at[NSAttributedString.Key("AXFont")] as? [String: Any], let raw = f["AXFontName"] as? String {
+    let name = raw.lowercased()
+    if ["bold", "semibold", "heavy", "black"].contains(where: { name.contains($0) }) { style += "**" }
+    if name.contains("italic") || name.contains("oblique") { style += "*" }
+  }
+  if let st = at[NSAttributedString.Key("AXStrikethrough")] as? NSNumber, st.boolValue { style = "~~" + style }
+  return style
+}
+
+/// The run's text with its style markers around the words (spaces stay outside).
+func styled(_ p: Piece) -> String {
+  guard !p.style.isEmpty else { return p.text }
+  let core = p.text.trimmingCharacters(in: .whitespaces)
+  guard !core.isEmpty else { return p.text }
+  let lead = String(p.text.prefix(while: { $0 == " " }))
+  let trail = String(p.text.reversed().prefix(while: { $0 == " " }))
+  return lead + p.style + core + String(p.style.reversed()) + trail
 }
 
 func readTail(_ web: AXUIElement, marker: String, budget: Int = 25000) -> [String]? {
@@ -389,8 +430,14 @@ func assemble(_ pieces: [Piece]) -> String {
       var j = i
       while j < pieces.count, pieces[j].code == cid { body += pieces[j].text; j += 1 }
       if body.contains("\n") {
+        // The code block's label ("typescript", "swift") sits just above it: use it as the language.
+        var lang = ""
+        if let a = prev, a.code == nil, a.text.range(of: "^[A-Za-z0-9+#._-]{1,16}$", options: .regularExpression) != nil,
+           md.hasSuffix(a.text) {
+          md.removeLast(a.text.count); lang = a.text.lowercased()
+        }
         breakLine(true)
-        md += "```\n" + body.trimmingCharacters(in: .newlines) + "\n```\n\n"
+        md += "```" + lang + "\n" + body.trimmingCharacters(in: .newlines) + "\n```\n\n"
       } else {
         md += "`" + body + "`"
       }
@@ -412,6 +459,11 @@ func assemble(_ pieces: [Piece]) -> String {
         rows.append(cells.map { $0.trimmingCharacters(in: .whitespaces) })
         _ = rid
       }
+      // If the page didn't mark rows, every cell came out as its own row: regroup by the table's width.
+      if let n = p.cols, n > 1, rows.count >= n, rows.allSatisfy({ $0.count == 1 }) {
+        let cells = rows.map { $0[0] }
+        rows = stride(from: 0, to: cells.count, by: n).map { Array(cells[$0..<min($0 + n, cells.count)]) }
+      }
       if let head = rows.first {
         md += "| " + head.joined(separator: " | ") + " |\n|" + String(repeating: " --- |", count: head.count) + "\n"
         for row in rows.dropFirst() { md += "| " + row.joined(separator: " | ") + " |\n" }
@@ -425,8 +477,7 @@ func assemble(_ pieces: [Piece]) -> String {
       var t = ""
       var j = i
       while j < pieces.count, pieces[j].heading == hid, pieces[j].code == nil { t += pieces[j].text; j += 1 }
-      let lv = min(max(p.level ?? 2, 1), 4)
-      md += String(repeating: "#", count: lv) + " " + t.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n"
+      md += "## " + t.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n"
       prev = pieces[j - 1]; i = j; continue
     }
     if p.marker {
@@ -441,12 +492,14 @@ func assemble(_ pieces: [Piece]) -> String {
       if prev?.marker != true {
         md += String(repeating: "  ", count: max(p.depth - 1, 0)) + "- "
       }
-      md += p.text.drop(while: { $0 == " " })
+      var first = p; first.text = String(p.text.drop(while: { $0 == " " }))
+      md += styled(first)
       prev = p; i += 1; continue
     }
     // Ordinary text: decide how it meets the run before it.
     if let a = prev, !md.isEmpty, !a.marker, let pa = a.para, let pb = p.para, pa == pb {
-      // Same paragraph: the runs are one stretch of text.
+      // Same paragraph: one stretch of text. A soft line break (as in a quote) still needs a space.
+      if let fa = a.frame, let fb = p.frame, fb.minY >= fa.maxY - 2, !md.hasSuffix(" "), !p.text.hasPrefix(" ") { md += " " }
     } else if let a = prev, let it = p.item, a.item == it, a.frame == nil || p.frame == nil {
       if !md.hasSuffix(" ") && !p.text.hasPrefix(" ") { md += " " } // more of the same list item, off screen
     } else if let a = prev, a.item != nil, p.item == nil, !md.isEmpty {
@@ -464,7 +517,7 @@ func assemble(_ pieces: [Piece]) -> String {
         breakLine(a.para != nil && p.para != nil)
       }
     }
-    md += p.text
+    md += styled(p)
     prev = p; i += 1
   }
   return md.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -543,7 +596,7 @@ func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: St
       if let right = columnRight, let f = piece.frame, f.height >= 4, f.minX > right + 30 { continue }
       // Right after "Claude responded:", a short line with no ending punctuation is Claude's summary of
       // what it's doing ("Checking which text the screen shows"), shown above the answer, not part of it.
-      if afterLabel, kept.allSatisfy({ $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }), !s.isEmpty {
+      if afterLabel, piece.heading == nil, kept.allSatisfy({ $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }), !s.isEmpty {
         afterLabel = false
         if s.count < 90, let last = s.last, !".!?:)\"”’`".contains(last) {
           if busy { activity = s }
