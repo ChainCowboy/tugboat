@@ -36,7 +36,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
     setMembers((m as Member[]) ?? []);
     const [l, p, b, a] = await Promise.all([
       db.from('sessions').select('id, title, builder_id, started_at, visibility, prompt_count, build_id').eq('live', true).in('builder_id', ids).order('started_at', { ascending: false }),
-      db.from('published').select('id, builder_id, title, kind, path, language, created_at, stars(count)').in('builder_id', ids).order('created_at', { ascending: false }).limit(12),
+      db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').in('builder_id', ids).order('created_at', { ascending: false }).limit(12),
       db.rpc('leaderboard_builders', { p_swarm: s.id }),
       db.rpc('leaderboard_assists', { p_swarm: s.id }),
       // The Crew's Fleet: Vessels private to this Crew, and open Vessels captained by its members.

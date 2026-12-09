@@ -112,7 +112,7 @@ export default function Profile({ handle }: { handle: string }) {
     const [s, c, pb, se, sw, f, ar] = await Promise.all([
       db.rpc('profile_stats', { p_user: p.id }),
       db.rpc('profile_calendar', { p_user: p.id }),
-      db.from('published').select('id, builder_id, title, kind, path, language, created_at, stars(count)').eq('builder_id', p.id).order('created_at', { ascending: false }).limit(24),
+      db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').eq('builder_id', p.id).order('created_at', { ascending: false }).limit(24),
       db.from('sessions').select('id, title, started_at, prompt_count, live, visibility').eq('builder_id', p.id).order('started_at', { ascending: false }).limit(8),
       db.from('swarm_members').select('swarms(slug, name)').eq('user_id', p.id),
       me ? db.from('follows').select('follower_id').eq('follower_id', me.id).eq('followee_id', p.id).maybeSingle() : Promise.resolve({ data: null }),
@@ -160,7 +160,11 @@ export default function Profile({ handle }: { handle: string }) {
         {isMe ? <button className="btn" style={{ width: '100%', justifyContent: 'center' }} onClick={edit}>Edit profile <kbd>E</kbd></button>
           : <button className={`btn ${following ? '' : 'pri'}`} style={{ width: '100%', justifyContent: 'center' }} onClick={toggleFollow}>{following ? 'Following' : 'Follow'} <kbd>F</kbd></button>}
         {prof.bio && <p className="prof-bio">{prof.bio}</p>}
-        <div className="lbl"><b className="mono" style={{ color: 'var(--ink)' }}>{stats?.followers ?? 0}</b> followers · <b className="mono" style={{ color: 'var(--ink)' }}>{stats?.following ?? 0}</b> following</div>
+        <div className="lbl">
+          <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="followers" />)}><b className="mono">{stats?.followers ?? 0}</b> followers</button>
+          {' · '}
+          <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="following" />)}><b className="mono">{stats?.following ?? 0}</b> following</button>
+        </div>
         {prof.website && <a className="rt-link" href={prof.website} target="_blank" rel="noopener noreferrer">{prof.website.replace(/^https:\/\//, '')}</a>}
 
         <h2 className="side-h">Achievements</h2>
@@ -206,7 +210,7 @@ export default function Profile({ handle }: { handle: string }) {
 
         <Calendar days={days} />
 
-        <h2 className="band-h">Recent sessions</h2>
+        <h2 className="band-h">Recent voyages</h2>
         <ol className="timeline">
           {sessions.map((s) => (
             <li key={s.id}>
@@ -214,7 +218,7 @@ export default function Profile({ handle }: { handle: string }) {
               <span className="lbl"> · {s.prompt_count} prompts · {s.live ? <span style={{ color: 'var(--acc)' }}>live now</span> : ago(s.started_at)}{s.visibility === 'private' ? ' · private' : ''}</span>
             </li>
           ))}
-          {sessions.length === 0 && <li className="note">No sessions yet.</li>}
+          {sessions.length === 0 && <li className="note">No voyages yet.</li>}
         </ol>
       </section>
     </main>
@@ -244,5 +248,46 @@ function EditProfile({ prof, done }: { prof: Prof; done: () => void }) {
       <label>Website <span className="note">optional, https</span><input className="field" maxLength={200} value={site} onChange={(e) => setSite(e.target.value)} /></label>
       <div><button className="btn pri">Save</button></div>
     </form>
+  );
+}
+
+/** Who follows this Captain, or whom they follow. Follow back right from the list. */
+function FollowList({ userId, name, which }: { userId: string; name: string; which: 'followers' | 'following' }) {
+  const me = useMe();
+  const { modal } = useUI();
+  const [ids, setIds] = useState<string[] | null>(null);
+  const [mine, setMine] = useState<Set<string>>(new Set());
+  const people = usePeople(ids ?? []);
+  useEffect(() => {
+    const db = sb();
+    (which === 'followers'
+      ? db.from('follows').select('follower_id').eq('followee_id', userId)
+      : db.from('follows').select('followee_id').eq('follower_id', userId)
+    ).then(({ data }) => setIds(((data ?? []) as Record<string, string>[]).map((r) => r.follower_id ?? r.followee_id)));
+    if (me) db.from('follows').select('followee_id').eq('follower_id', me.id).then(({ data }) => setMine(new Set((data ?? []).map((r) => r.followee_id))));
+  }, [userId, which, me]);
+  const toggle = async (uid: string) => {
+    if (!me) return;
+    if (mine.has(uid)) { await sb().from('follows').delete().eq('follower_id', me.id).eq('followee_id', uid); mine.delete(uid); }
+    else { await sb().from('follows').insert({ follower_id: me.id, followee_id: uid }); mine.add(uid); }
+    setMine(new Set(mine));
+  };
+  return (
+    <div className="form" style={{ minWidth: 320 }}>
+      <h3 style={{ margin: 0 }}>{which === 'followers' ? `Following ${name}` : `${name} follows`}</h3>
+      {ids === null ? <p className="note">Loading…</p> : ids.length === 0 ? <p className="note">{which === 'followers' ? 'No followers yet.' : 'Not following anyone yet.'}</p> : (
+        <ul className="follow-list">
+          {ids.map((uid) => {
+            const p = people(uid);
+            return (
+              <li key={uid}>
+                <a href={p.handle ? `/u/${p.handle}` : '#'} onClick={() => modal(null)}><Avatar p={p} size={28} /> <span>{p.name}</span></a>
+                {me && uid !== me.id && <button className={`btn sm ${mine.has(uid) ? '' : 'pri'}`} onClick={() => toggle(uid)}>{mine.has(uid) ? 'Following' : 'Follow'}</button>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }

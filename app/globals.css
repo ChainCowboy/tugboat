@@ -614,3 +614,13 @@ td.mono:first-child { font: 600 16px var(--display); font-variation-settings: 'S
 .away ul { margin: 0; padding-left: 18px; }
 .nest-mate { font-size: 12px; color: var(--sea); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chart-note.rich ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* Launched cards carry a ship sized by the launch */
+.acard { position: relative; }
+.acard-ship { display: block; width: 100%; max-width: 200px; height: 84px; object-fit: contain; object-position: left bottom; margin: -2px 0 4px; background: linear-gradient(180deg, transparent 60%, rgba(134, 201, 234, .28) 60%); border-radius: 8px; }
+.linkbtn { border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.linkbtn:hover b, .linkbtn:hover { color: var(--sea); }
+.linkbtn b { color: var(--ink); }
+.follow-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; }
+.follow-list li { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.follow-list a { display: inline-flex; gap: 8px; align-items: center; text-decoration: none; color: var(--ink); }

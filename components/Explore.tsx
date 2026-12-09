@@ -10,15 +10,28 @@ import { sb, configured } from '@/lib/supabase';
 import { useLiveSessions, useSession, useTyping, type Session } from './data';
 import RichText, { Inline } from './RichText';
 import { sound } from './sound';
-import { ago, Avatar, dur, NotConfigured, pad2, prettyModel, useKeys, usePeople, useTick } from './ui';
+import { ago, Avatar, dur, NotConfigured, pad2, prettyModel, useKeys, useMe, usePeople, useTick } from './ui';
 
 type BuildCard = { id: string; title: string; description: string | null; visibility: string; updated_at: string; build_members: { user_id: string }[] };
 type Builder = { user_id: string; display_name: string; handle: string; published: number; stars: number };
 type Assister = { user_id: string; display_name: string; handle: string; assists: number; points: number };
 export type PublishedRow = {
   id: string; builder_id: string; title: string; kind: 'file' | 'link'; path: string | null; language: string | null;
-  created_at: string; stars: { count: number }[];
+  created_at: string; stars: { count: number }[]; lines?: number | null;
 };
+
+/** The bigger the launch, the bigger the ship. */
+const SHIPS = [
+  { max: 30, file: 'dinghy', name: 'a dinghy' },
+  { max: 100, file: 'sailboat', name: 'a sailboat' },
+  { max: 300, file: 'tug', name: 'a tugboat' },
+  { max: 800, file: 'ferry', name: 'a ferry' },
+  { max: 2000, file: 'cargo', name: 'a container ship' },
+  { max: Infinity, file: 'liner', name: 'an ocean liner' },
+];
+export function shipFor(lines?: number | null) {
+  return SHIPS.find((x) => (lines ?? 60) < x.max)!; // links (no lines) sail as a sailboat
+}
 
 function LivePreview({ s }: { s: Session }) {
   const { prompts, artifacts } = useSession(s.id);
@@ -71,20 +84,25 @@ export default function Explore() {
   const priv = useLiveSessions('private'); // only the private ones you're in (aboard, your Crew, or invited)
   const live = pub && priv ? [...pub, ...priv].sort((a, b) => b.updated_at.localeCompare(a.updated_at)) : pub;
   const [builds, setBuilds] = useState<BuildCard[] | null>(null);
+  const me = useMe();
+  const [follows, setFollows] = useState<string[]>([]);
+  useEffect(() => {
+    if (me && configured) sb().from('follows').select('followee_id').eq('follower_id', me.id).then(({ data }) => setFollows((data ?? []).map((r) => r.followee_id)));
+  }, [me]);
   const [i, setI] = useState(0);
   const track = useRef<HTMLDivElement>(null);
   const [builders, setBuilders] = useState<Builder[] | null>(null);
   const [assisters, setAssisters] = useState<Assister[] | null>(null);
   const [arts, setArts] = useState<PublishedRow[] | null>(null);
   const [sort, setSort] = useState<'popular' | 'recent'>('popular');
-  const people = usePeople([...(arts ?? []).map((a) => a.builder_id), ...(builders ?? []).map((b) => b.user_id), ...(builds ?? []).flatMap((b) => b.build_members.map((m) => m.user_id))]);
+  const people = usePeople([...follows, ...(arts ?? []).map((a) => a.builder_id), ...(builders ?? []).map((b) => b.user_id), ...(builds ?? []).flatMap((b) => b.build_members.map((m) => m.user_id))]);
 
   const load = useCallback(async () => {
     const db = sb();
     const [b, a, p] = await Promise.all([
       db.rpc('leaderboard_builders'),
       db.rpc('leaderboard_assists'),
-      db.from('published').select('id, builder_id, title, kind, path, language, created_at, stars(count)').order('created_at', { ascending: false }).limit(60),
+      db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').order('created_at', { ascending: false }).limit(60),
       db.from('builds').select('id, title, description, visibility, updated_at, build_members(user_id)').eq('status', 'open').order('updated_at', { ascending: false }).limit(9)
         .then((r) => setBuilds((r.data as unknown as BuildCard[]) ?? [])),
     ]);
@@ -176,6 +194,25 @@ export default function Explore() {
         )}
       </section>
 
+      {follows.length > 0 && (
+        <section className="band">
+          <h2 className="band-h">Captains you follow</h2>
+          <div className="faces">
+            {[...follows].sort((x, y) => Number(list.some((s) => s.builder_id === y)) - Number(list.some((s) => s.builder_id === x))).map((uid) => {
+              const s = list.find((x) => x.builder_id === uid);
+              const p = people(uid);
+              return (
+                <Link key={uid} href={s ? href(s) : p.handle ? `/u/${p.handle}` : '#'} className="face">
+                  <span className={`ring ${s ? 'r0' : 'r3'}`}><Avatar p={p} size={56} /></span>
+                  <span className="face-name">{p.name}</span>
+                  <span className="lbl">{s ? <span style={{ color: 'var(--acc)' }}>on deck · board</span> : 'ashore'}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <section className="band">
         <h2 className="band-h">Vessels you can board</h2>
         {builds && builds.length === 0 && <p className="note">No Vessels yet. Set sail from your Fleet (3) and your crew can come aboard and build it with you.</p>}
@@ -248,7 +285,15 @@ export function ArtifactCard({ a, who }: { a: PublishedRow; who: { name: string;
   const stars = a.stars?.[0]?.count ?? 0;
   return (
     <Link href={`/a/${a.id}`} className="acard">
-      <span className="acard-kind">{a.kind === 'link' ? 'Claude artifact' : (a.language && a.language !== 'plaintext' ? a.language : 'file')}</span>
+      {(() => {
+        const ship = shipFor(a.lines);
+        return (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className={`acard-ship s-${ship.file}`} src={`/art/fleet/${ship.file}.svg`} alt="" width={160} height={96}
+            title={a.lines ? `${a.lines.toLocaleString()} lines: ${ship.name}` : ship.name} />
+        );
+      })()}
+      <span className="acard-kind">{a.kind === 'link' ? 'Claude artifact' : (a.language && a.language !== 'plaintext' ? a.language : 'file')}{a.lines ? ` · ${a.lines.toLocaleString()} lines` : ''}</span>
       <span className="acard-title">{a.title}</span>
       {a.path && <span className="rt-path acard-path">{a.path}</span>}
       <span className="acard-foot"><Avatar p={who} size={20} /> <span>{who.name}</span><span className="lbl">· {ago(a.created_at)}</span><span className="acard-stars">★ {stars}</span></span>

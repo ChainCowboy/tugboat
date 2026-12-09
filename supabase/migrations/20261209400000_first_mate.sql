@@ -35,7 +35,7 @@ as $$
   select exists (select 1 from c);
 $$;
 
--- For the Mac helper: who went on deck since p_since, on a Vessel you crew or in one of your Crews.
+-- For the Mac helper: who went on deck since p_since: on a Vessel you crew, in one of your Crews, or a Captain you follow.
 create or replace function public.deck_alerts(p_user uuid, p_since timestamptz)
 returns table (session_id uuid, build_id uuid, builder text, vessel text, started_at timestamptz)
 language sql
@@ -52,10 +52,13 @@ as $$
     and s.builder_id <> p_user
     and (
       (s.build_id is not null and exists (select 1 from public.build_members m where m.build_id = s.build_id and m.user_id = p_user))
-      or exists (
-        select 1 from public.swarm_members a join public.swarm_members o on o.swarm_id = a.swarm_id
-        where a.user_id = p_user and o.user_id = s.builder_id
-          and (s.visibility = 'public' or (s.build_id is not null and public.user_can_view_build(s.build_id, p_user)))
+      or (
+        -- Captains in one of your Crews, or Captains you follow, on a Vessel you're allowed to see.
+        (exists (
+          select 1 from public.swarm_members a join public.swarm_members o on o.swarm_id = a.swarm_id
+          where a.user_id = p_user and o.user_id = s.builder_id
+        ) or exists (select 1 from public.follows f where f.follower_id = p_user and f.followee_id = s.builder_id))
+        and (s.visibility = 'public' or (s.build_id is not null and public.user_can_view_build(s.build_id, p_user)))
       )
     )
   order by s.started_at
@@ -70,3 +73,7 @@ grant execute on function public.deck_alerts(uuid, timestamptz) to service_role;
 do $$ begin
   alter publication supabase_realtime add table public.mate_entries;
 exception when duplicate_object then null; end $$;
+
+-- Launched artifacts: how big they are (lines), so each card can show a bigger or smaller ship.
+alter table public.published add column if not exists lines int
+  generated always as (case when content is null then null else array_length(string_to_array(content, E'\n'), 1) end) stored;
