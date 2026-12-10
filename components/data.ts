@@ -73,6 +73,19 @@ function mergePrompt<T extends Prompt>(l: T[], row: T, sort: (a: T, b: T) => num
   return upsert(l, row, sort);
 }
 
+/** Ask the open page to re-check now (after you send, pin or use something), not at the next poll. */
+export const poke = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event('tugboat:poke')); };
+/** Replace changed rows (same id) and add new ones, keeping the list's order. */
+function mergeRows<T extends { id: string }>(list: T[], rows: T[], sort: (a: T, b: T) => number): T[] {
+  let changed = false;
+  const byId = new Map(list.map((x) => [x.id, x]));
+  for (const r of rows) {
+    const cur = byId.get(r.id);
+    if (!cur || JSON.stringify(cur) !== JSON.stringify(r)) { byId.set(r.id, r); changed = true; }
+  }
+  return changed ? [...byId.values()].sort(sort) : list;
+}
+
 function upsert<T extends { id: string }>(list: T[], row: T, sort?: (a: T, b: T) => number) {
   const i = list.findIndex((x) => x.id === row.id);
   const next = i >= 0 ? list.map((x, j) => (j === i ? { ...x, ...row } : x)) : [...list, row];
@@ -172,8 +185,10 @@ export function useSession(id: string | null) {
       });
     // Safety net: while the session is on deck, also check every few seconds, so the feed catches up
     // even if the live connection drops or is refused.
-    const poll = setInterval(async () => {
+    const check = async () => {
       if (!alive || document.hidden) return;
+      const { data: c } = await db.from('chat_messages').select('*').eq('session_id', id).order('created_at', { ascending: false }).limit(60);
+      if (alive && c) setChat((l) => mergeRows(l, c as Chat[], (a, b) => a.created_at.localeCompare(b.created_at)).slice(-200));
       const { data: s } = await db.from('sessions').select('*').eq('id', id).maybeSingle();
       if (!alive || !s) return;
       setSession((cur) => (cur && cur.updated_at === (s as Session).updated_at && cur.live === (s as Session).live ? cur : { ...(cur ?? {}), ...(s as Session) }));
@@ -185,10 +200,13 @@ export function useSession(id: string | null) {
       if (!alive) return;
       for (const row of (p.data as Prompt[]) ?? []) setPrompts((l) => mergePrompt(l, row, byN));
       for (const row of (a.data as Artifact[]) ?? []) setArtifacts((l) => (l.some((x) => x.id === row.id && x.updated_at === row.updated_at) ? l : upsert(l, row, byUpdated)));
-    }, 3000);
+    };
+    const poll = setInterval(check, 3000);
+    window.addEventListener('tugboat:poke', check);
     return () => {
       alive = false;
       clearInterval(poll);
+      window.removeEventListener('tugboat:poke', check);
       db.removeChannel(ch);
     };
   }, [id]);
@@ -303,6 +321,16 @@ export function useBuild(id: string | null) {
         fresh.current[row.id] = Date.now();
         setArtifacts((l) => upsert(l, row, byUpdated));
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages', filter: `build_id=eq.${id}` }, (e) => {
+        if (e.eventType === 'DELETE') setChat((l) => l.filter((x) => x.id !== (e.old as Chat).id));
+        else setChat((l) => upsert(l, e.new as Chat, byChat).slice(-200));
+      })
+      .subscribe((status, err) => {
+        if (status !== 'SUBSCRIBED') console.warn(`[tugboat] live updates for this Vessel: ${status}`, err?.message ?? '');
+      });
+    // The Crow's Nest extras on their own connection: if one of these is missing, chat and the feed still flow.
+    const ch2 = db
+      .channel(`build-x-${id}-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mate_entries', filter: `build_id=eq.${id}` }, (e) => {
         setMate((l) => [e.new as MateEntry, ...l.filter((x) => x.id !== (e.new as MateEntry).id)].slice(0, 60));
       })
@@ -314,16 +342,26 @@ export function useBuild(id: string | null) {
         if (e.eventType === 'DELETE') setFlags((l) => l.filter((x) => x.id !== (e.old as Flag).id));
         else setFlags((l) => upsert(l, e.new as Flag, (a, b) => b.created_at.localeCompare(a.created_at)));
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages', filter: `build_id=eq.${id}` }, (e) => {
-        if (e.eventType === 'DELETE') setChat((l) => l.filter((x) => x.id !== (e.old as Chat).id));
-        else setChat((l) => upsert(l, e.new as Chat, byChat).slice(-200));
-      })
       .subscribe((status, err) => {
-        if (status !== 'SUBSCRIBED') console.warn(`[tugboat] live updates for this Vessel: ${status}`, err?.message ?? '');
+        if (status !== 'SUBSCRIBED') console.warn(`[tugboat] live updates for this Vessel's log, to-dos and flags: ${status}`, err?.message ?? '');
       });
     // Safety net: check the voyages on deck every few seconds, in case live updates are interrupted.
-    const poll = setInterval(async () => {
+    const check = async () => {
       if (!alive || document.hidden) return;
+      // Chat (with pins and used suggestions), the crew, to-dos, flags and the Vessel itself.
+      const [c, m, td, fl, b] = await Promise.all([
+        db.from('chat_messages').select('*').eq('build_id', id).order('created_at', { ascending: false }).limit(60),
+        db.from('build_members').select('*').eq('build_id', id).order('joined_at'),
+        db.from('todos').select('*').eq('build_id', id).order('created_at'),
+        db.from('flags').select('*').eq('build_id', id).order('created_at', { ascending: false }).limit(100),
+        db.from('builds').select('*').eq('id', id).maybeSingle(),
+      ]);
+      if (!alive) return;
+      if (c.data) setChat((l) => mergeRows(l, c.data as Chat[], byChat).slice(-200));
+      if (m.data) setCrew((l) => (JSON.stringify(l) === JSON.stringify(m.data) ? l : (m.data as Crew[])));
+      if (td.data) setTodos((l) => (JSON.stringify(l) === JSON.stringify(td.data) ? l : (td.data as Todo[])));
+      if (fl.data) setFlags((l) => (JSON.stringify(l) === JSON.stringify(fl.data) ? l : (fl.data as Flag[])));
+      if (b.data) setBuild((cur) => (JSON.stringify(cur) === JSON.stringify(b.data) ? cur : (b.data as Build)));
       const { data: ss } = await db.from('sessions').select('*').eq('build_id', id).order('started_at');
       if (!alive || !ss) return;
       const list = ss as Session[];
@@ -334,11 +372,15 @@ export function useBuild(id: string | null) {
       const { data: p } = await db.from('prompts').select('*').in('session_id', liveIds).order('created_at', { ascending: false }).limit(12);
       if (!alive) return;
       for (const row of (p as Prompt[]) ?? []) setPrompts((l) => mergePrompt(l, row, byTime));
-    }, 3000);
+    };
+    const poll = setInterval(check, 3000);
+    window.addEventListener('tugboat:poke', check);
     return () => {
       alive = false;
       clearInterval(poll);
+      window.removeEventListener('tugboat:poke', check);
       db.removeChannel(ch);
+      db.removeChannel(ch2);
     };
   }, [id]);
 

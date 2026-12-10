@@ -211,7 +211,7 @@ h1 { font: 600 clamp(26px, 3vw, 34px)/1.1 var(--display); font-variation-setting
 .msg .used { color: var(--kelp); font-weight: 600; }
 .compose { border-top: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
 .crow { display: flex; gap: 8px; }
-.crow input { flex: 1; }
+.crow input, .crow textarea { flex: 1; }
 .bulb[aria-pressed=true] { background: var(--sun); border-color: var(--brass); color: var(--ink-strong); box-shadow: 0 2px 0 var(--brass); }
 
 /* forms, cards, boards */
@@ -739,3 +739,12 @@ ol.rt-list li::marker { font-family: var(--sans); font-size: 13.5px; font-varian
   20% { opacity: .9; }
   100% { opacity: 0; transform: translate(-3px, -6px) scale(1.7); }
 }
+
+/* The chat box grows with what you type. */
+.compose textarea.field.grow { resize: none; min-height: 38px; max-height: 240px; line-height: 1.45; padding-top: 8px; padding-bottom: 8px; overflow-y: auto; font: inherit; }
+.compose .crow { align-items: flex-end; }
+/* Pin any chat message (Captain and spotters): the pin shows on hover. */
+.msg { position: relative; }
+.msg .msg-pin { position: absolute; right: 4px; top: 2px; opacity: 0; transition: opacity .12s; }
+.msg:hover .msg-pin, .msg:focus-within .msg-pin { opacity: 1; }
+.msg.pinned { white-space: pre-wrap; }

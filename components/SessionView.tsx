@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sb } from '@/lib/supabase';
-import { useSession, useTyping, type Artifact, type Chat, type Prompt, type Session } from './data';
+import { useSession, useTyping, type Artifact, type Chat, type Prompt, type Session, poke } from './data';
 import Artifacts, { ArtButton, withoutDupes } from './Artifacts';
 import { sound } from './sound';
 import { PublishForm } from './Publish';
@@ -65,7 +65,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
   const name = useNames(chat.map((m) => m.user_id));
   const [suggest, setSuggest] = useState(false);
   const [text, setText] = useState('');
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const feed = useRef<HTMLDivElement>(null);
   useEffect(() => { feed.current?.scrollTo({ top: feed.current.scrollHeight }); }, [chat.length]);
 
@@ -73,7 +73,8 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
   const use = async (m: Chat) => {
     try { await navigator.clipboard.writeText(m.body); } catch { /* clipboard may be blocked */ }
     const { error } = await sb().rpc('use_suggestion', { p_message_id: m.id });
-    toast(error ? (error.message.includes('go live') ? 'Go on deck on this Vessel to use suggestions' : 'Could not mark it used') : `Copied. Paste it into Claude. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist once you send it.'}`);
+    poke();
+    toast(error ? (/go live|on deck|helm/i.test(error.message) ? 'Take the helm on this Vessel to use suggestions' : `Couldn’t mark it used: ${error.message}`) : `Copied. Paste it into Claude. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist once you send it.'}`);
   };
   useKeys(
     {
@@ -88,9 +89,11 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
     const body = text.trim();
     if (!body || !me) return;
     setText('');
+    if (input.current) input.current.style.height = 'auto';
     const { error } = await sb().from('chat_messages').insert({ ...target, user_id: me.id, body, is_suggestion: canSuggest && suggest });
-    if (error) toast('Could not send');
-    if (suggest) setSuggest(false);
+    if (error) { setText(body); toast(`Couldn’t send: ${error.message}`); return; }
+    poke();
+    if (suggest) { setSuggest(false); toast('Suggestion sent. Whoever’s at the helm can use it with one click.'); }
   };
 
   return (
@@ -98,24 +101,29 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
       <div className="rhead"><span>{title}</span><span className="lbl">{canUse ? 'Suggestions show a Use button' : 'Bulb = suggest a prompt'}</span></div>
       <div className="feed" ref={feed}>
         {chat.length === 0 && <div className="mute">No messages yet. Say hi.</div>}
-        {/* Pinned suggestions stay at the top, where whoever's on deck will see them. */}
-        {[...chat.filter((m) => m.pinned && !m.used), ...chat.filter((m) => !(m.pinned && !m.used))].map((m) => (
-          <div key={m.id} className={`msg ${m.is_suggestion ? 'sug' : ''} ${m.pinned && !m.used ? 'pinned' : ''}`}>
-            {m.is_suggestion && (
-              <div className="sl">
-                <span>{m.pinned && !m.used ? '📌 Pinned suggestion' : 'Suggested prompt'}</span>
-                {m.used ? <span className="used">Used ✓</span> : canUse ? <button className="btn sm" onClick={() => use(m)}>Use prompt</button> : null}
-                {canPin && !m.used && (
-                  <button className="btn sm ghost" onClick={async () => {
-                    const { error } = await sb().rpc('pin_message', { p_message: m.id, p_on: !m.pinned });
-                    if (error) toast('Only the Captain or a spotter can pin');
-                  }}>{m.pinned ? 'Unpin' : 'Pin'}</button>
-                )}
-              </div>
-            )}
-            <b>{name(m.user_id)}</b> {m.body}
-          </div>
-        ))}
+        {/* Pinned messages stay at the top, where whoever's at the helm will see them. */}
+        {[...chat.filter((m) => m.pinned && !m.used), ...chat.filter((m) => !(m.pinned && !m.used))].map((m) => {
+          const pinBtn = canPin && !m.used && (
+            <button className="btn sm ghost pinbtn" title={m.pinned ? 'Unpin' : 'Pin to the top'} onClick={async () => {
+              const { error } = await sb().rpc('pin_message', { p_message: m.id, p_on: !m.pinned });
+              if (error) toast(/spot|captain|permission/i.test(error.message) ? 'Only the Captain or a spotter can pin' : `Couldn’t pin: ${error.message}`);
+              else { poke(); toast(m.pinned ? 'Unpinned' : 'Pinned to the top of the chat'); }
+            }}>{m.pinned ? 'Unpin' : '📌 Pin'}</button>
+          );
+          return (
+            <div key={m.id} className={`msg ${m.is_suggestion ? 'sug' : ''} ${m.pinned && !m.used ? 'pinned' : ''}`}>
+              {m.is_suggestion ? (
+                <div className="sl">
+                  <span>{m.pinned && !m.used ? '📌 Pinned suggestion' : 'Suggested prompt'}</span>
+                  {m.used ? <span className="used">Used ✓</span> : canUse ? <button className="btn sm" onClick={() => use(m)}>Use prompt</button> : null}
+                  {pinBtn}
+                </div>
+              ) : m.pinned ? <div className="sl"><span>📌 Pinned</span>{pinBtn}</div> : null}
+              <b>{name(m.user_id)}</b> {m.body}
+              {!m.is_suggestion && !m.pinned && pinBtn && <span className="msg-pin">{pinBtn}</span>}
+            </div>
+          );
+        })}
       </div>
       <form className="compose" onSubmit={(e) => { e.preventDefault(); send(); }}>
         {suggest && <span className="lbl" style={{ color: 'var(--acc)' }}>Suggest mode: a Captain can use this with one click, and you get the assist.</span>}
@@ -126,11 +134,19 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z" /></svg>
             </button>
           )}
-          <input
-            id="chatIn" ref={input} className="field" autoComplete="off" maxLength={500} value={text}
+          <textarea
+            id="chatIn" ref={input} className="field grow" autoComplete="off" maxLength={2000} value={text} rows={1}
             placeholder={suggest ? 'e.g. Add a dark mode toggle' : 'Say something'}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Escape') { setSuggest(false); (e.target as HTMLInputElement).blur(); } }}
+            onChange={(e) => {
+              setText(e.target.value);
+              // Grow with the message (up to about ten lines), so long prompts stay readable while you write them.
+              const el = e.target; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') { setSuggest(false); e.currentTarget.blur(); }
+              // Enter sends; Shift+Enter starts a new line.
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
+            }}
           />
           <button className="btn" type="submit">Send</button>
         </div>

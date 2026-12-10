@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import Artifacts, { withoutDupes } from './Artifacts';
-import { useBuild, useRoom, useTyping, type Artifact, type Build, type Crew, type Prompt, type Session } from './data';
+import { poke, useBuild, useRoom, useTyping, type Artifact, type Build, type Crew, type Prompt, type Session } from './data';
 import Todos from './Todos';
 import { MatePanel, useLastAboard, WhileAway } from './FirstMate';
 import { PickItUp } from './PickItUp';
@@ -158,7 +158,8 @@ export default function BuildRoom({ id }: { id: string }) {
   const join = async () => {
     if (!me || isCrew) return;
     const { error } = await sb().from('build_members').insert({ build_id: id, user_id: me.id });
-    if (error) return toast('Could not join');
+    if (error && !/duplicate|already/i.test(error.message)) return toast(`Couldn’t join: ${error.message}`);
+    poke();
     sound.star();
     catchUp('join');
   };
