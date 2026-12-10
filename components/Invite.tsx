@@ -21,7 +21,7 @@ export function InviteCard({ title, url, isPrivate, harbor, close, why }: {
     <div className="invite-card">
       <span className="lbl">Invite to the crew</span>
       <h3>Bring someone aboard</h3>
-      <p className="note" style={{ margin: 0 }}>{why ?? 'Anyone with this link can come aboard as a Passenger, then join the crew and take the helm.'}</p>
+      <p className="note" style={{ margin: 0 }}>{why ?? 'Anyone with this link can come aboard as a Passenger, then join the crew and attach your tug.'}</p>
       <div className="invite-link"><input className="field" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Invite link" />
         <button className="btn pri" onClick={copy} data-key="Enter" autoFocus>{copied ? 'Copied ✓' : 'Copy link'} <kbd>⏎</kbd></button></div>
       <div className="invite-ways">

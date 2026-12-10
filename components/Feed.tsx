@@ -33,7 +33,7 @@ export default function Feed({ startId }: { startId?: string }) {
     return (
       <div className="empty" style={{ minHeight: '70vh' }}>
         <h2>No one is building in public right now</h2>
-        <p>Take the helm from Build (3) and teammates can come aboard while you work in Claude.</p>
+        <p>Attach your tug from Build (3) and teammates can come aboard while you work in Claude.</p>
         <Link className="btn pri" href="/build">New Voyage <kbd>3</kbd></Link>
       </div>
     );

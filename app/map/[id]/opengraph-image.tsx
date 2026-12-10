@@ -15,7 +15,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const crew = new Set([...(m?.voyages.map((v) => v.by.id) ?? []), ...(m?.passengers.map((p) => p.name) ?? [])]).size || 1;
   const colors = ['#1b679a', '#a83a52', '#24744a', '#8a5b06'];
   const helm: string[] = [];
-  // the route: a gentle wave across the card, a dot per prompt (up to 24), coloured by who was at the helm
+  // the route: a gentle wave across the card, a dot per prompt (up to 24), coloured by who was on the line
   const k = Math.min(24, Math.max(2, n));
   const pts = Array.from({ length: k }, (_, i) => {
     const p = m?.prompts[Math.floor((i / k) * Math.max(1, n))];

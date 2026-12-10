@@ -29,7 +29,7 @@ export const BADGES: Badge[] = [
   { id: 'first-light', name: 'First Light', how: 'Launched your first artifact', icon: 'M10 21l1-12h2l1 12z M9 9h6 M10.5 9V7h3v2 M12 7V5.5 M3.5 5.5l4.5 2.5 M20.5 5.5L16 8 M3.5 11.5L8 10.5 M20.5 11.5L16 10.5 M7 21h10', color: 'var(--gold)', earned: (s) => s.published >= 1 },
   { id: 'marquee', name: 'Marquee', how: 'An artifact with 3+ stars', icon: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z M12 3v13.5 M3.3 9.3l8.7 4.2 M20.7 9.3L12 13.5', color: 'var(--acc)', earned: (s) => s.top_artifact_stars >= 3 },
   { id: 'headliner', name: 'Headliner', how: '25 stars in all', icon: 'M8.5 6L9 3.5l1.6 1.3L12 2.8l1.4 2 1.6-1.3.5 2.5z M12 7.8a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z M12 11.2V21 M8 13.5h8 M5 16.5c1.4 2.8 4 4.5 7 4.5s5.6-1.7 7-4.5 M3.5 17.5l1.5-1 1 1.6 M20.5 17.5l-1.5-1-1 1.6', color: 'var(--acc)', earned: (s) => s.stars_received >= 25 },
-  { id: 'wingman', name: 'Wingman', how: 'The helmsman used your suggestion', icon: 'M10 2h4v3l2 3v12a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8l2-3z M10.5 11h3v6h-3z M9.5 11.5h1 M13.5 16.5h1', color: 'var(--gold)', earned: (s) => s.assists_given >= 1 },
+  { id: 'wingman', name: 'Wingman', how: 'The tug on the line used your suggestion', icon: 'M10 2h4v3l2 3v12a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8l2-3z M10.5 11h3v6h-3z M9.5 11.5h1 M13.5 16.5h1', color: 'var(--gold)', earned: (s) => s.assists_given >= 1 },
   { id: 'playmaker', name: 'Playmaker', how: '10 suggestions used', icon: 'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M12 2.5v19 M2.5 12h19 M5.3 5.3l13.4 13.4 M18.7 5.3L5.3 18.7 M12 10.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z', color: 'var(--blue)', earned: (s) => s.assists_given >= 10 },
   { id: 'good-ears', name: 'Good Ears', how: 'Used 5 teammates’ suggestions', icon: 'M7.5 15V9a4.5 4.5 0 0 1 9 0v6l1.5 2h-12z M10.5 4.6V3h3v1.6 M12 17v2.5 M10.5 20.5h3 M4 8c-1 1.2-1 3 0 4.2 M20 8c1 1.2 1 3 0 4.2', color: 'var(--blue)', earned: (s) => s.suggestions_used >= 5 },
   { id: 'hot-streak', name: 'Hot Streak', how: 'Launched 5 days in a row', icon: 'M10 3h4 M9 5h6 M8.5 5h7v13h-7z M8 18h8 M12 8.5c1.6 2 1.6 3.6 0 5.2-1.6-1.6-1.6-3.2 0-5.2z M10 21h4 M8.5 8h7', color: 'var(--acc)', earned: (s) => s.longest_streak >= 5 },
@@ -49,12 +49,12 @@ export const LORE: Record<string, { gear: string; story: string; goal: (s: Stats
   'first-light': { gear: 'A lighthouse', story: 'A lighthouse’s first lit night tells every ship the harbor is open. This is yours: your first Vessel launched.', goal: (s) => [s.published, 1] },
   marquee: { gear: 'A nautical star', story: 'Sailors steered by the stars. One of your Vessels has three stars from the crew who watched it being built.', goal: (s) => [s.top_artifact_stars, 3] },
   headliner: { gear: 'A crowned anchor', story: 'A crown on the anchor marks the flagship. Twenty-five stars across everything you’ve launched.', goal: (s) => [s.stars_received, 25] },
-  wingman: { gear: 'A message in a bottle', story: 'A message in a bottle that someone actually read: whoever was at the helm used your suggestion as their prompt.', goal: (s) => [s.assists_given, 1] },
+  wingman: { gear: 'A message in a bottle', story: 'A message in a bottle that someone actually read: whoever was on the line used your suggestion as their prompt.', goal: (s) => [s.assists_given, 1] },
   playmaker: { gear: 'The ship’s wheel', story: 'Ten of your suggestions have steered the ship. You’re practically at the wheel already.', goal: (s) => [s.assists_given, 10] },
   'good-ears': { gear: 'The ship’s bell', story: 'The bell is for listening. You’ve taken five suggestions from your crew and sailed with them.', goal: (s) => [s.suggestions_used, 5] },
   'hot-streak': { gear: 'A lantern', story: 'A lantern kept burning five nights running: you launched something five days in a row.', goal: (s) => [s.longest_streak, 5] },
   'fast-hands': { gear: 'A knot', story: 'Speed at sea is measured in knots. Yours: 90 words a minute or more, measured from your keystrokes.', goal: (s) => [s.wpm_measured ? s.wpm ?? 0 : 0, 90] },
-  regular: { gear: 'A compass', story: 'A compass you know by heart: ten legs at the helm.', goal: (s) => [s.sessions, 10] },
+  regular: { gear: 'A compass', story: 'A compass you know by heart: ten legs on the line.', goal: (s) => [s.sessions, 10] },
   inspector: { gear: 'A spyglass', story: 'Before a ship leaves port, someone looks her over. You signed off on a launch: your name sails with that Vessel for good.', goal: (s) => [s.inspections ?? 0, 1] },
   'harbor-pilot': { gear: 'The pilot’s flag', story: 'A harbor pilot brings ships safely out to sea. Ten launches have gone out with your sign-off.', goal: (s) => [s.inspections ?? 0, 10] },
   'admirals-eye': { gear: 'The admiral’s eye', story: 'You inspected and launched a Vessel for a big-name Captain, one with 25 or more stars to their name.', goal: (s) => [s.top_captain_stars ?? 0, 25] },
@@ -225,7 +225,7 @@ export default function Profile({ handle }: { handle: string }) {
         {isMe ? <button className="btn" style={{ width: '100%', justifyContent: 'center' }} onClick={edit}>Edit profile <kbd>E</kbd></button>
           : <button className={`btn ${following ? '' : 'pri'}`} style={{ width: '100%', justifyContent: 'center' }} onClick={toggleFollow}>{following ? 'Following' : 'Follow'} <kbd>F</kbd></button>}
         {prof.bio && <p className="prof-bio">{prof.bio}</p>}
-        {rate && rate.prompts > 0 && <Rate value={rate.avg} label="at the helm" />}
+        {rate && rate.prompts > 0 && <Rate value={rate.avg} label="on the line" />}
         <div className="lbl">
           <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="followers" />)} data-key="r"><b className="mono">{stats?.followers ?? 0}</b> followers <kbd>R</kbd></button>
           {' · '}

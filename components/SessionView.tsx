@@ -79,7 +79,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
     try { await navigator.clipboard.writeText(m.body); } catch { /* clipboard may be blocked */ }
     const { error } = await sb().rpc('use_suggestion', { p_message_id: m.id });
     poke();
-    toast(error ? (/go live|on deck|helm/i.test(error.message) ? 'Take the helm on this Voyage to use suggestions' : `Couldn’t mark it used: ${error.message}`) : `Copied. Paste it into Claude. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist once you send it.'}`);
+    toast(error ? (/go live|on deck|helm/i.test(error.message) ? 'Attach your tug to this Voyage to use suggestions' : `Couldn’t mark it used: ${error.message}`) : `Copied. Paste it into Claude. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist once you send it.'}`);
   };
   useKeys(
     {
@@ -98,7 +98,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
     const { error } = await sb().from('chat_messages').insert({ ...target, user_id: me.id, body, is_suggestion: canSuggest && suggest });
     if (error) { setText(body); toast(`Couldn’t send: ${error.message}`); return; }
     poke();
-    if (suggest) { setSuggest(false); toast('Suggestion sent. Whoever’s at the helm can use it with one click.'); }
+    if (suggest) { setSuggest(false); toast('Suggestion sent. Whoever’s on the line can use it with one click.'); }
   };
 
   return (
@@ -106,7 +106,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
       <div className="rhead"><span>{title}</span><span className="lbl">{canUse ? 'Suggestions show a Use button' : 'Bulb = suggest a prompt'}</span></div>
       <div className="feed" ref={feed}>
         {chat.length === 0 && <div className="mute">No messages yet. Say hi.</div>}
-        {/* Pinned messages stay at the top, where whoever's at the helm will see them. */}
+        {/* Pinned messages stay at the top, where whoever's on the line will see them. */}
         {[...chat.filter((m) => m.pinned && !m.used), ...chat.filter((m) => !(m.pinned && !m.used))].map((m) => {
           const pinBtn = canPin && !m.used && (
             <button className="btn sm ghost pinbtn" title={m.pinned ? 'Unpin' : 'Pin to the top'} onClick={async () => {
@@ -131,7 +131,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
         })}
       </div>
       <form className="compose" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        {suggest && <span className="lbl" style={{ color: 'var(--acc)' }}>Suggest mode: whoever’s at the helm can use this with one click, and you get the assist.</span>}
+        {suggest && <span className="lbl" style={{ color: 'var(--acc)' }}>Suggest mode: whoever’s on the line can use this with one click, and you get the assist.</span>}
         <label className="lbl" htmlFor="chatIn">{suggest ? 'Suggest a prompt' : 'Chat'} <kbd>/</kbd></label>
         <div className="crow">
           {canSuggest && (

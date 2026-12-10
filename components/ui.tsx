@@ -236,13 +236,13 @@ export function useStopStreaming() {
   return (sessionId: string, after?: () => void) =>
     modal(
       <>
-        <h3>Stop streaming?</h3>
-        <p className="note" style={{ margin: 0 }}>Claude keeps working as normal; Tugboat just stops showing it. Your prompts, artifacts and anything you launched stay on record.</p>
+        <h3>Cast off?</h3>
+        <p className="note" style={{ margin: 0 }}>Your tug detaches and streaming stops. Claude keeps working as normal; Tugboat just stops showing it. Your prompts, artifacts and anything you launched stay on record.</p>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn pri" autoFocus onClick={async () => {
             await sb().from('sessions').update({ live: false, ended_at: new Date().toISOString() }).eq('id', sessionId);
-            modal(null); toast('Stopped streaming'); after?.();
-          }}>Stop streaming <kbd>⏎</kbd></button>
+            modal(null); toast('Cast off. Your tug is detached.'); after?.();
+          }}>Cast off <kbd>⏎</kbd></button>
           <button className="btn" onClick={() => modal(null)}>Keep going <kbd>Esc</kbd></button>
         </div>
       </>,
@@ -250,14 +250,14 @@ export function useStopStreaming() {
 }
 
 // ---------------------------------------------------------------------------
-// Rate of travel: prompts per hour at the helm, the app's speedometer
+// Rate of travel: prompts per hour on the line, the app's speedometer
 // ---------------------------------------------------------------------------
 export const pph = (prompts: number, ms: number) => (prompts && ms > 0 ? prompts / Math.max(ms / 3600e3, 1 / 6) : 0);
 const fmtRate = (r: number) => (r >= 10 ? Math.round(r).toString() : r.toFixed(1));
 
 export function Rate({ value, label = 'rate of travel', live }: { value: number; label?: string; live?: boolean }) {
   return (
-    <span className={`rate ${live ? 'live-rate' : ''}`} title="Rate of travel: prompts per hour at the helm">
+    <span className={`rate ${live ? 'live-rate' : ''}`} title="Rate of travel: prompts per hour on the line">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 16a8 8 0 0 1 16 0M12 16l4-5M4 20h16" /></svg>
       <b>{fmtRate(value)}</b> PPH <span className="rate-lbl">{label}</span>
     </span>

@@ -83,7 +83,7 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
                 <span className="note">The helper will ask you to confirm. If nothing opened, click the tug → Connect to Tugboat… and type <b className="mono paircode">{mac.code}</b> (good for 10 minutes).</span>
               ) : <span className="note">Then allow it under Accessibility when macOS asks, so it can read the Claude window.</span>}
             </li>
-            <li><span>Take the helm from the tug menu, or press <kbd>⌃⌥L</kbd> anywhere. <kbd>⌃⌥D</kbd> goes dark.</span></li>
+            <li><span>Attach your tug from the tug menu, or press <kbd>⌃⌥L</kbd> anywhere. <kbd>⌃⌥D</kbd> goes dark.</span></li>
             <li>
               <span><b>Artifacts in full.</b> The helper makes a <b>Tugboat</b> folder in your home folder. While you&apos;re live, whatever is saved there sails into your feed, and pages show as pages.</span>
               <a className="btn sm" href="/tugboat-dock.skill" download data-key="s">Get the Tugboat skill <kbd>S</kbd></a>
@@ -105,7 +105,7 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
               ) : <button className="btn" onClick={() => cc.make()} data-key="g">Get my setup command <kbd>G</kbd></button>}
             </li>
             <li><span>Restart Claude Code. Pause anytime with <code className="mono">node ~/.tugboat/tugboat.mjs off</code></span></li>
-            <li><span>Take the helm on this page, or from the helper&apos;s tug menu if you have it.</span></li>
+            <li><span>Attach your tug on this page, or from the helper&apos;s tug menu if you have it.</span></li>
           </ol>
         </div>
       </div>
@@ -211,17 +211,17 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
     }
     const { data, error } = await sb().rpc('go_live', { p_title: title, p_build: buildId });
     setBusy(false);
-    if (error) return toast('Couldn’t take the helm');
+    if (error) return toast('Couldn’t attach your tug');
     onLive(data as string, buildId);
   };
 
   return (
     <section className="panel">
-      <h2>Take the helm</h2>
+      <h2>Attach your tug</h2>
       <form className="form" onSubmit={submit}>
         {mine.length > 0 && (
           <fieldset>
-            <legend>Take the helm of one of your Voyages, or start a New Voyage</legend>
+            <legend>Attach your tug to one of your Voyages, or start a New Voyage</legend>
             <div className="chips">
               <button type="button" className="chip" aria-pressed={!pick} onClick={() => setPick(null)} data-key="n">+ New Voyage <kbd>N</kbd></button>
               {mine.map((b, i) => <button type="button" key={b.id} className="chip" aria-pressed={pick?.id === b.id} onClick={() => setPick(b)} data-key={i < 5 ? String(i + 5) : undefined}>{b.title}{b.visibility === 'private' ? ' · private' : ''}{i < 5 && <kbd>{i + 5}</kbd>}</button>)}
@@ -254,7 +254,7 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
             )}
           </fieldset>
         )}
-        <div><button className="btn pri" disabled={busy}>{busy ? 'Heading out…' : pick ? 'Take the helm' : 'Start New Voyage'} <kbd>⏎</kbd></button></div>
+        <div><button className="btn pri" disabled={busy}>{busy ? 'Heading out…' : pick ? 'Attach your tug' : 'Start New Voyage'} <kbd>⏎</kbd></button></div>
       </form>
     </section>
   );
@@ -311,7 +311,7 @@ export default function Build() {
       <div>
         <span className="flourish">Your Fleet</span>
         <h1>Build in Claude. Your crew comes aboard here.</h1>
-        <p className="mute" style={{ margin: 0 }}>Connect once, then take the helm whenever you want company: here, from the tug in your menu bar, or with <kbd>⌃⌥L</kbd>. Keep this page open as a second screen for chat and suggestions.</p>
+        <p className="mute" style={{ margin: 0 }}>Connect once, then attach your tug whenever you want company: here, from the tug in your menu bar, or with <kbd>⌃⌥L</kbd>. Keep this page open as a second screen for chat and suggestions.</p>
       </div>
       {liveId && liveBuild && (
         <div className="ondeck-banner">

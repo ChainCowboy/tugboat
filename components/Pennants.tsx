@@ -11,9 +11,9 @@ import { NotConfigured, useMe, useUI } from './ui';
 
 const GROUPS: { title: string; blurb: string; ids: string[] }[] = [
   { title: 'Launching', blurb: 'Ship Vessels and earn stars from the crew who watched them get built.', ids: ['first-light', 'marquee', 'headliner', 'hot-streak'] },
-  { title: 'Crewing', blurb: 'Help whoever is at the helm: suggestions they use, and suggestions you take.', ids: ['wingman', 'playmaker', 'good-ears'] },
+  { title: 'Crewing', blurb: 'Help whoever is on the line: suggestions they use, and suggestions you take.', ids: ['wingman', 'playmaker', 'good-ears'] },
   { title: 'Inspecting', blurb: 'Look Vessels over and sign off on their launch. Big-name Captains count for more.', ids: ['inspector', 'harbor-pilot', 'admirals-eye'] },
-  { title: 'Seamanship', blurb: 'Time at the helm, quick hands, and starting a Harbor of your own.', ids: ['regular', 'fast-hands', 'founder'] },
+  { title: 'Seamanship', blurb: 'Time on the line, quick hands, and starting a Harbor of your own.', ids: ['regular', 'fast-hands', 'founder'] },
 ];
 
 export default function Pennants() {

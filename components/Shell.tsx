@@ -16,8 +16,8 @@ const NAV = [
 const HINTS: Record<string, [string, string][]> = {
   explore: [['← →', 'browse voyages'], ['Enter', 'watch'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
   watch: [['N', 'next voyage'], ['F', 'feed'], ['A', 'vessels'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
-  build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to launch'], ['E', 'stop streaming'], ['F', 'feed'], ['?', 'all shortcuts']],
-  voyage: [['G', 'take the helm'], ['H', 'pass the helm'], ['E', 'stop streaming'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['L', 'the ship’s roles'], ['+', 'invite'], ['W', 'log & to-dos'], ['X', 'fork it'], ['R', 'replay'], ['K', 'crow’s nest']],
+  build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to launch'], ['E', 'cast off'], ['F', 'feed'], ['?', 'all shortcuts']],
+  voyage: [['G', 'attach your tug'], ['H', 'pass the towline'], ['E', 'cast off'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['L', 'the ship’s roles'], ['+', 'invite'], ['W', 'log & to-dos'], ['X', 'fork it'], ['R', 'replay'], ['K', 'crow’s nest']],
   swarm: [['a–z', 'open a Harbor'], ['N', 'start a Harbor'], ['?', 'all shortcuts']],
   other: [['1', 'explore'], ['2', 'crews'], ['3', 'build'], ['4', 'you'], ['K', 'crow’s nest'], ['?', 'all shortcuts']],
 };
@@ -25,7 +25,7 @@ const HINTS: Record<string, [string, string][]> = {
 export const SHORTCUTS: [string, string][] = [
   ['1 2 3 4', 'Explore, Harbors, Build, your profile'],
   ['← → / Enter', 'Explore: browse who’s on deck, watch one'],
-  ['G / H / J / X / R', 'On a Voyage: take the helm, pass it, join the crew, fork it, replay'],
+  ['G / H / J / X / R', 'On a Voyage: attach your tug, pass it, join the crew, fork it, replay'],
   ['N or →', 'Watching a leg: next Voyage on the water'],
   ['F / A', 'Feed or Artifacts'],
   ['[ / ]', 'Previous or next file'],
@@ -39,13 +39,13 @@ export const SHORTCUTS: [string, string][] = [
   ['I', 'Invite someone (on a Harbor)'],
   ['E', 'Edit your profile'],
   ['Enter / Esc', 'Send message / leave the box or go back'],
-  ['U', 'Use newest suggestion (while you’re at the helm)'],
-  ['E', 'Stop streaming (Build)'],
+  ['U', 'Use newest suggestion (while you’re on the line)'],
+  ['E', 'Cast off: stop streaming (Build)'],
   ['K or ⌘K', 'Crow’s Nest: the lookout (H horizon, C Captain’s chart)'],
-  ['O / Y', 'On a Voyage: take the spotter seat / nudge whoever’s at the helm'],
+  ['O / Y', 'On a Voyage: take the spotter seat / nudge whoever’s on the line'],
   ['M', 'Sound on or off'],
   ['H', 'Listen along: play the helmsman’s Spotify song in yours (needs the Mac helper)'],
-  ['⌃⌥L / ⌃⌥D', 'Mac helper: take the helm or stop streaming / go dark'],
+  ['⌃⌥L / ⌃⌥D', 'Mac helper: attach your tug or stop streaming / go dark'],
   ['?', 'This list'],
 ];
 
@@ -89,7 +89,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  // Build (3): if you're at the helm right now, straight to that Voyage; otherwise the Build page.
+  // Build (3): if you're on the line right now, straight to that Voyage; otherwise the Build page.
   const goBuild = async () => {
     if (configured && me) {
       const { data } = await sb().from('sessions').select('build_id').eq('builder_id', me.id).eq('live', true).not('build_id', 'is', null)

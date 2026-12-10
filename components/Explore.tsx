@@ -162,7 +162,7 @@ export default function Explore() {
         <div>
           <p className="kicker">{list.length ? <><span className="live" /> {list.length} {list.length === 1 ? 'Voyage' : 'Voyages'} out on the water</> : 'The harbor is quiet'}</p>
           <PixelHeadline lines={TAGLINE} />
-          <p className="hero-sub">Watch your teammates build with Claude, live. Climb aboard as a Passenger, suggest the next prompt, or join the crew and take the helm.</p>
+          <p className="hero-sub">Watch your teammates build with Claude, live. Climb aboard as a Passenger, suggest the next prompt, or join the crew and attach your tug.</p>
           <div className="hero-actions">
             {list.length > 0 && <button className="btn pri" onClick={() => router.push(href(list[idx]))}>Watch <kbd>Enter</kbd></button>}
             <Link className="btn" href="/build">New Voyage <kbd>3</kbd></Link>
@@ -175,7 +175,7 @@ export default function Explore() {
           <div className="empty harbor" style={{ minHeight: 360 }}>
             <span className="flourish">Calm seas this morning</span>
             <h2>No one is on deck right now</h2>
-            <p>Take the helm from the tug in your menu bar (⌃⌥L), or from Build (3).</p>
+            <p>Attach your tug from the tug in your menu bar (⌃⌥L), or from Build (3).</p>
             <Link className="btn pri" href="/build">New Voyage <kbd>3</kbd></Link>
           </div>
         ) : (
@@ -248,7 +248,7 @@ export default function Explore() {
       {maps.length > 0 && (
         <section className="band">
           <h2 className="band-h" data-flag="maps">Voyage Maps</h2>
-          <p className="note" style={{ margin: '-8px 0 0' }}>How other crews built it: every prompt, every hand on the helm.</p>
+          <p className="note" style={{ margin: '-8px 0 0' }}>How other crews built it: every prompt, every tug on the line.</p>
           <div className="vmap-fleet">
             {maps.map((m) => (
               <Link key={m.build_id} className="vmap-vessel" href={`/map/${m.build_id}`}>
@@ -285,7 +285,7 @@ export default function Explore() {
         </div>
         <div className="board">
           <h2 className="band-h" data-flag="assists">Assists</h2>
-          <p>Counted when whoever’s at the helm uses your suggestion: 1 point, 3 if that leg launches something afterward.</p>
+          <p>Counted when whoever’s on the line uses your suggestion: 1 point, 3 if that leg launches something afterward.</p>
           {assisters?.length ? (
             <table><thead><tr><th>#</th><th>Viewer</th><th className="n">Assists</th><th className="n">Points</th></tr></thead>
               <tbody>{assisters.slice(0, 15).map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`}>{r.display_name}</Link></td><td className="n">{r.assists}</td><td className="n">{r.points}</td></tr>)}</tbody></table>

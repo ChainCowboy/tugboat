@@ -58,23 +58,23 @@ function GoLiveHere({ build, chapter, done }: { build: Build; chapter: number; d
   const [title, setTitle] = useState(`${build.title}: leg ${chapter}`);
   const go = async () => {
     const { error } = await sb().rpc('go_live', { p_title: title.trim() || build.title, p_build: build.id });
-    if (error) return toast(/helm/.test(error.message) ? error.message : 'Couldn’t take the helm');
+    if (error) return toast(/helm/.test(error.message) ? error.message : 'Couldn’t attach your tug');
     modal(null);
     sound.send();
-    toast('You’re at the helm. Prompt Claude as usual; everyone aboard sees it here.');
+    toast('Your tug is attached. Prompt Claude as usual; everyone aboard sees it here.');
     done();
   };
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); go(); }}>
-      <h3 style={{ margin: 0 }}>Take the helm: {build.title}</h3>
-      <p className="note" style={{ margin: 0 }}>Your prompts and Claude’s replies become this Voyage’s feed. The crew watches and suggests; pass the helm (H) when someone else should steer. Stop streaming here (E) or from the tug menu (⌃⌥L).</p>
+      <h3 style={{ margin: 0 }}>Attach your tug: {build.title}</h3>
+      <p className="note" style={{ margin: 0 }}>Your prompts and Claude’s replies become this Voyage’s feed. The crew watches and suggests; pass the towline (H) when someone else should steer. Cast off here (E) or from the tug menu (⌃⌥L).</p>
       <label>What are you working on?<input className="field" autoFocus maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-      <div><button className="btn pri">Take the helm <kbd>Enter</kbd></button></div>
+      <div><button className="btn pri">Attach your tug <kbd>Enter</kbd></button></div>
     </form>
   );
 }
 
-/** Music on/off for whoever's at the helm. The helper shares Spotify; this decides whether Tugboat shows it. */
+/** Music on/off for whoever's on the line. The helper shares Spotify; this decides whether Tugboat shows it. */
 function MusicSwitch({ userId, playing }: { userId: string; playing: string | null }) {
   const { toast } = useUI();
   const [on, setOn] = useState<boolean | null>(null);
@@ -275,13 +275,13 @@ export default function BuildRoom({ id }: { id: string }) {
   const atHelm = live[0]; // there's only ever one now
   const heldFor = build?.helm_held_for && build.helm_held_until && new Date(build.helm_held_until) > new Date() ? build.helm_held_for : null;
   const passHelm = () => {
-    if (!myLive) return toast('Only the one at the helm can pass it');
+    if (!myLive) return toast('Only the tug on the line can pass the towline');
     const others = crew.filter((c) => c.user_id !== me?.id);
     if (!others.length) return toast('Nobody else is on the crew yet. Copy the link and invite someone.');
     modal(
       <div className="form">
-        <h3 style={{ margin: 0 }}>Pass the helm</h3>
-        <p className="note" style={{ margin: 0 }}>They get a “take the helm” button. When they take it, your stream stops and theirs starts, so the feed carries on from their Claude.</p>
+        <h3 style={{ margin: 0 }}>Pass the towline</h3>
+        <p className="note" style={{ margin: 0 }}>They get a “attach your tug” button. When they attach, your stream stops and theirs starts, so the feed carries on from their Claude.</p>
         <div className="helm-pick">
           {others.map((c, i) => {
             const p = people(c.user_id);
@@ -289,7 +289,7 @@ export default function BuildRoom({ id }: { id: string }) {
               <button key={c.user_id} className="btn" data-key={i < 9 ? String(i + 1) : undefined} onClick={async () => {
                 const { error } = await sb().rpc('pass_helm', { p_build: id, p_to: c.user_id });
                 if (error) return toast(error.message);
-                modal(null); loadOffer(); toast(`Offered the helm to ${p.name}`);
+                modal(null); loadOffer(); toast(`Offered the towline to ${p.name}`);
               }}><Avatar p={p} size={22} /> {p.name}{here.some((h) => h.user_id === c.user_id) ? ' · aboard' : ''}{i < 9 && <kbd>{i + 1}</kbd>}</button>
             );
           })}
@@ -307,7 +307,7 @@ export default function BuildRoom({ id }: { id: string }) {
 
   // Forks: where this one came from, and how many sister ships it has.
   const [forks, setForks] = useState<{ count: number; from: { id: string; title: string } | null }>({ count: 0, from: null });
-  // Rate of travel: prompts per hour at the helm, over the whole Voyage and in the last hour.
+  // Rate of travel: prompts per hour on the line, over the whole Voyage and in the last hour.
   const rate = useRate({ build: id, days: 3650 });
   // Launches: anyone aboard who launches a Vessel puts a notice in the top right of everyone's screen, with a
   // fanfare. Checked every few seconds against the Voyage's legs; the launcher is sent straight back to the feed.
@@ -399,7 +399,7 @@ export default function BuildRoom({ id }: { id: string }) {
   });
   const goLive = () => {
     if (!build) return;
-    if (myLive) return toast('You’re already at the helm');
+    if (myLive) return toast('Your tug is already attached');
     modal(<GoLiveHere build={build} chapter={sessions.length + 1} done={() => router.refresh()} />);
   };
   const toggleSpotter = async () => {
@@ -422,12 +422,12 @@ export default function BuildRoom({ id }: { id: string }) {
   function showRole(r: RoleKey, fromList = false) {
     modal(<RoleCard role={r} close={() => modal(null)} back={fromList ? showRoles : undefined} />);
   }
-  // Nudge anyone on the crew: the Captain, spotters and whoever is at the helm can all do it.
+  // Nudge anyone on the crew: the Captain, spotters and whoever is on the line can all do it.
   const nudge = () => {
     if (!isCrew && !canSpot) return toast('Join the crew (J) to nudge your crewmates');
     const others = [...new Set([...live.map((s) => s.builder_id), ...crew.map((c) => c.user_id)])].filter((u) => u !== me?.id);
     if (!others.length) return toast('No one else on this crew yet. Invite someone, then nudge away.');
-    const status = (u: string) => (live.some((s) => s.builder_id === u) ? 'at the helm' : here.some((h) => h.user_id === u) ? 'aboard' : 'ashore');
+    const status = (u: string) => (live.some((s) => s.builder_id === u) ? 'on the line' : here.some((h) => h.user_id === u) ? 'aboard' : 'ashore');
     modal(<NudgeForm buildId={id} crew={others.map((u) => ({ id: u, status: status(u) }))} />);
   };
   const flagPrompt = (p: Prompt) => {
@@ -523,7 +523,7 @@ export default function BuildRoom({ id }: { id: string }) {
         <div className="room-head">
           <div style={{ flex: 1, minWidth: 240 }}>
             <span className="kicker">
-              {atHelm ? <><span className="live" /> {atHelm.builder_id === me?.id ? 'You’re at the helm' : `${people(atHelm.builder_id).name} at the helm`}</> : `Voyage · last out ${ago(build.updated_at)}`}
+              {atHelm ? <><span className="live" /> {atHelm.builder_id === me?.id ? 'Your tug is attached' : `${people(atHelm.builder_id).name} on the line`}</> : `Voyage · last out ${ago(build.updated_at)}`}
               <span className="pill">{build.visibility === 'private' ? 'Private' : 'Public'}</span>
               {forks.count > 0 && <span className="pill" title="Sister ships forked from this Voyage">⑂ {forks.count} fork{forks.count === 1 ? '' : 's'}</span>}
               {build.status === 'done' && <span className="pill">Done</span>}
@@ -542,12 +542,12 @@ export default function BuildRoom({ id }: { id: string }) {
             {myLive ? (
               <>
                 <button className="btn pri" onClick={() => stopStreaming(myLive.id)} title="Stop sharing what you do in Claude">
-                  <span className="live" /> Stop streaming <kbd>E</kbd></button>
-                <button className="btn" onClick={passHelm} title="Hand control to a crewmate">⚓ Pass the helm <kbd>H</kbd></button>
+                  <span className="live" /> Cast off <kbd>E</kbd></button>
+                <button className="btn" onClick={passHelm} title="Hand control to a crewmate">➰ Pass the towline <kbd>H</kbd></button>
                 <MusicSwitch userId={myLive.builder_id} playing={myLive.now_playing ? `${myLive.now_playing.name} · ${myLive.now_playing.artist}` : null} />
               </>
             ) : atHelm || (heldFor && heldFor !== me?.id) ? null
-              : isCrew ? <button className="btn pri" onClick={goLive} title="Stream your Claude into this Voyage">⚓ Take the helm <kbd>G</kbd></button>
+              : isCrew ? <button className="btn pri" onClick={goLive} title="Stream your Claude into this Voyage">🪝 Attach your tug <kbd>G</kbd></button>
               : null}
             {!isCrew && <button className={`btn ${atHelm ? '' : 'pri'}`} onClick={join}>Join the crew <kbd>J</kbd></button>}
             <button className={`btn ${isSpotter ? 'on' : ''}`} onClick={toggleSpotter} aria-pressed={isSpotter}>{isSpotter ? '🔭 Spotting' : '🔭 Spotter seat'} <kbd>O</kbd></button>
@@ -565,19 +565,19 @@ export default function BuildRoom({ id }: { id: string }) {
           <div className="helm-offer" role="status">
             <span>⚓ <b>{people(offer.from_user).name}</b> is passing you the helm.</span>
             <span style={{ display: 'flex', gap: 8 }}>
-              <button className="btn pri" onClick={takeHelm} data-key="t">Take the helm <kbd>T</kbd></button>
+              <button className="btn pri" onClick={takeHelm} data-key="t">Attach your tug <kbd>T</kbd></button>
               <button className="btn" onClick={dropOffer} data-key="n">Not now <kbd>N</kbd></button>
             </span>
           </div>
         )}
         {offer && me && offer.from_user === me.id && (
           <div className="helm-offer mine" role="status">
-            <span>You offered the helm to <b>{people(offer.to_user).name}</b>. When they take it, your stream stops and theirs starts.</span>
+            <span>You offered the towline to <b>{people(offer.to_user).name}</b>. When they attach, your stream stops and theirs starts.</span>
             <button className="btn" onClick={dropOffer} data-key="z">Take it back <kbd>Z</kbd></button>
           </div>
         )}
         {heldFor && !atHelm && (
-          <p className="note" style={{ margin: 0 }}>{heldFor === me?.id ? 'The helm is held for you. Take the helm (G) to start streaming.' : `${people(heldFor).name} is taking the helm.`}</p>
+          <p className="note" style={{ margin: 0 }}>{heldFor === me?.id ? 'The towline is held for you. Attach your tug (G) to start streaming.' : `${people(heldFor).name} is attaching their tug.`}</p>
         )}
 
         {asks.length > 0 && (
@@ -600,7 +600,7 @@ export default function BuildRoom({ id }: { id: string }) {
             const isHere = hereIds.has(uid), isLive = liveIds.has(uid);
             return (
               <Link key={uid} href={p.handle ? `/u/${p.handle}` : '#'} className={`rmate t${tones(uid) % 4} ${isHere ? 'here' : ''} ${isLive ? 'live' : ''}`}
-                title={`${p.name}${captain === uid ? ' · Captain' : ''}${isLive ? ' · at the helm' : isHere ? ' · aboard' : ' · ashore'}`}>
+                title={`${p.name}${captain === uid ? ' · Captain' : ''}${isLive ? ' · on the line' : isHere ? ' · aboard' : ' · ashore'}`}>
                 <Avatar p={p} size={40} />
                 {isLive && <span className="rmate-tag">ON DECK</span>}
                 {captain === uid && <span className="rmate-cap" title="Captain" aria-label="Captain">⚓</span>}
@@ -625,7 +625,7 @@ export default function BuildRoom({ id }: { id: string }) {
 
           {tab === 'feed' && isSpotter && (
             <div className="spot-strip" role="region" aria-label="Spotter's deck">
-              <span><b>🔭 You’re spotting.</b> Highlight any words in a reply to flag them or pin them to the crew chat. Nudge whoever’s at the helm with <kbd>Y</kbd>.</span>
+              <span><b>🔭 You’re spotting.</b> Highlight any words in a reply to flag them or pin them to the crew chat. Nudge whoever’s on the line with <kbd>Y</kbd>.</span>
               {openFlags.length ? (
                 <span className="spot-flags">
                   {openFlags.slice(0, 5).map((f, i) => (
@@ -645,7 +645,7 @@ export default function BuildRoom({ id }: { id: string }) {
               {prompts.length === 0 && (
                 <div className="empty" style={{ minHeight: 200 }}>
                   <h2>Nothing yet</h2>
-                  <p>{isCrew ? 'Take the helm (G) and prompt Claude as usual. The crew watches here, suggests prompts in chat, and takes the helm when you pass it.' : 'When the crew starts prompting, it shows up here.'}</p>
+                  <p>{isCrew ? 'Attach your tug (G) and prompt Claude as usual. The crew watches here, suggests prompts in chat, and attaches their tug when you pass the towline.' : 'When the crew starts prompting, it shows up here.'}</p>
                 </div>
               )}
               {prompts.map((p, k) => {
@@ -699,7 +699,7 @@ export default function BuildRoom({ id }: { id: string }) {
             </div>
           )}
         </div>
-        {myLive && <p className="note" style={{ margin: 0 }}>You&apos;re on deck in <span className={`toneword t${myTone % 4}`}>this color</span>. Stop streaming here (<kbd>E</kbd>) or from the tug menu.</p>}
+        {myLive && <p className="note" style={{ margin: 0 }}>You&apos;re on deck in <span className={`toneword t${myTone % 4}`}>this color</span>. Cast off here (<kbd>E</kbd>) or from the tug menu.</p>}
       </section>
       <ChatRail target={{ build_id: id }} chat={chat} canUse={!!myLive} canSuggest canPin={canSpot} title="Crew chat" />
     </div>
@@ -743,8 +743,8 @@ function NudgeForm({ buildId, crew }: { buildId: string; crew: { id: string; sta
   const me = useMe();
   const { modal, toast } = useUI();
   const people = usePeople(crew.map((c) => c.id));
-  // Whoever is at the helm is picked first; press a number to pick someone else, 0 for everyone on deck.
-  const [to, setTo] = useState<string>(crew.find((c) => c.status === 'at the helm')?.id ?? crew[0]?.id ?? '');
+  // Whoever is on the line is picked first; press a number to pick someone else, 0 for everyone on deck.
+  const [to, setTo] = useState<string>(crew.find((c) => c.status === 'on the line')?.id ?? crew[0]?.id ?? '');
   const [text, setText] = useState('');
   const box = useRef<HTMLInputElement>(null);
   const pick = (u: string) => { setTo(u); setTimeout(() => box.current?.focus(), 0); };

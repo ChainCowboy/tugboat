@@ -1,7 +1,7 @@
 'use client';
 /**
  * The Voyage Map: a sea chart of how a Voyage was built. Every waypoint is a real prompt, the route takes the colour
- * of whoever was at the helm, rough water marks where a Spotter flagged something, Vessels sit where they were built,
+ * of whoever was on the line, rough water marks where a Spotter flagged something, Vessels sit where they were built,
  * forks branch off as dotted routes, and the X is the latest launch. Below: the crew, the log and the Vessels.
  * Drafted automatically; the Captain can leave prompts off and presses Publish before anyone outside sees it.
  */
@@ -272,7 +272,7 @@ export default function VoyageMap({ id }: { id: string }) {
         <section className="vmap-wpcard">
           <div className="vmap-row">
             <b>Waypoint {prompts.indexOf(selP) + 1}</b>
-            <span className="lbl">{helmTime.get(selP.by)?.p.name ?? 'Someone'} at the helm · {new Date(selP.at).toLocaleString()}</span>
+            <span className="lbl">{helmTime.get(selP.by)?.p.name ?? 'Someone'} on the line · {new Date(selP.at).toLocaleString()}</span>
             {flagged.has(selP.id) && <span className="pill">⚑ flagged</span>}
             <span style={{ flex: 1 }} />
             {editing && selP.text !== null && (
@@ -294,7 +294,7 @@ export default function VoyageMap({ id }: { id: string }) {
         <section>
           <h2 className="band-h" data-flag="log">The log</h2>
           <dl className="vmap-log">
-            <div className="wide"><dt>Rate of travel</dt><dd><Rate value={pph(prompts.length, [...helmTime.values()].reduce((x, h) => x + h.ms, 0))} label="prompts per hour at the helm" /></dd></div>
+            <div className="wide"><dt>Rate of travel</dt><dd><Rate value={pph(prompts.length, [...helmTime.values()].reduce((x, h) => x + h.ms, 0))} label="prompts per hour on the line" /></dd></div>
             <div><dt>Time at sea</dt><dd>{hours(new Date(last).getTime() - new Date(first).getTime())}</dd></div>
             <div><dt>Legs</dt><dd>{doc.voyages.length}</dd></div>
             <div><dt>Prompts</dt><dd>{prompts.length}</dd></div>
@@ -310,9 +310,9 @@ export default function VoyageMap({ id }: { id: string }) {
           <ul className="vmap-crew">
             <li><Avatar p={build.captain} size={34} /><span><b>{build.captain.name}</b><span className="lbl">Captain</span></span></li>
             {helmsmen.filter(([uid]) => uid !== build.captain.id).map(([uid, h]) => (
-              <li key={uid}><Avatar p={h.p} size={34} /><span><b>{h.p.name}</b><span className="lbl">at the helm {hours(h.ms)} · {h.prompts} prompts · {Math.round(pph(h.prompts, h.ms))} PPH</span></span></li>
+              <li key={uid}><Avatar p={h.p} size={34} /><span><b>{h.p.name}</b><span className="lbl">on the line {hours(h.ms)} · {h.prompts} prompts · {Math.round(pph(h.prompts, h.ms))} PPH</span></span></li>
             ))}
-            {helmTime.get(build.captain.id) && <li className="lbl">The Captain held the helm {hours(helmTime.get(build.captain.id)!.ms)} · {helmTime.get(build.captain.id)!.prompts} prompts · {Math.round(pph(helmTime.get(build.captain.id)!.prompts, helmTime.get(build.captain.id)!.ms))} PPH</li>}
+            {helmTime.get(build.captain.id) && <li className="lbl">The Captain was on the line {hours(helmTime.get(build.captain.id)!.ms)} · {helmTime.get(build.captain.id)!.prompts} prompts · {Math.round(pph(helmTime.get(build.captain.id)!.prompts, helmTime.get(build.captain.id)!.ms))} PPH</li>}
             {doc.passengers.length > 0 && (
               <li className="vmap-pass"><span className="lbl">Passengers</span>{doc.passengers.map((p, i) => <span key={i} title={p.name}><Avatar p={p} size={26} /></span>)}</li>
             )}
@@ -354,7 +354,7 @@ export default function VoyageMap({ id }: { id: string }) {
         <section className="vmap-cta">
           <div>
             <b>Small crews, ambitious journeys.</b>
-            <p className="note" style={{ margin: '4px 0 0' }}>Tugboat lets your team watch each other build with Claude, live, suggest the next prompt, and take the helm.</p>
+            <p className="note" style={{ margin: '4px 0 0' }}>Tugboat lets your team watch each other build with Claude, live, suggest the next prompt, and attach your tug.</p>
           </div>
           {me ? <Link className="btn pri" href={`/v/${build.id}?fork=1`}>⑂ Fork this Voyage <kbd>X</kbd></Link> : <Link className="btn pri" href={`/login?next=${encodeURIComponent(`/map/${build.id}`)}`} data-key="a">Come aboard <kbd>A</kbd></Link>}
         </section>
