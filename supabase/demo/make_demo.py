@@ -507,7 +507,7 @@ for i, (h, name, bio) in enumerate(PEOPLE):
     meta = json.dumps({'full_name': name, 'demo': True})
     w(f"  insert into auth.users (id, instance_id, aud, role, email, encrypted_password, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change) "
       f"values ({q(P[h])}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', {q(h + '@' + DOMAIN)}, '', '{{\"provider\":\"demo\"}}', {q(meta)}, {ts(joined)}, {ts(joined)}, '', '', '', '');")
-    w(f"  update public.profiles set handle = {q(h)}, bio = {q(bio)}, created_at = {ts(joined)} where id = {q(P[h])};")
+    w(f"  update public.profiles set handle = {q(h)}, bio = {q(bio)}, avatar_url = {q('/art/faces/' + h + '.svg')}, created_at = {ts(joined)} where id = {q(P[h])};")
 
 w('  update public.app_config set allowed_email_domain = dom where id = 1;')
 w('end $demo$;')

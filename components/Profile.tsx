@@ -118,7 +118,7 @@ export function Calendar({ days }: { days: Day[] }) {
   return (
     <div className="cal">
       <div className="cal-title"><b>{totalPub}</b> launched · <b>{totalPrompts}</b> prompts in the last year</div>
-      <div className="cal-scroll">
+      <div className="cal-scroll" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth; }}>
         <div className="cal-months" style={{ gridTemplateColumns: `repeat(${weeks.length}, 13px)` }}>
           {months.map((m) => <span key={m.col} style={{ gridColumn: m.col + 1 }}>{m.label}</span>)}
         </div>
