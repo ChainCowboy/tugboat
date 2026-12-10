@@ -12,14 +12,14 @@ import type { Person } from './ui';
 const HASH = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 1000) / 1000; };
 const WIDTH = { dinghy: 54, sailboat: 72, tug: 96, ferry: 128, cargo: 168, liner: 200 } as Record<string, number>;
 
-export default function ShippedSea({ arts, who }: { arts: PublishedRow[]; who: (id: string) => Person }) {
+export default function ShippedSea({ arts, who, title = 'Just shipped', blurb }: { arts: PublishedRow[]; who: (id: string) => Person; title?: string; blurb?: string }) {
   const fleet = [...arts].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10).reverse();
   const lane = 100 / Math.max(1, fleet.length);
   return (
     <section className="band">
       <div className="band-row">
-        <h2 className="band-h">Just shipped</h2>
-        <span className="lbl">Every ship is a Vessel someone launched. The bigger the artifact, the bigger the ship. <kbd>Tab</kbd> to sail through, <kbd>⏎</kbd> to visit the builder’s Vessels.</span>
+        <h2 className="band-h">{title}</h2>
+        <span className="lbl">{blurb ?? <>Every ship is a Vessel someone launched. The bigger the artifact, the bigger the ship. <kbd>Tab</kbd> to sail through, <kbd>⏎</kbd> to visit the builder’s Vessels.</>}</span>
       </div>
       <div className="sea" role="list" aria-label="Recently launched Vessels">
         <span className="sea-cloud c1" /><span className="sea-cloud c2" /><span className="sea-cloud c3" />

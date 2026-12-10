@@ -1042,3 +1042,42 @@ button.medal:hover, button.medal:focus-visible { background: var(--s2); outline:
 .room .screen { height: var(--screen-h, auto); flex: none; }
 .screen { --screen-h: auto; }
 .room .log { max-height: none; min-height: 0; }
+
+/* ---------- The Harbor: crew on the quay, Voyages in the slips ---------- */
+.harbor { border-radius: 20px; overflow: hidden; box-shadow: var(--lift-2); border: 1px solid #c9a46a; margin: 8px 0 28px; }
+.quay { position: relative; padding: 18px 20px 26px 190px; min-height: 196px;
+  background:
+    url(/art/lighthouse.svg) 34px 100% / 48px 114px no-repeat,
+    repeating-linear-gradient(90deg, rgba(0,0,0,.07) 0 2px, transparent 2px 64px),
+    repeating-linear-gradient(180deg, #c99a5b 0 22px, #b98a4c 22px 24px);
+  image-rendering: pixelated; }
+.quay::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: repeating-linear-gradient(90deg, #6b4a22 0 14px, #8a6130 14px 16px); }
+.quay-sign { position: absolute; left: 92px; top: 16px; width: 86px; display: flex; flex-direction: column; gap: 2px; padding: 8px; background: #fbf6ea; border: 2px solid #6b4a22; border-radius: 4px; box-shadow: 2px 3px 0 rgba(0,0,0,.18); text-align: center; font-size: 11px; }
+.quay-sign b { font: 600 14px/1.15 var(--display); color: var(--ink-strong); }
+.quay-crew { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: flex-end; }
+.dockhand { display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: inherit; width: 84px; }
+.dockhand-face { position: relative; border-radius: 50%; padding: 3px; background: #fbf6ea; box-shadow: 0 3px 0 #6b4a22, 0 6px 14px rgba(0,0,0,.18); transition: transform .15s; }
+.dockhand:hover .dockhand-face, .dockhand:focus-visible .dockhand-face { transform: translateY(-4px); }
+.dockhand.aboard .dockhand-face { background: var(--acc); animation: hail 2.4s ease-in-out infinite; }
+@keyframes hail { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.dockhand-cap { position: absolute; right: -4px; top: -4px; width: 24px; height: 24px; border-radius: 50%; background: #fbf6ea; display: grid; place-items: center; font-size: 13px; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.dockhand-name { font-weight: 700; color: #2a1a08; font-size: 13px; text-shadow: 0 1px 0 rgba(255,255,255,.4); }
+.dockhand .lbl { color: #4a3214; } .dockhand .ondeck { color: #fff; background: var(--acc); padding: 1px 6px; border-radius: 99px; font-weight: 700; }
+.slips { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 18px; padding: 26px 20px 28px;
+  background: linear-gradient(#5fb0dc, #3d8fc2 70%, #2f7fb6); }
+.slips::before { content: ''; position: absolute; inset: 0; background: url(/art/waves.svg) 0 0 / 96px 64px repeat; opacity: .22; image-rendering: pixelated; animation: slipwater 12s linear infinite; pointer-events: none; }
+@keyframes slipwater { to { background-position: 96px 0; } }
+.slips-empty { grid-column: 1 / -1; color: #fff; font-weight: 600; text-align: center; margin: 24px 0; }
+.slip { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 10px 12px; text-decoration: none; color: inherit; min-height: 190px; }
+.slip-post { position: absolute; top: -26px; width: 10px; height: 120px; background: linear-gradient(90deg, #6b4a22, #8a6130 60%, #6b4a22); border-radius: 2px; box-shadow: 0 4px 0 rgba(0,0,0,.15); }
+.slip-post.l { left: 0; } .slip-post.r { right: 0; }
+.slip-ship { width: 170px; height: auto; margin-top: 10px; position: relative; image-rendering: pixelated; animation: moored 3s steps(2) infinite; filter: drop-shadow(0 5px 0 rgba(13,39,64,.25)); }
+@keyframes moored { 50% { transform: translateY(2px); } }
+.slip-tag { position: relative; display: flex; flex-direction: column; gap: 2px; align-items: center; text-align: center; background: rgba(255,255,255,.94); border-radius: 12px; padding: 8px 12px; box-shadow: 0 2px 8px rgba(13,39,64,.25); max-width: 100%; }
+.slip-tag b { font: 600 15px var(--display); color: var(--ink-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.slip-cap { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--mute); }
+.slip:hover .slip-ship, .slip:focus-visible .slip-ship { transform: translateY(-4px); }
+.slip:hover .slip-tag, .slip:focus-visible .slip-tag { box-shadow: 0 0 0 2px var(--acc), 0 2px 8px rgba(13,39,64,.25); }
+.slip.busy .slip-tag { box-shadow: 0 0 0 2px var(--acc), 0 2px 8px rgba(13,39,64,.25); }
+@media (max-width: 640px) { .quay { padding-left: 20px; padding-top: 120px; } .quay-sign { left: 20px; width: auto; } .quay { background-position: right 16px bottom 0, 0 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .slips::before, .slip-ship, .dockhand.aboard .dockhand-face { animation: none; } }

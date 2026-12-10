@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
-import { ArtifactCard, type PublishedRow } from './Explore';
+import { type PublishedRow } from './Explore';
+import ShippedSea from './ShippedSea';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
 
 type Swarm = { id: string; slug: string; name: string; description: string | null; created_by: string };
@@ -132,35 +133,44 @@ export default function SwarmPage({ slug }: { slug: string }) {
         </div>
       )}
 
-      <div className="faces" style={{ marginTop: 8 }}>
-        {members.map((m) => {
-          const p = people(m.user_id);
-          const isLive = live.some((l) => l.builder_id === m.user_id);
-          return (
-            <Link key={m.user_id} href={p.handle ? `/u/${p.handle}` : '#'} className="face">
-              <span className={`ring ${isLive ? 'r0' : 'r3'}`}><Avatar p={p} size={56} /></span>
-              <span className="face-name">{p.name}</span>
-              <span className="lbl">{isLive ? <span style={{ color: 'var(--acc)' }}>on deck</span> : m.role === 'owner' ? 'founder' : 'member'}</span>
-            </Link>
-          );
-        })}
-      </div>
-
-      <h2 className="band-h">{sw.name}’s Fleet</h2>
-      {fleet.length === 0 ? <p className="note">No Voyages yet. Start a New Voyage from Build (3) and make it private to {sw.name}.</p> : (
-        <div className="art-grid">
-          {fleet.map((b) => {
-            const onDeck = live.filter((l) => l.build_id === b.id).length;
-            return (
-              <Link key={b.id} href={`/v/${b.id}`} className="acard bcard">
-                <span className="acard-kind">{onDeck ? <><span className="live" /> {onDeck} on deck</> : `Voyage · ${ago(b.updated_at)}`}{b.visibility === 'private' ? ' · private' : ''}</span>
-                <span className="acard-title">{b.title}</span>
-                <span className="acard-foot"><Avatar p={people(b.created_by)} size={20} /><span className="lbl">Captain {people(b.created_by).name}</span></span>
-              </Link>
-            );
-          })}
+      {/* The Harbor itself: the crew standing on the quay, their Voyages moored in the slips below */}
+      <section className="harbor" aria-label={`${sw.name}: its crew and its Voyages`}>
+        <div className="quay">
+          <div className="quay-sign"><span className="lbl">Harbor of</span><b>{sw.name}</b><span className="lbl">{members.length} aboard · {live.length} on deck</span></div>
+          <div className="quay-crew">
+            {[...members].sort((a, b) => Number(live.some((l) => l.builder_id === b.user_id)) - Number(live.some((l) => l.builder_id === a.user_id)) || (a.role === 'owner' ? -1 : 1)).map((m, k) => {
+              const p = people(m.user_id);
+              const isLive = live.some((l) => l.builder_id === m.user_id);
+              return (
+                <Link key={m.user_id} href={p.handle ? `/u/${p.handle}` : '#'} className={`dockhand ${isLive ? 'aboard' : ''}`} style={{ animationDelay: `${-k * 0.37}s` }} title={p.name}>
+                  <span className="dockhand-face"><Avatar p={p} size={68} />{m.role === 'owner' && <span className="dockhand-cap" aria-label="Harbormaster">⚓</span>}</span>
+                  <span className="dockhand-name">{p.name.split(' ')[0]}</span>
+                  <span className="lbl">{isLive ? <span className="ondeck">on deck</span> : m.role === 'owner' ? 'harbormaster' : 'crew'}</span>
+                </Link>
+              );
+            })}
+          </div>
         </div>
-      )}
+        <div className="slips">
+          {fleet.length === 0 ? <p className="slips-empty">The slips are empty. Start a New Voyage from Build (3) and moor it in {sw.name}.</p>
+            : fleet.map((b, k) => {
+              const onDeck = live.filter((l) => l.build_id === b.id).length;
+              const file = onDeck ? 'tug' : ['sailboat', 'ferry', 'tug', 'cargo', 'sailboat', 'dinghy'][(b.id.charCodeAt(0) + k) % 6];
+              return (
+                <Link key={b.id} href={`/v/${b.id}`} className={`slip ${onDeck ? 'busy' : ''}`}>
+                  <span className="slip-post l" /><span className="slip-post r" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/art/fleet/${file}.svg`} alt="" className="slip-ship" style={{ animationDelay: `${-k * 0.6}s` }} />
+                  <span className="slip-tag">
+                    <b>{b.title}</b>
+                    <span className="lbl">{onDeck ? <><span className="live" /> {onDeck} on deck</> : `in port · ${ago(b.updated_at)}`}{b.visibility === 'private' ? ' · private' : ''}</span>
+                    <span className="slip-cap"><Avatar p={people(b.created_by)} size={18} /> Captain {people(b.created_by).name.split(' ')[0]}</span>
+                  </span>
+                </Link>
+              );
+            })}
+        </div>
+      </section>
 
       <h2 className="band-h">On deck now</h2>
       {live.length === 0 ? <p className="note">Nobody in {sw.name} is on deck.</p> : (
@@ -175,9 +185,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
         </ol>
       )}
 
-      <h2 className="band-h">Launched from this Harbor</h2>
-      {pubs.length ? <div className="art-grid">{pubs.map((a) => <ArtifactCard key={a.id} a={a} who={people(a.builder_id)} />)}</div>
-        : <p className="note">Nothing launched yet.</p>}
+      <ShippedSea arts={pubs} who={people} title={`Sailed out of ${sw.name}`} blurb="Every Vessel this Harbor launched. Click a ship to see its builder’s Vessels." />
 
       <section className="boards">
         <div className="board">
