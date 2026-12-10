@@ -37,7 +37,7 @@ export function RoleCard({ role, close, back }: { role: RoleKey; close: () => vo
       <p className="role-one">{r.one}</p>
       <ul className="role-does">{r.does.map((d) => <li key={d}>{d}</li>)}</ul>
       <p className="note">{r.how}</p>
-      <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+      <div className="role-actions">
         {back && <button className="btn" onClick={back} data-key="a">All roles <kbd>A</kbd></button>}
         <button className="btn pri" onClick={close} autoFocus>Got it! <kbd>Esc</kbd></button>
       </div>
@@ -60,7 +60,7 @@ export function ShipsRoles({ mine, close, open }: { mine: RoleKey[]; close: () =
           </button>
         ))}
       </div>
-      <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn pri" onClick={close} autoFocus>Got it! <kbd>Esc</kbd></button></div>
+      <div className="role-actions"><button className="btn pri" onClick={close} autoFocus>Got it! <kbd>Esc</kbd></button></div>
     </div>
   );
 }

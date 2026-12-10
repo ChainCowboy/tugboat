@@ -192,7 +192,7 @@ export default function Explore() {
         )}
       </section>
 
-      {arts && arts.length > 0 && <ShippedSea arts={arts} who={people} />}
+      {arts && <ShippedSea arts={arts} who={people} />}
 
       {follows.length > 0 && (
         <section className="band">
@@ -299,7 +299,7 @@ export default function Explore() {
 export function ArtifactCard({ a, who }: { a: PublishedRow; who: { name: string; handle: string | null; avatar: string | null } }) {
   const stars = a.stars?.[0]?.count ?? 0;
   return (
-    <Link href={`/a/${a.id}`} className="acard">
+    <Link href={`/a/${a.id}`} className="acard" id={`vessel-${a.id}`}>
       {(() => {
         const ship = shipFor(a.lines);
         return (

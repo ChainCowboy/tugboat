@@ -14,7 +14,7 @@ export function HeroScene() {
       <div className="scene-sea back" />
       <div className="scene-boats" />
       <div className="scene-sea front" />
-      <i className="scene-glint l1" /><i className="scene-glint l2" /><i className="scene-glint l3" /><i className="scene-glint l4" />
+      <i className="scene-glint gl1" /><i className="scene-glint gl2" /><i className="scene-glint gl3" /><i className="scene-glint gl4" />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 /**
  * Just shipped: the open sea under the deck, with a ship for every Vessel recently launched. Bigger artifacts sail
- * as bigger ships; the newest sails in from the right. Each ship is a link to the Vessel, with its name on a little
+ * as bigger ships; the newest sails in from the right. Each ship takes you to its builder's profile, open at their Vessels, with its name on a little
  * card when you point at it or Tab to it.
  */
 import Link from 'next/link';
@@ -14,23 +14,23 @@ const WIDTH = { dinghy: 54, sailboat: 72, tug: 96, ferry: 128, cargo: 168, liner
 
 export default function ShippedSea({ arts, who }: { arts: PublishedRow[]; who: (id: string) => Person }) {
   const fleet = [...arts].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10).reverse();
-  if (!fleet.length) return null;
-  const lane = 100 / fleet.length;
+  const lane = 100 / Math.max(1, fleet.length);
   return (
     <section className="band">
       <div className="band-row">
         <h2 className="band-h">Just shipped</h2>
-        <span className="lbl">Every ship is a Vessel someone launched. The bigger the artifact, the bigger the ship. <kbd>Tab</kbd> to sail through, <kbd>⏎</kbd> to board.</span>
+        <span className="lbl">Every ship is a Vessel someone launched. The bigger the artifact, the bigger the ship. <kbd>Tab</kbd> to sail through, <kbd>⏎</kbd> to visit the builder’s Vessels.</span>
       </div>
       <div className="sea" role="list" aria-label="Recently launched Vessels">
         <span className="sea-cloud c1" /><span className="sea-cloud c2" /><span className="sea-cloud c3" />
         <span className="sea-isle" />
+        {!fleet.length && <p className="sea-empty">No Vessels on the water yet. Launch one from a Voyage and it sails in here.</p>}
         {fleet.map((a, i) => {
           const ship = shipFor(a.kind === 'link' ? null : a.lines ?? null), w = WIDTH[ship.file] ?? 90;
           const left = lane * i + lane / 2 + (HASH(a.id) - 0.5) * lane * 0.5, row = i % 2;
           const p = who(a.builder_id), stars = a.stars?.[0]?.count ?? 0;
           return (
-            <Link key={a.id} role="listitem" href={`/a/${a.id}`} className={`sea-ship r${row}`}
+            <Link key={a.id} role="listitem" href={p.handle ? `/u/${p.handle}?vessel=${a.id}#vessels` : `/a/${a.id}`} className={`sea-ship r${row}`}
               style={{ left: `${left}%`, width: w, animationDelay: `${-HASH(a.id + 'b') * 3}s`, zIndex: 2 + row }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/art/fleet/${ship.file}.svg`} alt="" width={w} height={Math.round(w * 0.6)} />

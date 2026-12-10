@@ -236,7 +236,8 @@ export default function Profile({ handle }: { handle: string }) {
           <div><span className="lbl">Assists</span><span className="stat">{stats?.assists_given ?? 0}</span></div>
         </div>
 
-        <div className="band-row">
+        <VesselHighlight ready={pubs.length} />
+        <div className="band-row" id="vessels">
           <h2 className="band-h">Vessels</h2>
           <div className="stabs" role="tablist">
             <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Launched - {pubs.length} <kbd>A</kbd></button>
@@ -341,4 +342,19 @@ function FollowList({ userId, name, which }: { userId: string; name: string; whi
       )}
     </div>
   );
+}
+
+/** Arriving from a ship on the sea (?vessel=…#vessels): scroll to that Vessel's card and ring it for a moment. */
+function VesselHighlight({ ready }: { ready: number }) {
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('vessel');
+    if (!id || !ready) return;
+    const el = document.getElementById(`vessel-${id}`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('hl');
+    const t = setTimeout(() => el.classList.remove('hl'), 4000);
+    return () => clearTimeout(t);
+  }, [ready]);
+  return null;
 }

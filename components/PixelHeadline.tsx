@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
  * readers, search and copying; the canvases are only the picture of them.
  */
 export type Run = { text: string; accent?: boolean };
-export default function PixelHeadline({ lines, size = 19, as: Tag = 'h1', className = '' }: { lines: Run[][]; size?: number; as?: 'h1' | 'p'; className?: string }) {
+export default function PixelHeadline({ lines, size = 23, as: Tag = 'h1', className = '' }: { lines: Run[][]; size?: number; as?: 'h1' | 'p'; className?: string }) {
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = box.current;
@@ -25,7 +25,8 @@ export default function PixelHeadline({ lines, size = 19, as: Tag = 'h1', classN
         const m = document.createElement('canvas').getContext('2d')!;
         m.font = `600 ${size}px "Fraunces Variable", Georgia, serif`;
         const w = Math.ceil(runs.reduce((a, r) => a + m.measureText(r.text).width, 0)) + 2, h = Math.ceil(size * 1.18);
-        const scale = Math.max(1, Math.min(3, Math.floor(width / w)));
+        // a slightly finer grid: 2.5 CSS px a dot (5 real pixels on a Retina screen), 2 or 1 when space is short
+        const scale = width / w >= 2.5 ? 2.5 : Math.max(1, Math.floor(width / w));
         c.width = w; c.height = h;
         c.style.width = `${w * scale}px`; c.style.height = `${h * scale}px`;
         const x = c.getContext('2d')!;
