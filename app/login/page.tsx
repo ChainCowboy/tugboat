@@ -15,6 +15,9 @@ const rememberNext = () => {
 
 export default function Login() {
   const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState<string | null>(null);
+  const [mailErr, setMailErr] = useState<string | null>(null);
   const err = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('error') : null;
   if (!configured) return <NotConfigured />;
   const go = async () => {
@@ -22,13 +25,34 @@ export default function Login() {
     rememberNext();
     await sb().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback` } });
   };
+  // Any email: a one-time sign-in link (no password). Open it in this same browser.
+  const sendLink = async () => {
+    const to = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return setMailErr('That doesn’t look like an email address');
+    setBusy(true); setMailErr(null);
+    rememberNext();
+    const { error } = await sb().auth.signInWithOtp({ email: to, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
+    setBusy(false);
+    if (error) return setMailErr(/rate|limit|seconds/i.test(error.message) ? 'Too many sign-in emails just now. Wait a minute and try again.' : error.message);
+    setSent(to);
+  };
   return (
     <main className="empty" style={{ minHeight: '100vh' }}>
       <span className="flourish">Welcome aboard</span>
       <div className="brand" style={{ fontSize: 'clamp(40px, 8vw, 72px)', gap: 16 }}><Brand />Tugboat</div>
       <p className="hero-h" style={{ fontSize: 'clamp(24px, 3.4vw, 34px)', margin: 0 }}>Small boats move <em>big ships.</em></p>
       <p style={{ maxWidth: 460, margin: 0 }}>Watch your teammates build with Claude, live. Board a Vessel, suggest the next prompt, or join the crew and build it together.</p>
-      <button className="btn pri" onClick={go} disabled={busy}>{busy ? 'Opening Google…' : 'Sign in with Google'}</button>
+      <button className="btn pri" onClick={go} disabled={busy}>{busy ? 'One moment…' : 'Sign in with Google'}</button>
+      <span className="lbl">or, with any email</span>
+      {sent ? (
+        <p style={{ maxWidth: 420, margin: 0 }}>⚓ Check <b>{sent}</b> for a sign-in link from Tugboat, and open it in this browser. <button className="textlink" onClick={() => setSent(null)}>Use a different email</button></p>
+      ) : (
+        <form className="mail-login" onSubmit={(e) => { e.preventDefault(); sendLink(); }}>
+          <input className="field" type="email" autoComplete="email" placeholder="you@anywhere.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Your email" />
+          <button className="btn" disabled={busy}>Email me a sign-in link</button>
+        </form>
+      )}
+      {mailErr && <p style={{ color: 'var(--acc)', margin: 0 }}>{mailErr}</p>}
       {err && <p style={{ color: 'var(--acc)' }}>Sign-in failed: {err}</p>}
     </main>
   );

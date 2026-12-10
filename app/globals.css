@@ -714,3 +714,8 @@ ol.rt-list li::marker { font-family: var(--sans); font-size: 13.5px; font-varian
 .helm-pick .btn { justify-content: flex-start; display: inline-flex; align-items: center; gap: 8px; }
 .forked-from { margin: 2px 0 4px; font: 500 13px var(--sans); color: var(--mute); }
 .forked-from a { color: var(--sea); }
+
+/* Sign in with any email. */
+.mail-login { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: min(440px, 92vw); }
+.mail-login .field { flex: 1; min-width: 220px; }
+.textlink { background: none; border: 0; padding: 0; color: var(--sea); text-decoration: underline; cursor: pointer; font: inherit; }
