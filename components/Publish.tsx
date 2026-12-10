@@ -10,7 +10,7 @@ import { useMe, useUI } from './ui';
  * Publish an artifact: a frozen copy of a file Claude wrote, or a link to a shared Claude artifact.
  * Launched Vessels are what Captains are ranked by, and they show on your profile.
  */
-export function PublishForm({ file, sessionId, defaultPrivate, onLaunched }: { file?: Artifact; sessionId?: string | null; defaultPrivate?: boolean; onLaunched?: (id: string) => void }) {
+export function PublishForm({ file, sessionId, defaultPrivate, onLaunched, crewSize, onInvite }: { file?: Artifact; sessionId?: string | null; defaultPrivate?: boolean; onLaunched?: (id: string) => void; crewSize?: number; onInvite?: () => void }) {
   const me = useMe();
   const router = useRouter();
   const { modal, toast } = useUI();
@@ -54,7 +54,14 @@ export function PublishForm({ file, sessionId, defaultPrivate, onLaunched }: { f
       <label>Title<input className="field" autoFocus={!!file} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <label>What is it? <span className="note">optional</span><input className="field" maxLength={500} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="A countdown timer for our standups" /></label>
       <label className="opt"><input type="checkbox" checked={priv} onChange={(e) => setPriv(e.target.checked)} /><span>Only people invited to this session can see it</span></label>
-      <div style={{ display: 'flex', gap: 8 }}>
+      {onInvite && (crewSize ?? 0) < 3 && (
+        <div className="launch-crew">
+          <span aria-hidden>🪢</span>
+          <span><b>Launches land better with a crew.</b> Only {crewSize ?? 1} aboard so far: teammates who watched it get built are the ones who star it.</span>
+          <button type="button" className="btn sm" onClick={onInvite} data-key="i">Invite <kbd>I</kbd></button>
+        </div>
+      )}
+      <div className="role-actions" style={{ justifyContent: 'flex-start' }}>
         <button className="btn pri" disabled={busy}>{busy ? 'Launching…' : 'Launch'} <kbd>⏎</kbd></button>
         <button type="button" className="btn" onClick={() => modal(null)}>Cancel <kbd>Esc</kbd></button>
       </div>

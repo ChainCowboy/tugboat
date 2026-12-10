@@ -1,12 +1,15 @@
 'use client';
 /**
- * Tugboat's sounds, synthesized live with Web Audio (no files to load):
- *   key    a soft mechanical key click for each character the builder types
- *   send   a low "thunk" when a prompt fires
- *   done   a two-note chime when Claude finishes
- *   tick   a detent click when you flip through streams on Explore
- *   horn   a short tugboat horn when you board a stream
- *   star   a bright sparkle for stars and publishing
+ * Tugboat's sounds, all from the water, synthesized live with Web Audio (no files to load):
+ *   key     a soft knock of rope on wood for each character the builder types
+ *   send    a line paying out and a sail filling when a prompt fires
+ *   done    one strike of the ship's bell when Claude finishes
+ *   tick    a winch pawl clicking when you flip through streams
+ *   horn    a short tugboat horn when you board
+ *   star    a small bell and a drip of water
+ *   aboard  two bells when someone comes aboard; a gull's cry when someone joins the crew
+ *   launch  the horn, a peal of bells and a splash
+ *   sea     waves on the hull, with now and then a gull or the creak of a mooring line, while you're on deck
  * M mutes everything (remembered on this browser).
  */
 let ctx: AudioContext | null = null;
@@ -88,16 +91,93 @@ function noise(a: AudioContext, { at = 0, dur = 0.03, vol = 0.2, freq = 3000, q 
 }
 
 let lastKey = 0;
+
+/** A struck bell: a few inharmonic partials that ring and fade, like a ship's bell. */
+function bell(a: AudioContext, f: number, at = 0, vol = 0.12, decay = 1.8) {
+  [[1, 1], [2.0, 0.5], [2.76, 0.35], [5.4, 0.18], [8.93, 0.08]].forEach(([m, v]) =>
+    tone(a, { f: f * m, type: 'sine', at, dur: decay / Math.sqrt(m), vol: vol * v }));
+  noise(a, { at, dur: 0.02, vol: vol * 0.6, freq: f * 4, q: 3 }); // the clapper
+}
+/** A herring gull: a falling, wavering cry, two or three times. */
+function gull(a: AudioContext, at = 0, vol = 0.05) {
+  const n = 2 + (Math.random() < 0.5 ? 1 : 0);
+  for (let i = 0; i < n; i++) {
+    const t = a.currentTime + at + i * 0.32;
+    const o = a.createOscillator(), g = a.createGain(), lfo = a.createOscillator(), lg = a.createGain(), bp = a.createBiquadFilter();
+    o.type = 'sawtooth';
+    const f0 = 1500 + Math.random() * 300;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f0 * 0.62, t + 0.24);
+    lfo.frequency.value = 28; lg.gain.value = 40; lfo.connect(lg).connect(o.frequency);
+    bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 1.4;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+    o.connect(bp).connect(g).connect(master!);
+    o.start(t); lfo.start(t); o.stop(t + 0.3); lfo.stop(t + 0.3);
+  }
+}
+/** A mooring line creaking against a cleat. */
+function creak(a: AudioContext, at = 0, vol = 0.05) {
+  const t = a.currentTime + at;
+  const o = a.createOscillator(), g = a.createGain(), bp = a.createBiquadFilter();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(55, t);
+  o.frequency.linearRampToValueAtTime(85 + Math.random() * 30, t + 0.5);
+  bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 6;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.1);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+  o.connect(bp).connect(g).connect(master!);
+  o.start(t); o.stop(t + 0.65);
+}
+
+// The sea under the deck: a loop of filtered noise, swelling and falling like waves on the hull.
+let sea: { stop: () => void } | null = null;
+let seaWanted = false;
+function startSea() {
+  const a = ready();
+  if (!a || sea) return;
+  const len = a.sampleRate * 4, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; } // brown noise: deep, soft
+  const src = a.createBufferSource(); src.buffer = buf; src.loop = true;
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520;
+  const g = a.createGain(); g.gain.value = 0;
+  const swell = a.createOscillator(), depth = a.createGain();
+  swell.frequency.value = 0.11; depth.gain.value = 0.045; // one wave every nine seconds or so
+  const base = a.createConstantSource(); base.offset.value = 0.06;
+  swell.connect(depth).connect(g.gain); base.connect(g.gain);
+  src.connect(lp).connect(g).connect(master!);
+  src.start(); swell.start(); base.start();
+  // now and then: a gull, a creak, a far-off bell buoy
+  const life = setInterval(() => {
+    const b = ready();
+    if (!b) return;
+    const r = Math.random();
+    if (r < 0.3) gull(b, 0, 0.025);
+    else if (r < 0.5) creak(b, 0, 0.03);
+    else if (r < 0.58) bell(b, 523, 0, 0.025, 2.4);
+  }, 7000);
+  sea = { stop: () => { clearInterval(life); try { src.stop(); swell.stop(); base.stop(); } catch { /* already stopped */ } src.disconnect(); g.disconnect(); } };
+}
+onMute((m) => { if (m) { sea?.stop(); sea = null; } else if (seaWanted) startSea(); });
+if (typeof window !== 'undefined') {
+  const wake = () => { if (seaWanted) startSea(); };
+  window.addEventListener('pointerdown', wake);
+  window.addEventListener('keydown', wake);
+}
+
 export const sound = {
-  /** One key press: a click with a little thock under it, never quite the same twice. */
+  /** One key press: a soft knock of rope on wood, never quite the same twice. */
   key() {
     const a = ready();
     if (!a) return;
     const now = performance.now();
     if (now - lastKey < 35) return; // bursts from a fast typist still sound like typing, not a buzz
     lastKey = now;
-    noise(a, { dur: 0.025, vol: 0.12, freq: 2600 + Math.random() * 1400, q: 2 });
-    tone(a, { f: 140 + Math.random() * 40, type: 'triangle', dur: 0.05, vol: 0.06 });
+    noise(a, { dur: 0.03, vol: 0.1, freq: 900 + Math.random() * 500, q: 3 });
+    tone(a, { f: 190 + Math.random() * 60, type: 'triangle', dur: 0.06, vol: 0.06 });
   },
   /** Several keys at once (a word arrived in one update). */
   keys(n: number) {
@@ -106,28 +186,29 @@ export const sound = {
     const count = Math.min(n, 6);
     for (let i = 0; i < count; i++) {
       const at = i * (0.045 + Math.random() * 0.03);
-      noise(a, { at, dur: 0.025, vol: 0.1, freq: 2600 + Math.random() * 1400, q: 2 });
-      tone(a, { f: 140 + Math.random() * 40, type: 'triangle', at, dur: 0.05, vol: 0.05 });
+      noise(a, { at, dur: 0.03, vol: 0.08, freq: 900 + Math.random() * 500, q: 3 });
+      tone(a, { f: 190 + Math.random() * 60, type: 'triangle', at, dur: 0.06, vol: 0.05 });
     }
   },
+  /** A prompt fires: a line pays out and the sail fills. */
   send() {
     const a = ready();
     if (!a) return;
-    tone(a, { f: 180, to: 70, type: 'sine', dur: 0.22, vol: 0.4 });
-    noise(a, { dur: 0.08, vol: 0.15, freq: 900, q: 0.8 });
-    tone(a, { f: 660, to: 990, type: 'triangle', at: 0.05, dur: 0.12, vol: 0.06 });
+    for (let i = 0; i < 5; i++) noise(a, { at: i * 0.025, dur: 0.02, vol: 0.08, freq: 2400 - i * 250, q: 4 }); // rope through a block
+    noise(a, { at: 0.08, dur: 0.35, vol: 0.12, freq: 380, q: 0.6 }); // the sail filling
+    tone(a, { f: 120, to: 80, type: 'sine', at: 0.1, dur: 0.25, vol: 0.18 });
   },
+  /** Claude finished: one strike of the ship's bell. */
   done() {
     const a = ready();
-    if (!a) return;
-    tone(a, { f: 784, type: 'sine', dur: 0.5, vol: 0.12 });
-    tone(a, { f: 1175, type: 'sine', at: 0.1, dur: 0.7, vol: 0.1 });
+    if (a) bell(a, 880, 0, 0.11, 1.6);
   },
+  /** Flipping through streams: a winch pawl clicking over. */
   tick() {
     const a = ready();
     if (!a) return;
-    noise(a, { dur: 0.018, vol: 0.18, freq: 4200, q: 3 });
-    tone(a, { f: 1800, type: 'square', dur: 0.012, vol: 0.03 });
+    noise(a, { dur: 0.015, vol: 0.16, freq: 1800, q: 5 });
+    tone(a, { f: 320, type: 'triangle', dur: 0.03, vol: 0.05 });
   },
   horn() {
     const a = ready();
@@ -153,17 +234,38 @@ export const sound = {
     }
     noise(a, { at: 0.02, dur: 0.5, vol: 0.05, freq: 500, q: 0.5 }); // water
   },
+  /** A star: a small bright bell and a drop of water. */
   star() {
     const a = ready();
     if (!a) return;
-    [1047, 1319, 1568, 2093].forEach((f, i) => tone(a, { f, type: 'sine', at: i * 0.06, dur: 0.35, vol: 0.09 }));
+    bell(a, 1760, 0, 0.06, 1.1);
+    tone(a, { f: 900, to: 1700, type: 'sine', at: 0.12, dur: 0.07, vol: 0.06 });
   },
-  /** A Vessel launched: the tug's horn, then a rising fanfare and a splash. */
+  /** Someone came aboard: two bells. */
+  aboard() {
+    const a = ready();
+    if (!a) return;
+    bell(a, 988, 0, 0.09, 1.4);
+    bell(a, 988, 0.32, 0.08, 1.8);
+  },
+  /** Someone joined the crew: a gull and a bell. */
+  crew() {
+    const a = ready();
+    if (!a) return;
+    gull(a, 0, 0.05);
+    bell(a, 784, 0.5, 0.09, 1.8);
+  },
+  /** A Vessel launched: the tug's horn, a peal of bells and a splash. */
   launch() {
     const a = ready();
     if (!a) return;
     sound.horn();
-    [523, 659, 784, 1047, 1319].forEach((f, i) => tone(a, { f, type: 'triangle', at: 0.55 + i * 0.08, dur: 0.45, vol: 0.08 }));
-    noise(a, { at: 1.0, dur: 0.6, vol: 0.06, freq: 900, q: 0.4 });
+    [1047, 880, 784, 659, 523].forEach((f, i) => bell(a, f, 0.6 + i * 0.16, 0.06, 1.6));
+    noise(a, { at: 1.1, dur: 0.7, vol: 0.08, freq: 700, q: 0.4 });
+  },
+  /** The sea under the deck, on while you're in a Voyage (and not muted). */
+  sea(on: boolean) {
+    seaWanted = on;
+    if (on) startSea(); else { sea?.stop(); sea = null; }
   },
 };

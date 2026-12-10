@@ -17,6 +17,7 @@ import { Inline } from './RichText';
 import { ChatRail, Entry } from './SessionView';
 import { sound } from './sound';
 import { RoleCard, ShipsRoles, type RoleKey } from './Roles';
+import { InviteCard } from './Invite';
 import { shipFor } from './ships';
 import { ago, Avatar, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
 
@@ -196,6 +197,19 @@ export default function BuildRoom({ id }: { id: string }) {
   const openFlags = flags.filter((f) => !f.resolved);
   const here = useRoom(id, me ? { id: me.id, name: me.name, avatar: me.avatar } : null, { live: !!myLive, tab });
   const people = usePeople([...crew.map((c) => c.user_id), ...sessions.map((s) => s.builder_id), ...here.map((h) => h.user_id)]);
+  // The deck is audible: the sea under the hull while you're here, two bells when someone comes aboard, a gull and a bell for a new crewmate.
+  useEffect(() => { sound.sea(true); return () => sound.sea(false); }, []);
+  const seenAboard = useRef<Set<string> | null>(null), seenCrew = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const now = new Set(here.map((h) => h.user_id));
+    if (seenAboard.current && [...now].some((u) => !seenAboard.current!.has(u) && u !== me?.id)) sound.aboard();
+    seenAboard.current = now;
+  }, [here, me?.id]);
+  useEffect(() => {
+    const now = new Set(crew.map((c) => c.user_id));
+    if (seenCrew.current && seenCrew.current.size && [...now].some((u) => !seenCrew.current!.has(u) && u !== me?.id)) sound.crew();
+    if (crew.length) seenCrew.current = now;
+  }, [crew, me?.id]);
   const tones = useMemo(() => {
     const order = [...new Set([...crew.map((c) => c.user_id), ...sessions.map((s) => s.builder_id)])];
     return (uid: string) => Math.max(0, order.indexOf(uid));
@@ -408,9 +422,33 @@ export default function BuildRoom({ id }: { id: string }) {
     if (f) { sb().from('flags').update({ resolved: true }).eq('id', f.id).then(() => {}); return; }
     modal(<FlagForm buildId={id} target={{ artifact_id: a.id }} what={a.path} />);
   };
+  // The Harbor this Voyage sails from, for the invite card.
+  const [harbor, setHarbor] = useState<{ slug: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!build?.swarm_id) return setHarbor(null);
+    sb().from('swarms').select('slug, name').eq('id', build.swarm_id).maybeSingle().then(({ data }) => setHarbor(data ?? null));
+  }, [build?.swarm_id]);
+  // The screen fills the rest of the window, so the feed scrolls inside it and the typing lane never leaves view.
+  const screen = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const fit = () => {
+      const el = screen.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.setProperty('--screen-h', `${Math.max(380, window.innerHeight - top - 18)}px`);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    const head = screen.current?.parentElement;
+    if (head) ro.observe(head);
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
+  }, [build?.id]);
+  const invite = (why?: string) => build && modal(<InviteCard title={build.title} url={`${window.location.origin}/v/${id}`} isPrivate={build.visibility === 'private'}
+    harbor={harbor} close={() => modal(null)} why={why} />);
   const copyLink = async () => { try { await navigator.clipboard.writeText(window.location.href); toast('Link copied'); } catch { toast('Copy the address bar'); } };
   useKeys(
-    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, e: () => myLive && stopStreaming(myLive.id), j: () => tab !== 'arts' && join(), x: fork, h: passHelm, r: () => router.push(`/v/${id}/replay`), o: toggleSpotter, y: nudge, l: showRoles },
+    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, e: () => myLive && stopStreaming(myLive.id), j: () => tab !== 'arts' && join(), x: fork, h: passHelm, r: () => router.push(`/v/${id}/replay`), o: toggleSpotter, y: nudge, l: showRoles, '+': () => invite(), '=': () => invite() },
     [build, myLive, isCrew, crew, prompts, artifacts, sessions, isSpotter, canSpot, live, here, tab],
   );
 
@@ -495,6 +533,7 @@ export default function BuildRoom({ id }: { id: string }) {
             {!isCrew && <button className={`btn ${atHelm ? '' : 'pri'}`} onClick={join}>Join the crew <kbd>J</kbd></button>}
             <button className={`btn ${isSpotter ? 'on' : ''}`} onClick={toggleSpotter} aria-pressed={isSpotter}>{isSpotter ? '🔭 Spotting' : '🔭 Spotter seat'} <kbd>O</kbd></button>
             {(canSpot || isCrew) && <button className="btn" onClick={nudge}>⚑ Nudge <kbd>Y</kbd></button>}
+            <button className="btn pri-soft" onClick={() => invite()} title="Bring a teammate aboard">＋ Invite <kbd>+</kbd></button>
             <button className="btn" onClick={showRoles} title="Who does what aboard">🪢 Roles <kbd>L</kbd></button>
             <button className="btn" onClick={fork} title="Build your own version: a sister ship in your Fleet">⑂ Fork it <kbd>X</kbd></button>
             <Link className="btn" href={`/v/${id}/replay`}>Replay <kbd>R</kbd></Link>
@@ -540,7 +579,7 @@ export default function BuildRoom({ id }: { id: string }) {
           {watching > 0 && <span className="lbl" title="Passengers: aboard, watching, not on the crew">+ {watching} passenger{watching === 1 ? '' : 's'}</span>}
         </div>
 
-        <div className="screen">
+        <div className="screen" ref={screen}>
           <div className="sbar">
             <div className="stabs" role="tablist">
               <button role="tab" aria-selected={tab === 'feed'} onClick={() => setTab('feed')}>Feed - {prompts.length} <kbd>F</kbd></button>
@@ -603,8 +642,8 @@ export default function BuildRoom({ id }: { id: string }) {
               isFresh={isFresh}
               focus={artFocus}
               sub={(a) => people(bySession.get(a.session_id)?.builder_id).name}
-              onPublish={isCrew ? (a) => modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={build.visibility === 'private'} onLaunched={launched} />) : undefined}
-              onPublishLink={isCrew ? () => modal(<PublishForm sessionId={myLive?.id ?? null} defaultPrivate={build.visibility === 'private'} onLaunched={launched} />) : undefined}
+              onPublish={isCrew ? (a) => modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={build.visibility === 'private'} onLaunched={launched} crewSize={crew.length} onInvite={() => invite('Vessels get starred by the crew who watched them being built. Bring two teammates aboard and your launches land with an audience.')} />) : undefined}
+              onPublishLink={isCrew ? () => modal(<PublishForm sessionId={myLive?.id ?? null} defaultPrivate={build.visibility === 'private'} onLaunched={launched} crewSize={crew.length} onInvite={() => invite('Vessels get starred by the crew who watched them being built. Bring two teammates aboard and your launches land with an audience.')} />) : undefined}
               empty="Files Claude writes on any leg of this Voyage show up here."
               onFlag={canSpot ? flagFile : undefined}
               flagged={(a) => { const f = openFlags.find((x) => x.artifact_id === a.id); return f ? (f.note || 'look here') : null; }}

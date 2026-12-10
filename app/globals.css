@@ -1029,3 +1029,16 @@ button.medal:hover, button.medal:focus-visible { background: var(--s2); outline:
 .acard.hl { outline: 3px solid var(--acc); outline-offset: 3px; border-radius: 14px; }
 /* role cards: the buttons sit together on the right */
 .role-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 10px; }
+
+/* Invite */
+.invite-card { display: flex; flex-direction: column; gap: 10px; }
+.invite-card h3 { margin: 0; font: 600 24px var(--display); }
+.invite-link { display: flex; gap: 8px; } .invite-link .field { flex: 1; font: 13px var(--mono); }
+.invite-ways { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn.pri-soft { background: #e3f1fa; border-color: #9cc8e6; color: var(--sea); }
+.launch-crew { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: #fff7e0; border: 1px solid #f1d38a; font-size: 13px; }
+.launch-crew > span:first-child { font-size: 20px; }
+/* The room fits the window: the feed scrolls inside it, and the typing lane is always in view */
+.room .screen { height: var(--screen-h, auto); flex: none; }
+.screen { --screen-h: auto; }
+.room .log { max-height: none; min-height: 0; }
