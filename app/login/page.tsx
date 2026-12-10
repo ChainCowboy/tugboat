@@ -53,7 +53,7 @@ export default function Login() {
         </form>
       )}
       {mailErr && <p style={{ color: 'var(--acc)', margin: 0 }}>{mailErr}</p>}
-      {err && <p style={{ color: 'var(--acc)' }}>Sign-in failed: {err}</p>}
+      {err && <p style={{ color: 'var(--acc)', maxWidth: 460, margin: 0 }}>Sign-in failed: {/limited to @/i.test(err) ? err : /database error saving new user/i.test(err) ? 'Tugboat turned the sign-up away (it may be limited to one company’s emails).' : err}</p>}
     </main>
   );
 }
