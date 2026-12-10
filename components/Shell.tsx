@@ -9,43 +9,43 @@ import { Avatar, useKeys, useMe, useUI } from './ui';
 
 const NAV = [
   { href: '/', label: 'Explore', key: '1' },
-  { href: '/crews', label: 'Crews', key: '2' },
+  { href: '/harbors', label: 'Harbors', key: '2' },
   { href: '/build', label: 'Build', key: '3' },
 ];
 
 const HINTS: Record<string, [string, string][]> = {
-  explore: [['← →', 'browse streams'], ['Enter', 'board'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
+  explore: [['← →', 'browse voyages'], ['Enter', 'watch'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
   watch: [['N', 'next vessel'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
   build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to launch'], ['E', 'stop streaming'], ['F', 'feed'], ['?', 'all shortcuts']],
   vessel: [['G', 'take the helm'], ['H', 'pass the helm'], ['E', 'stop streaming'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['W', 'log & to-dos'], ['X', 'fork it'], ['R', 'replay'], ['K', 'crow’s nest']],
-  swarm: [['a–z', 'open a Crew'], ['N', 'start a Crew'], ['?', 'all shortcuts']],
+  swarm: [['a–z', 'open a Harbor'], ['N', 'start a Harbor'], ['?', 'all shortcuts']],
   other: [['1', 'explore'], ['2', 'crews'], ['3', 'build'], ['4', 'you'], ['K', 'crow’s nest'], ['?', 'all shortcuts']],
 };
 
 export const SHORTCUTS: [string, string][] = [
-  ['1 2 3 4', 'Explore, Crews, Build, your profile'],
-  ['← → / Enter', 'Explore: browse who’s on deck, board one'],
+  ['1 2 3 4', 'Explore, Harbors, Build, your profile'],
+  ['← → / Enter', 'Explore: browse who’s on deck, watch one'],
   ['G / H / J / X / R', 'On a Vessel: take the helm, pass it, join the crew, fork it, replay'],
-  ['N or →', 'In a stream: next vessel on the water'],
+  ['N or →', 'Watching a voyage: next Vessel on the water'],
   ['F / A', 'Feed or Artifacts'],
   ['[ / ]', 'Previous or next file'],
   ['P', 'Preview an HTML artifact'],
-  ['L', 'Launch the open file (Artifacts tab, your session)'],
+  ['L', 'Launch the open file (Artifacts tab, your voyage)'],
   ['J', 'Launch a claude.ai artifact by link (Artifacts tab)'],
   ['/', 'Jump to chat'],
-  ['S', 'Suggest a prompt (in a stream) · Star (on an artifact)'],
+  ['S', 'Suggest a prompt (watching a voyage) · Star (on an artifact)'],
   ['F', 'Follow (on a profile)'],
-  ['a–z / N', 'Crews: open one, or start a new one'],
-  ['I', 'Invite someone (on a Crew)'],
+  ['a–z / N', 'Harbors: open one, or start a new one'],
+  ['I', 'Invite someone (on a Harbor)'],
   ['E', 'Edit your profile'],
   ['Enter / Esc', 'Send message / leave the box or go back'],
-  ['U', 'Use newest suggestion (Build, while on deck)'],
+  ['U', 'Use newest suggestion (while you’re at the helm)'],
   ['E', 'Stop streaming (Build)'],
   ['K or ⌘K', 'Crow’s Nest: the lookout (H horizon, C Captain’s chart)'],
-  ['O / Y', 'On a Vessel: take the spotter seat / nudge whoever’s on deck'],
+  ['O / Y', 'On a Vessel: take the spotter seat / nudge whoever’s at the helm'],
   ['M', 'Sound on or off'],
-  ['H', 'Listen along: play the Captain’s Spotify song in yours (needs the Mac helper)'],
-  ['⌃⌥L / ⌃⌥D', 'Mac helper: go on deck or leave / go dark'],
+  ['H', 'Listen along: play the helmsman’s Spotify song in yours (needs the Mac helper)'],
+  ['⌃⌥L / ⌃⌥D', 'Mac helper: take the helm or stop streaming / go dark'],
   ['?', 'This list'],
 ];
 
@@ -90,12 +90,12 @@ export default function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   useKeys(
-    { k: () => setNest(true), m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/crews'), '3': () => router.push('/build'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
+    { k: () => setNest(true), m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/harbors'), '3': () => router.push('/build'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
     [router, me?.handle],
   );
 
   if (bare) return <>{children}</>;
-  const area = path === '/' ? 'explore' : path.startsWith('/s/') ? 'watch' : path.startsWith('/build') ? 'build' : path.startsWith('/v/') ? 'vessel' : path.startsWith('/crews') ? 'swarm' : 'other';
+  const area = path === '/' ? 'explore' : path.startsWith('/s/') ? 'watch' : path.startsWith('/build') ? 'build' : path.startsWith('/v/') ? 'vessel' : path.startsWith('/harbors') ? 'swarm' : 'other';
   const current = (href: string) => (href === '/' ? path === '/' || path.startsWith('/s/') || path.startsWith('/a/') : path.startsWith(href));
   const mine = !!me?.handle && path === `/u/${me.handle}`;
 
@@ -130,7 +130,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           <span key={k}><kbd>{k}</kbd> {t}</span>
         ))}
         <button className="soundbtn" onClick={() => setMuted(!mutedNow)} aria-pressed={!mutedNow}><kbd>M</kbd> sound {mutedNow ? 'off' : 'on'}</button>
-        <span style={{ marginLeft: 'auto' }}>Everything streams live, scrubbed before it leaves the Captain's Mac.</span>
+        <span style={{ marginLeft: 'auto' }}>Everything streams live, scrubbed before it leaves the helmsman’s Mac.</span>
       </footer>
     </>
   );

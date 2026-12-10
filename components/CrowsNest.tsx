@@ -201,7 +201,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
                     <span className="stack">{list.map((s) => <Avatar key={s.id} p={people(s.builder_id)} size={24} />)}</span>
                     <span className="nest-main"><b>{v?.title ?? list[0].title}</b><span className="lbl">{list.map((s) => people(s.builder_id).name.split(' ')[0]).join(' + ')} · {list.length > 1 ? `${list.length} on deck` : 'on deck'} · {ago(list[0].started_at)}</span>
                       {v?.mate_standing && <span className="nest-mate">⚓︎ {firstLine(v.mate_standing)}</span>}</span>
-                    <span className="lbl">Board →</span>
+                    <span className="lbl">Watch →</span>
                   </button>
                 );
               })}
@@ -247,7 +247,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
           </div>
         ) : (
           <div className="nest-chart">
-            {captained.length === 0 && <p className="note">You aren’t Captain of a Vessel yet. Set sail from Build (3) and its chart shows up here.</p>}
+            {captained.length === 0 && <p className="note">You aren’t Captain of a Vessel yet. Start a New Vessel from Build (3) and its chart shows up here.</p>}
             {captained.map((v) => {
               const c = chart[v.id];
               const deck = onDeck.filter((s) => s.build_id === v.id);

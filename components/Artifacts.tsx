@@ -75,9 +75,9 @@ function highlight(a: Artifact): string[] {
 type Props = {
   items: Artifact[];
   isFresh: (id: string) => boolean;
-  /** Captain only: launch the open file (L). */
+  /** Crew: launch the open file (L). */
   onPublish?: (a: Artifact) => void;
-  /** Captain only: launch something made in the Claude app or claude.ai, by its share link (J). */
+  /** Crew: launch something made in the Claude app or claude.ai, by its share link (J). */
   onPublishLink?: () => void;
   /** Extra line under each file, e.g. which session it came from. */
   sub?: (a: Artifact) => string;
@@ -115,7 +115,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
     return (
       <div className="empty">
         <h2>No artifacts yet</h2>
-        <p>{empty ?? 'Files Claude writes or edits in this session show up here as it works.'}</p>
+        <p>{empty ?? 'Files Claude writes or edits on this voyage show up here as it works.'}</p>
         {onPublishLink && <button className="btn" onClick={onPublishLink}>Launch a claude.ai artifact by link <kbd>J</kbd></button>}
       </div>
     );

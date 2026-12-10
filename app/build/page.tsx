@@ -83,7 +83,7 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
                 <span className="note">The helper will ask you to confirm. If nothing opened, click the tug → Connect to Tugboat… and type <b className="mono paircode">{mac.code}</b> (good for 10 minutes).</span>
               ) : <span className="note">Then allow it under Accessibility when macOS asks, so it can read the Claude window.</span>}
             </li>
-            <li><span>Go on deck from the tug menu, or press <kbd>⌃⌥L</kbd> anywhere. <kbd>⌃⌥D</kbd> goes dark.</span></li>
+            <li><span>Take the helm from the tug menu, or press <kbd>⌃⌥L</kbd> anywhere. <kbd>⌃⌥D</kbd> goes dark.</span></li>
             <li>
               <span><b>Artifacts in full.</b> The helper makes a <b>Tugboat</b> folder in your home folder. While you&apos;re live, whatever is saved there sails into your feed, and pages show as pages.</span>
               <a className="btn sm" href="/tugboat-dock.skill" download>Get the Tugboat skill</a>
@@ -105,7 +105,7 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
               ) : <button className="btn" onClick={() => cc.make()}>Get my setup command</button>}
             </li>
             <li><span>Restart Claude Code. Pause anytime with <code className="mono">node ~/.tugboat/tugboat.mjs off</code></span></li>
-            <li><span>Go on deck on this page, or from the helper&apos;s tug menu if you have it.</span></li>
+            <li><span>Take the helm on this page, or from the helper&apos;s tug menu if you have it.</span></li>
           </ol>
         </div>
       </div>
@@ -206,22 +206,22 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
       const { data, error } = await sb().rpc('create_build', {
         p_title: title, p_visibility: vis, p_swarm: vis === 'private' ? swarm?.id ?? null : null, p_members: vis === 'private' ? invited.map((x) => x.id) : [],
       });
-      if (error || !data) { setBusy(false); return toast('Could not set sail'); }
+      if (error || !data) { setBusy(false); return toast('Couldn’t start the Vessel'); }
       buildId = data as string;
     }
     const { data, error } = await sb().rpc('go_live', { p_title: title, p_build: buildId });
     setBusy(false);
-    if (error) return toast('Could not go on deck');
+    if (error) return toast('Couldn’t take the helm');
     onLive(data as string, buildId);
   };
 
   return (
     <section className="panel">
-      <h2>Go on deck</h2>
+      <h2>Take the helm</h2>
       <form className="form" onSubmit={submit}>
         {mine.length > 0 && (
           <fieldset>
-            <legend>Board one of your Vessels, or set sail on a new one</legend>
+            <legend>Take the helm of one of your Vessels, or start a New Vessel</legend>
             <div className="chips">
               <button type="button" className="chip" aria-pressed={!pick} onClick={() => setPick(null)}>+ New Vessel</button>
               {mine.map((b) => <button type="button" key={b.id} className="chip" aria-pressed={pick?.id === b.id} onClick={() => setPick(b)}>{b.title}{b.visibility === 'private' ? ' · private' : ''}</button>)}
@@ -237,14 +237,14 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
           <fieldset>
             <legend>Who can watch and join</legend>
             <label className="opt"><input type="radio" name="vis" checked={vis === 'public'} onChange={() => setVis('public')} />
-              <span>Public Vessel<br /><span className="note">On Explore. Anyone at the company can board, suggest prompts, and join the crew.</span></span></label>
+              <span>Public Vessel<br /><span className="note">On Explore. Anyone signed in can watch, suggest prompts, and join the crew.</span></span></label>
             <label className="opt"><input type="radio" name="vis" checked={vis === 'private'} onChange={() => setVis('private')} />
-              <span>Private Vessel<br /><span className="note">Only the people you invite, or a whole Crew. Locked by the database, not just hidden.</span></span></label>
+              <span>Private Vessel<br /><span className="note">Only the people you invite, or a whole Harbor. Locked by the database, not just hidden.</span></span></label>
             {vis === 'private' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {swarms.length > 0 && (
                   <div className="chips">
-                    {swarms.map((sw) => <button type="button" key={sw.slug} className="chip" aria-pressed={swarm?.id === sw.id} onClick={() => setSwarm(swarm?.id === sw.id ? null : sw)}>The whole {sw.name} crew</button>)}
+                    {swarms.map((sw) => <button type="button" key={sw.slug} className="chip" aria-pressed={swarm?.id === sw.id} onClick={() => setSwarm(swarm?.id === sw.id ? null : sw)}>Everyone in {sw.name}</button>)}
                   </div>
                 )}
                 <label>Or invite people<input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" autoComplete="off" /></label>
@@ -254,7 +254,7 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
             )}
           </fieldset>
         )}
-        <div><button className="btn pri" disabled={busy}>{busy ? 'Heading out…' : pick ? 'Go on deck' : 'Set sail'} <kbd>⏎</kbd></button></div>
+        <div><button className="btn pri" disabled={busy}>{busy ? 'Heading out…' : pick ? 'Take the helm' : 'Start New Vessel'} <kbd>⏎</kbd></button></div>
       </form>
     </section>
   );
@@ -311,7 +311,7 @@ export default function Build() {
       <div>
         <span className="flourish">Your Fleet</span>
         <h1>Build in Claude. Your crew comes aboard here.</h1>
-        <p className="mute" style={{ margin: 0 }}>Connect once, then go on deck whenever you want company: here, from the tug in your menu bar, or with <kbd>⌃⌥L</kbd>. Keep this page open as a second screen for chat and suggestions.</p>
+        <p className="mute" style={{ margin: 0 }}>Connect once, then take the helm whenever you want company: here, from the tug in your menu bar, or with <kbd>⌃⌥L</kbd>. Keep this page open as a second screen for chat and suggestions.</p>
       </div>
       {liveId && liveBuild && (
         <div className="ondeck-banner">

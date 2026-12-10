@@ -52,10 +52,10 @@ function GoLiveHere({ build, chapter, done }: { build: Build; chapter: number; d
   const [title, setTitle] = useState(`${build.title}: voyage ${chapter}`);
   const go = async () => {
     const { error } = await sb().rpc('go_live', { p_title: title.trim() || build.title, p_build: build.id });
-    if (error) return toast(/helm/.test(error.message) ? error.message : 'Could not go on deck');
+    if (error) return toast(/helm/.test(error.message) ? error.message : 'Couldn’t take the helm');
     modal(null);
     sound.send();
-    toast('You’re on deck. Prompt Claude as usual; everyone aboard sees it here.');
+    toast('You’re at the helm. Prompt Claude as usual; everyone aboard sees it here.');
     done();
   };
   return (
@@ -311,19 +311,19 @@ export default function BuildRoom({ id }: { id: string }) {
   const stopStreaming = useStopStreaming();
   const goLive = () => {
     if (!build) return;
-    if (myLive) return toast('You’re already on deck');
+    if (myLive) return toast('You’re already at the helm');
     modal(<GoLiveHere build={build} chapter={sessions.length + 1} done={() => router.refresh()} />);
   };
   const toggleSpotter = async () => {
     if (!me) return;
     const { error } = await sb().rpc('set_spotter', { p_build: id, p_on: !isSpotter });
     if (error) return toast('Could not change seats');
-    toast(isSpotter ? 'You left the spotter seat' : 'You’re spotting. Pin ideas, flag replies, keep the log, and nudge whoever’s on deck (Y).');
+    toast(isSpotter ? 'You left the spotter seat' : 'You’re spotting. Pin ideas, flag replies, keep the log, and nudge whoever’s at the helm (Y).');
   };
   const nudge = () => {
     if (!canSpot) return toast('Take the spotter seat (O) to send nudges');
     const onDeck = live.filter((s) => s.builder_id !== me?.id).map((s) => s.builder_id);
-    if (!onDeck.length) return toast('Nobody else is on deck to nudge');
+    if (!onDeck.length) return toast('Nobody’s at the helm to nudge');
     modal(<NudgeForm buildId={id} onDeck={onDeck} />);
   };
   const flagPrompt = (p: Prompt) => {
@@ -422,7 +422,7 @@ export default function BuildRoom({ id }: { id: string }) {
           </div>
         )}
         {heldFor && !atHelm && (
-          <p className="note" style={{ margin: 0 }}>{heldFor === me?.id ? 'The helm is held for you. Go on deck (G) to start streaming.' : `${people(heldFor).name} is taking the helm.`}</p>
+          <p className="note" style={{ margin: 0 }}>{heldFor === me?.id ? 'The helm is held for you. Take the helm (G) to start streaming.' : `${people(heldFor).name} is taking the helm.`}</p>
         )}
 
         <div className="roster" aria-label="The crew, and who’s aboard">
@@ -431,7 +431,7 @@ export default function BuildRoom({ id }: { id: string }) {
             const isHere = hereIds.has(uid), isLive = liveIds.has(uid);
             return (
               <Link key={uid} href={p.handle ? `/u/${p.handle}` : '#'} className={`rmate t${tones(uid) % 4} ${isHere ? 'here' : ''} ${isLive ? 'live' : ''}`}
-                title={`${p.name}${captain === uid ? ' · Captain' : ''}${isLive ? ' · on deck' : isHere ? ' · aboard' : ' · ashore'}`}>
+                title={`${p.name}${captain === uid ? ' · Captain' : ''}${isLive ? ' · at the helm' : isHere ? ' · aboard' : ' · ashore'}`}>
                 <Avatar p={p} size={40} />
                 {isLive && <span className="rmate-tag">ON DECK</span>}
                 {captain === uid && <span className="rmate-cap" title="Captain" aria-label="Captain">⚓</span>}
@@ -440,7 +440,7 @@ export default function BuildRoom({ id }: { id: string }) {
               </Link>
             );
           })}
-          {watching > 0 && <span className="lbl">+ {watching} watching</span>}
+          {watching > 0 && <span className="lbl" title="Passengers: aboard, watching, not on the crew">+ {watching} passenger{watching === 1 ? '' : 's'}</span>}
         </div>
 
         <div className="screen">
@@ -516,7 +516,7 @@ export default function BuildRoom({ id }: { id: string }) {
           {tab === 'note' && (
             <div className="note-pane">
               <MatePanel build={build} entries={mate} lastAboard={lastAboard} />
-              <h3 className="log-h">To do</h3>
+              <h3 className="log-h">To-dos</h3>
               <Todos buildId={id} todos={todos} crew={crew} canEdit={isCrew} />
               <h3 className="log-h">The crew’s own note</h3>
               <Note build={build} canEdit={isCrew} />

@@ -41,7 +41,7 @@ export default function Login() {
       <span className="flourish">Welcome aboard</span>
       <div className="brand" style={{ fontSize: 'clamp(40px, 8vw, 72px)', gap: 16 }}><Brand />Tugboat</div>
       <p className="hero-h" style={{ fontSize: 'clamp(24px, 3.4vw, 34px)', margin: 0 }}>Small boats move <em>big ships.</em></p>
-      <p style={{ maxWidth: 460, margin: 0 }}>Watch your teammates build with Claude, live. Board a Vessel, suggest the next prompt, or join the crew and build it together.</p>
+      <p style={{ maxWidth: 460, margin: 0 }}>Watch your teammates build with Claude, live. Climb aboard as a Passenger, suggest the next prompt, or join the crew and take the helm.</p>
       <button className="btn pri" onClick={go} disabled={busy}>{busy ? 'One moment…' : 'Sign in with Google'}</button>
       <span className="lbl">or, with any email</span>
       {sent ? (

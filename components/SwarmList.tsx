@@ -9,7 +9,7 @@ type Row = { id: string; slug: string; name: string; description: string | null;
 type Invite = { swarm_id: string; swarms: { name: string; slug: string } | null };
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 
-/** Your Crews, one letter each. Press the letter to open it; N starts a new one. */
+/** Your Harbors, one letter each. Press the letter to open it; N starts a new one. */
 export default function SwarmList() {
   const me = useMe();
   const router = useRouter();
@@ -44,13 +44,13 @@ export default function SwarmList() {
     const { error } = await sb().rpc('accept_swarm_invite', { p_swarm: id });
     if (error) return toast('Could not join');
     toast('You’re in');
-    slug ? router.push(`/crews/${slug}`) : load();
+    slug ? router.push(`/harbors/${slug}`) : load();
   };
   const keys: Record<string, () => void> = { '+': create, '=': create, n: create };
   (rows ?? []).slice(0, 26).forEach((r, k) => {
     // n is "new", m is mute and k is the Crow's Nest; skip them so the letters stay predictable.
     const letter = LETTERS.replace(/[kmn]/g, '')[k];
-    if (letter) keys[letter] = () => router.push(`/crews/${r.slug}`);
+    if (letter) keys[letter] = () => router.push(`/harbors/${r.slug}`);
   });
   useKeys(keys, [rows]);
 
@@ -61,11 +61,11 @@ export default function SwarmList() {
       <div className="band-row">
         <div>
           <span className="flourish">All hands</span>
-          <h1 style={{ margin: 0 }}>Your Crews</h1>
+          <h1 style={{ margin: 0 }}>Your Harbors</h1>
         </div>
-        <button className="btn pri" onClick={create}>New Crew <kbd>N</kbd></button>
+        <button className="btn pri" onClick={create}>New Harbor <kbd>N</kbd></button>
       </div>
-      <p className="mute" style={{ marginTop: 4 }}>A Crew is a team that builds together: you see each other’s private Vessels, share a Fleet, and get your own leaderboard. Anyone can start one and invite anyone.</p>
+      <p className="mute" style={{ marginTop: 4 }}>A Harbor is your team’s home port: you see each other’s private Vessels, your Fleet moors here together, and you get your own leaderboard. Anyone can start one and invite anyone.</p>
 
       {invites.length > 0 && (
         <div className="invites">
@@ -81,15 +81,15 @@ export default function SwarmList() {
 
       {!rows ? <p className="note">Loading…</p> : rows.length === 0 ? (
         <div className="empty" style={{ minHeight: 220 }}>
-          <h2>No Crews yet</h2>
+          <h2>No Harbors yet</h2>
           <p>Start one for your team, a club, or your friends.</p>
-          <button className="btn pri" onClick={create}>Start a Crew <kbd>N</kbd></button>
+          <button className="btn pri" onClick={create}>Start a Harbor <kbd>N</kbd></button>
         </div>
       ) : (
         <ol className="swarm-list">
           {rows.map((r, k) => (
             <li key={r.id}>
-              <Link href={`/crews/${r.slug}`} className="swarm-row">
+              <Link href={`/harbors/${r.slug}`} className="swarm-row">
                 <kbd className="swarm-key">{letters[k] ?? '·'}</kbd>
                 <span className="swarm-name">{r.name}</span>
                 {r.description && <span className="mute swarm-desc">{r.description}</span>}
@@ -113,11 +113,11 @@ function CreateSwarm() {
     const { data, error } = await sb().rpc('create_swarm', { p_name: name.trim(), p_description: desc.trim() || null });
     if (error || !data) return toast('Could not create it');
     modal(null);
-    router.push(`/crews/${data}`);
+    router.push(`/harbors/${data}`);
   };
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <h3 style={{ margin: 0 }}>Start a Crew</h3>
+      <h3 style={{ margin: 0 }}>Start a Harbor</h3>
       <label>Name<input className="field" autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="the boys" /></label>
       <label>What’s it for? <span className="note">optional</span><input className="field" maxLength={200} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Weekend builds" /></label>
       <div><button className="btn pri">Create</button></div>

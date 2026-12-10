@@ -20,7 +20,7 @@ export function starterPack(opts: {
   lines.push(`# Catching up on: ${build.title}`, '');
   lines.push(`I'm continuing a build my teammates started with Claude. Here's where it stands. Read it all, tell me in a few lines what you understand the project to be and what you'd do next, then wait for me.`, '');
   if (build.description) lines.push(`**What it is:** ${build.description}`, '');
-  lines.push(`**Crew so far:** ${crewNames.join(', ') || 'just the starter'} · ${sessions.length} working session${sessions.length === 1 ? '' : 's'}`, '');
+  lines.push(`**Crew so far:** ${crewNames.join(', ') || 'just the starter'} · ${sessions.length} voyage${sessions.length === 1 ? '' : 's'}`, '');
   lines.push('## Where it stands', '', build.note?.trim() || '_The crew didn’t leave a note. The prompts below show the latest direction._', '');
   const worked = prompts.filter((p) => !p.held && p.text.trim()).slice(-12);
   if (worked.length) {
@@ -73,7 +73,7 @@ export function PickItUp({ build, crew, prompts, artifacts, sessions, why = 'pac
     <div className="form pick">
       <h3 style={{ margin: 0 }}>{why === 'helm' ? 'The helm is yours' : why === 'fork-live' ? 'You’re at the helm of your sister ship' : why === 'fork-setup' ? 'Your sister ship is ready' : why === 'join' ? `Welcome aboard ${build.title}` : `Catch up on ${build.title}`}</h3>
       <p className="note" style={{ margin: 0 }}>
-        {why === 'helm' ? 'Bring the work into your own Claude below, then go on deck: press G here, or use the tug menu (⌃⌥L) and pick this Vessel. It’s held for you for 5 minutes.'
+        {why === 'helm' ? 'Bring the work into your own Claude below, then take the helm: press G here, or use the tug menu (⌃⌥L) and pick this Vessel. It’s held for you for 5 minutes.'
           : why === 'fork-live' ? 'You’re streaming here now. Bring the original’s note and files into your own Claude below, then prompt Claude as usual: everything lands in this feed.'
           : why === 'fork-setup' ? <>It starts with the original’s note and files. To stream your building here, connect your Mac once (about two minutes): open <a href="/build">Build</a>, follow <b>Connect your Mac</b>, then come back and press <b>Take the helm (G)</b>. Meanwhile, bring the files into your own Claude below.</>
           : why === 'join' ? 'You’re on the crew. Watch the feed, suggest prompts in the crew chat, and take the helm when it’s passed to you. To work on it in your own Claude too, take the catch-up pack below.'

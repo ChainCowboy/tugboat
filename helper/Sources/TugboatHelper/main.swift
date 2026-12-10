@@ -1118,7 +1118,7 @@ final class Helper: NSObject, NSApplicationDelegate {
         if let b = a["build_id"] as? String { link = site.appendingPathComponent("v").appendingPathComponent(b) }
         else { link = site.appendingPathComponent("s").appendingPathComponent(sid) }
       }
-      flag(who: "\(who) is on deck", text: "\(vessel) · click to board", vessel: "", link: link)
+      flag(who: "\(who) is on deck", text: "\(vessel) · click to watch", vessel: "", link: link)
       Log.note("deck alert shown")
     }
   }
@@ -1192,7 +1192,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   }
 
   @objc func installUpdate() {
-    guard !live else { alert("Updates install when you're not on deck. Leave the deck, or it'll update on its own later."); return }
+    guard !live else { alert("Updates install when you're not streaming. Stop streaming, or it'll update on its own later."); return }
     updater.install { [weak self] msg in if let m = msg { self?.alert("Couldn't update Tugboat Helper: \(m).") } }
   }
 
@@ -1310,7 +1310,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       let handle = (r?["handle"] as? String).map { " (@\($0))" } ?? ""
       let a = NSAlert()
       a.messageText = "Connect this Mac as \(name)\(handle)?"
-      a.informativeText = "When you go on deck, what you do in Claude streams to Tugboat under this name. If this isn't you, press Cancel."
+      a.informativeText = "When you take the helm, what you do in Claude streams to Tugboat under this name. If this isn't you, press Cancel."
         + (self.sender.cfg != nil ? "\n\nThis replaces the account this Mac is connected to now." : "")
       a.addButton(withTitle: "Connect")
       a.addButton(withTitle: "Cancel")
@@ -1325,7 +1325,7 @@ final class Helper: NSObject, NSApplicationDelegate {
         saveConfig(url: url, key: key, site: DEFAULT_SITE)
         Log.note("paired")
         self.ping()
-        self.alert("Connected. Press ⌃⌥L (or Go on deck in the tug menu) when you're ready."
+        self.alert("Connected. Press ⌃⌥L (or Take the helm in the tug menu) when you're ready."
           + (self.trusted ? "" : "\n\nOne more step: allow Tugboat Helper under Accessibility in System Settings, so it can read the Claude window."))
         if !self.trusted { self.openAccessibility() }
       }
@@ -1354,23 +1354,23 @@ final class Helper: NSObject, NSApplicationDelegate {
 
   @objc func goLive() {
     let a = NSAlert()
-    a.messageText = "Go on deck"
-    a.informativeText = "Set sail on a new Vessel or board one of yours. Everyone aboard sees you on deck."
+    a.messageText = "Take the helm"
+    a.informativeText = "Take the helm of one of your Vessels, or start a New Vessel. Everyone aboard sees you on deck."
     let which = NSPopUpButton(frame: NSRect(x: 0, y: 60, width: 300, height: 26), pullsDown: false)
-    which.addItem(withTitle: "Set sail on a new Vessel")
-    for b in builds { which.addItem(withTitle: "Board: \(b.title.prefix(40))\(b.visibility == "private" ? " (private)" : "")") }
+    which.addItem(withTitle: "Start a New Vessel")
+    for b in builds { which.addItem(withTitle: "Take the helm: \(b.title.prefix(40))\(b.visibility == "private" ? " (private)" : "")") }
     let field = NSTextField(frame: NSRect(x: 0, y: 30, width: 300, height: 24))
     field.placeholderString = "A Slack bot that summarizes our standups"
     field.stringValue = trusted ? claudeTitle() : ""
     let who = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26), pullsDown: false)
-    who.addItem(withTitle: "Public: anyone at the company can board")
-    for s in swarms { who.addItem(withTitle: "Private: only the \(s.name) crew") }
+    who.addItem(withTitle: "Public: anyone signed in can watch")
+    for s in swarms { who.addItem(withTitle: "Private: only the \(s.name) Harbor") }
     let box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 88))
     box.addSubview(which)
     box.addSubview(field)
     box.addSubview(who)
     a.accessoryView = box
-    a.addButton(withTitle: "Go on deck")
+    a.addButton(withTitle: "Take the helm")
     a.addButton(withTitle: "Cancel")
     a.window.initialFirstResponder = field
     NSApp.activate(ignoringOtherApps: true)
@@ -1388,7 +1388,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     sender.post(body) { [weak self] r in
       guard let self = self else { return }
       guard (r?["live"] as? Bool) == true else {
-        self.alert((r?["error"] as? String).map { "Tugboat says: \($0)" } ?? "Couldn't go on deck. Check your connection and try again.")
+        self.alert((r?["error"] as? String).map { "Tugboat says: \($0)" } ?? "Couldn't take the helm. Check your connection and try again.")
         return
       }
       self.live = true
@@ -1403,9 +1403,9 @@ final class Helper: NSObject, NSApplicationDelegate {
 
   @objc func endSession() {
     let a = NSAlert()
-    a.messageText = "Leave the deck?"
+    a.messageText = "Stop streaming?"
     a.informativeText = "Claude keeps working as normal; Tugboat just stops showing it."
-    a.addButton(withTitle: "Leave the deck")
+    a.addButton(withTitle: "Stop streaming")
     a.addButton(withTitle: "Keep going")
     NSApp.activate(ignoringOtherApps: true)
     guard a.runModal() == .alertFirstButtonReturn else { return }
@@ -1541,11 +1541,11 @@ final class Helper: NSObject, NSApplicationDelegate {
       let o = NSMenuItem(title: buildId != nil ? "Open my Vessel" : "Open my stream", action: #selector(openStream), keyEquivalent: "")
       o.target = self
       m.addItem(o)
-      let e = NSMenuItem(title: "Leave the deck (⌃⌥L)", action: #selector(endSession), keyEquivalent: "")
+      let e = NSMenuItem(title: "Stop streaming (⌃⌥L)", action: #selector(endSession), keyEquivalent: "")
       e.target = self
       m.addItem(e)
     } else {
-      let g = NSMenuItem(title: "Go on deck… (⌃⌥L)", action: #selector(goLive), keyEquivalent: "")
+      let g = NSMenuItem(title: "Take the helm… (⌃⌥L)", action: #selector(goLive), keyEquivalent: "")
       g.target = self
       m.addItem(g)
     }
@@ -1581,7 +1581,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       m.addItem(c)
     }
     if let n = updater.available {
-      let u = NSMenuItem(title: live ? "Update ready (installs when you leave the deck)" : "Install update (build \(n))", action: #selector(installUpdate), keyEquivalent: "")
+      let u = NSMenuItem(title: live ? "Update ready (installs when you stop streaming)" : "Install update (build \(n))", action: #selector(installUpdate), keyEquivalent: "")
       u.target = self
       m.addItem(u)
     } else {

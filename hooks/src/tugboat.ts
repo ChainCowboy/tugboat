@@ -259,7 +259,7 @@ async function pull(id: string, force: boolean) {
   writeFileSync(join(here, 'TUGBOAT_BRIEF.md'), brief);
   say(`Caught up on "${b.title}": ${wrote} file${wrote === 1 ? '' : 's'} and TUGBOAT_BRIEF.md written here.`);
   if (skipped.length) say(`Skipped: ${skipped.join(', ')}`);
-  say('Next: start Claude Code here and say "read TUGBOAT_BRIEF.md". Go on deck on the Vessel so your crew sees you.');
+  say('Next: start Claude Code here and say "read TUGBOAT_BRIEF.md". Take the helm on the Vessel so your crew sees you.');
 }
 
 async function runCommand(cmd: string) {

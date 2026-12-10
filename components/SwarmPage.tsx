@@ -43,7 +43,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
       db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').in('builder_id', ids).order('created_at', { ascending: false }).limit(12),
       db.rpc('leaderboard_builders', { p_swarm: s.id }),
       db.rpc('leaderboard_assists', { p_swarm: s.id }),
-      // The Crew's Fleet: Vessels private to this Crew, and open Vessels captained by its members.
+      // The Harbor's Fleet: Vessels private to this Harbor, and open Vessels captained by its members.
       db.from('builds').select('id, title, visibility, updated_at, created_by').or(`swarm_id.eq.${s.id},created_by.in.(${ids.join(',') || '00000000-0000-0000-0000-000000000000'})`).eq('status', 'open').order('updated_at', { ascending: false }).limit(12)
         .then((r) => setFleet((r.data as Vessel[]) ?? [])),
     ]);
@@ -83,19 +83,19 @@ export default function SwarmPage({ slug }: { slug: string }) {
     if (!me || !sw || !confirm(`Leave ${sw.name}?`)) return;
     await sb().from('swarm_members').delete().eq('swarm_id', sw.id).eq('user_id', me.id);
     toast(`Left ${sw.name}`);
-    router.push('/swarm');
+    router.push('/harbors');
   };
   useKeys({ i: () => mine && invite(), Enter: () => live[0] && router.push(live[0].build_id ? `/v/${live[0].build_id}` : `/s/${live[0].id}`) }, [mine, sw, live]);
 
   if (!configured) return <NotConfigured />;
   if (sw === undefined) return <div className="empty"><p>Loading…</p></div>;
-  if (!sw) return <div className="empty"><h2>No Crew by that name</h2><p><Link href="/crews">See your Crews</Link></p></div>;
+  if (!sw) return <div className="empty"><h2>No Harbor by that name</h2><p><Link href="/harbors">See your Harbors</Link></p></div>;
 
   return (
     <main className="page">
       <div className="band-row">
         <div>
-          <span className="flourish">Crew</span>
+          <span className="flourish">Harbor</span>
           <h1 style={{ margin: 0 }}>{sw.name}</h1>
           {sw.description && <p className="mute" style={{ margin: '4px 0 0' }}>{sw.description}</p>}
         </div>
@@ -138,14 +138,14 @@ export default function SwarmPage({ slug }: { slug: string }) {
             <Link key={m.user_id} href={p.handle ? `/u/${p.handle}` : '#'} className="face">
               <span className={`ring ${isLive ? 'r0' : 'r3'}`}><Avatar p={p} size={56} /></span>
               <span className="face-name">{p.name}</span>
-              <span className="lbl">{isLive ? <span style={{ color: 'var(--acc)' }}>on deck</span> : m.role === 'owner' ? 'founder' : 'crew'}</span>
+              <span className="lbl">{isLive ? <span style={{ color: 'var(--acc)' }}>on deck</span> : m.role === 'owner' ? 'founder' : 'member'}</span>
             </Link>
           );
         })}
       </div>
 
       <h2 className="band-h">{sw.name}’s Fleet</h2>
-      {fleet.length === 0 ? <p className="note">No Vessels yet. Set sail from Build (3) and make it private to {sw.name}.</p> : (
+      {fleet.length === 0 ? <p className="note">No Vessels yet. Start a New Vessel from Build (3) and make it private to {sw.name}.</p> : (
         <div className="art-grid">
           {fleet.map((b) => {
             const onDeck = live.filter((l) => l.build_id === b.id).length;
@@ -173,15 +173,15 @@ export default function SwarmPage({ slug }: { slug: string }) {
         </ol>
       )}
 
-      <h2 className="band-h">Launched by the Crew</h2>
+      <h2 className="band-h">Launched from this Harbor</h2>
       {pubs.length ? <div className="art-grid">{pubs.map((a) => <ArtifactCard key={a.id} a={a} who={people(a.builder_id)} />)}</div>
         : <p className="note">Nothing launched yet.</p>}
 
       <section className="boards">
         <div className="board">
-          <h2 className="band-h">Captains</h2>
+          <h2 className="band-h">Builders</h2>
           {builders.length ? (
-            <table><thead><tr><th>#</th><th>Captain</th><th className="n">★</th><th className="n">Launched</th></tr></thead>
+            <table><thead><tr><th>#</th><th>Builder</th><th className="n">★</th><th className="n">Launched</th></tr></thead>
               <tbody>{builders.map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`}>{r.display_name}</Link></td><td className="n">{r.stars}</td><td className="n">{r.published}</td></tr>)}</tbody></table>
           ) : <p className="note">No rankings yet.</p>}
         </div>
@@ -229,7 +229,7 @@ function InviteForm({ swarm, done }: { swarm: Swarm; done: () => void }) {
   return (
     <div className="form">
       <h3 style={{ margin: 0 }}>Invite to {swarm.name}</h3>
-      <p className="note" style={{ margin: 0 }}>Anyone who opens this link and signs in joins the Crew. It works for 14 days, for as many people as you send it to.</p>
+      <p className="note" style={{ margin: 0 }}>Anyone who opens this link and signs in joins the Harbor. It works for 14 days, for as many people as you send it to.</p>
       <div style={{ display: 'flex', gap: 8 }}>
         <input className="field mono" readOnly value={link ?? 'Making a link…'} onFocus={(e) => e.currentTarget.select()} />
         <button className="btn" disabled={!link} onClick={copy}>Copy</button>

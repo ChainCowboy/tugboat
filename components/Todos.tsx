@@ -1,5 +1,5 @@
 'use client';
-/** A Vessel's to-do list: the Captain's chart. Any crew member can add, take and check off items. */
+/** A Vessel's to-dos. Any crew member can add, take and check off items. */
 import { useState } from 'react';
 import { sb } from '@/lib/supabase';
 import type { Crew, Todo } from './data';

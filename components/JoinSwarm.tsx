@@ -7,7 +7,7 @@ import { NotConfigured, useKeys, useUI } from './ui';
 
 type Info = { slug: string; name: string; description: string | null; invited_by: string; members: number; already: boolean };
 
-/** Where an emailed or texted Crew invite lands. */
+/** Where an emailed or texted Harbor invite lands. */
 export default function JoinSwarm({ token }: { token: string }) {
   const router = useRouter();
   const { toast } = useUI();
@@ -19,8 +19,8 @@ export default function JoinSwarm({ token }: { token: string }) {
   const join = async () => {
     const { data, error } = await sb().rpc('join_swarm_with_link', { p_token: token });
     if (error || !data) return toast('That invite expired. Ask for a new one.');
-    toast(`Welcome to ${info?.name ?? 'the crew'}`);
-    router.push(`/crews/${data}`);
+    toast(`Welcome to ${info?.name ?? 'the Harbor'}`);
+    router.push(`/harbors/${data}`);
   };
   useKeys({ Enter: () => info && !info.already && join() }, [info]);
 
@@ -32,8 +32,8 @@ export default function JoinSwarm({ token }: { token: string }) {
       <span className="flourish">You&apos;re invited</span>
       <h2>{info.name}</h2>
       {info.description && <p>{info.description}</p>}
-      <p>{info.invited_by} invited you to join their Crew on Tugboat · {info.members} {info.members === 1 ? 'member' : 'members'}</p>
-      {info.already ? <Link className="btn pri" href={`/crews/${info.slug}`}>You&apos;re already in. Open it</Link>
+      <p>{info.invited_by} invited you to join their Harbor on Tugboat · {info.members} {info.members === 1 ? 'member' : 'members'}</p>
+      {info.already ? <Link className="btn pri" href={`/harbors/${info.slug}`}>You&apos;re already in. Open it</Link>
         : <button className="btn pri" onClick={join}>Join {info.name} <kbd>Enter</kbd></button>}
     </main>
   );

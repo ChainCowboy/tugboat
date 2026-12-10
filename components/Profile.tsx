@@ -25,13 +25,13 @@ const BADGES: Badge[] = [
   { id: 'first-light', name: 'First Light', how: 'Launched your first artifact', icon: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6', color: 'var(--gold)', earned: (s) => s.published >= 1 },
   { id: 'marquee', name: 'Marquee', how: 'An artifact with 3+ stars', icon: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z', color: 'var(--acc)', earned: (s) => s.top_artifact_stars >= 3 },
   { id: 'headliner', name: 'Headliner', how: '25 stars in all', icon: 'M4 20h16M6 20V9l6-5 6 5v11M10 20v-6h4v6', color: 'var(--acc)', earned: (s) => s.stars_received >= 25 },
-  { id: 'wingman', name: 'Wingman', how: 'A Captain used your suggestion', icon: 'M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z', color: 'var(--gold)', earned: (s) => s.assists_given >= 1 },
+  { id: 'wingman', name: 'Wingman', how: 'The helmsman used your suggestion', icon: 'M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z', color: 'var(--gold)', earned: (s) => s.assists_given >= 1 },
   { id: 'playmaker', name: 'Playmaker', how: '10 suggestions used', icon: 'M5 12h14M13 6l6 6-6 6', color: 'var(--blue)', earned: (s) => s.assists_given >= 10 },
   { id: 'good-ears', name: 'Good Ears', how: 'Used 5 teammates’ suggestions', icon: 'M3 12a9 9 0 0 1 18 0v4a2 2 0 0 1-2 2h-1v-6h3M3 12v4a2 2 0 0 0 2 2h1v-6H3', color: 'var(--blue)', earned: (s) => s.suggestions_used >= 5 },
   { id: 'hot-streak', name: 'Hot Streak', how: 'Launched 5 days in a row', icon: 'M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z', color: 'var(--acc)', earned: (s) => s.longest_streak >= 5 },
   { id: 'fast-hands', name: 'Fast Hands', how: 'Measured 90+ words per minute', icon: 'M13 2L4 14h7l-1 8 9-12h-7z', color: 'var(--gold)', earned: (s) => s.wpm_measured && (s.wpm ?? 0) >= 90 },
-  { id: 'regular', name: 'Regular', how: '10 live sessions', icon: 'M4 4h16v12H4zM8 20h8M12 16v4', color: 'var(--blue)', earned: (s) => s.sessions >= 10 },
-  { id: 'founder', name: 'Founder', how: 'Started a Crew', icon: 'M12 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM5 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM6 20c0-3 3-5 6-5s6 2 6 5M1 19c0-2 2-4 4-4M23 19c0-2-2-4-4-4', color: 'var(--gold)', earned: (s) => s.swarms_founded >= 1 },
+  { id: 'regular', name: 'Regular', how: '10 voyages', icon: 'M4 4h16v12H4zM8 20h8M12 16v4', color: 'var(--blue)', earned: (s) => s.sessions >= 10 },
+  { id: 'founder', name: 'Founder', how: 'Started a Harbor', icon: 'M12 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM5 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM6 20c0-3 3-5 6-5s6 2 6 5M1 19c0-2 2-4 4-4M23 19c0-2-2-4-4-4', color: 'var(--gold)', earned: (s) => s.swarms_founded >= 1 },
 ];
 
 function Medal({ b, on }: { b: Badge; on: boolean }) {
@@ -170,9 +170,9 @@ export default function Profile({ handle }: { handle: string }) {
         <h2 className="side-h">Achievements</h2>
         <div className="medals">{BADGES.map((b) => <Medal key={b.id} b={b} on={!!stats && b.earned(stats)} />)}</div>
 
-        <h2 className="side-h">Crews</h2>
-        {swarms.length ? <div className="chips">{swarms.map((s) => <Link key={s.slug} className="chip" href={`/crews/${s.slug}`}>{s.name}</Link>)}</div>
-          : <p className="note">{isMe ? <>Not in a Crew yet. <Link href="/crews">Start one</Link>.</> : 'Not in a Crew yet.'}</p>}
+        <h2 className="side-h">Harbors</h2>
+        {swarms.length ? <div className="chips">{swarms.map((s) => <Link key={s.slug} className="chip" href={`/harbors/${s.slug}`}>{s.name}</Link>)}</div>
+          : <p className="note">{isMe ? <>Not in a Harbor yet. <Link href="/harbors">Start one</Link>.</> : 'Not in a Harbor yet.'}</p>}
       </aside>
 
       <section className="prof-main">
@@ -203,7 +203,7 @@ export default function Profile({ handle }: { handle: string }) {
               sub={(a) => arts.find((x) => x.id === a.id)?.sessions.title ?? ''}
               onPublish={isMe ? publishFile : undefined}
               onPublishLink={isMe ? () => modal(<PublishForm />) : undefined}
-              empty={isMe ? 'Files Claude writes while you’re live on Tugboat land here, from every session.' : 'Nothing here yet.'}
+              empty={isMe ? 'Files Claude writes while you’re live on Tugboat land here, from every voyage.' : 'Nothing here yet.'}
             />
           </div>
         )}
@@ -251,7 +251,7 @@ function EditProfile({ prof, done }: { prof: Prof; done: () => void }) {
   );
 }
 
-/** Who follows this Captain, or whom they follow. Follow back right from the list. */
+/** Who follows this builder, or whom they follow. Follow back right from the list. */
 function FollowList({ userId, name, which }: { userId: string; name: string; which: 'followers' | 'following' }) {
   const me = useMe();
   const { modal } = useUI();
