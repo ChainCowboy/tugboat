@@ -920,7 +920,10 @@ final class Helper: NSObject, NSApplicationDelegate {
     lastDraft = draft
     if draft.isEmpty { pasting = false }
 
-    if now.timeIntervalSince(lastSnapshotAt) >= SNAPSHOT_EVERY {
+    // A box that just emptied (a prompt sent) always gets its snapshot, even inside the 0.1 s throttle:
+    // otherwise the last text could linger in viewers' lanes after the focus moves away.
+    let emptied = draft.isEmpty && (draftQueue.last.map { !$0.text.isEmpty || $0.pasting } ?? (lastSentDraft.map { !$0.text.isEmpty || $0.pasting } ?? false))
+    if emptied || now.timeIntervalSince(lastSnapshotAt) >= SNAPSHOT_EVERY {
       lastSnapshotAt = now
       let shown = (dark || pasting) ? "" : filter.live(draft)
       draftQueue.append((now, shown, pasting && !dark))

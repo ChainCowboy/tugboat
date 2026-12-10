@@ -31,14 +31,17 @@ function Lane({ s, who, tone, mine, prompts }: { s: Session; who: Person; tone: 
     if (!mine && d > 0 && d <= 12) sound.keys(d);
     typed.current = n;
   }, [draft?.text, draft?.pasting, mine]);
-  const state = s.dark ? 'dark' : cur ? 'working' : draft?.text || draft?.pasting ? 'typing' : 'idle';
+  const typing = !!(draft?.text || draft?.pasting);
+  // Typing wins: while Claude works on the last prompt, the next one being typed shows here as it's written.
+  const state = s.dark ? 'dark' : typing ? 'typing' : cur ? 'working' : 'idle';
   return (
     <div className={`lane t${tone % 4} ${state}`}>
       <Avatar p={who} size={28} />
       <div className="lane-txt">
-        <span className="lbl">{mine ? 'You' : who.name} · {state === 'working' ? `Claude is working · ${dur(cur!.created_at)}` : state === 'typing' ? 'typing' : state === 'dark' ? 'dark: typing hidden' : 'here, not typing'}</span>
+        <span className="lbl">{mine ? 'You' : who.name} · {state === 'typing' ? (cur ? `typing the next prompt · Claude is working · ${dur(cur.created_at)}` : 'typing') : state === 'working' ? `Claude is working · ${dur(cur!.created_at)}` : state === 'dark' ? 'dark: typing hidden' : 'here, not typing'}</span>
         <div className="lane-line">
-          {state === 'working' ? <span className="activity">{activity || (cur!.held ? 'Private prompt' : cur!.text)}</span>
+          {/* The prompt just sent is already in the feed: here, only what Claude is doing with it. */}
+          {state === 'working' ? <span className="activity">{activity || 'Thinking…'}</span>
             : state === 'typing' ? <>{draft?.pasting ? 'Pasting…' : <Inline text={(draft?.text ?? '').slice(-260)} />}<span className="caret" aria-hidden="true" /></>
             : <span className="mute">—</span>}
         </div>
