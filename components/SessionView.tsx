@@ -215,7 +215,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
   const openArt = (a: Artifact) => { setArtFocus({ id: a.id, at: Date.now() }); setTab('arts'); };
   useFeedScroll(log, [prompts.length, prompts.at(-1)?.response, tab], [tab, id]);
   useKeys({ f: () => setTab('feed'), a: () => setTab('arts'), h: () => mode === 'watch' && toggleListen() }, [mode, listen, me]);
-  // New file from Claude while you're watching the Feed: the Artifacts tab lights up until you look.
+  // New file from Claude while you're watching the Feed: the Vessels tab lights up until you look.
   useEffect(() => { seenArts.current = null; setNewArts(0); }, [id]);
   useEffect(() => {
     if (!loaded) return;
@@ -292,9 +292,9 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
         <div className="screen">
           <div className="sbar">
             <div className="stabs" role="tablist">
-              <button role="tab" aria-selected={tab === 'feed'} onClick={() => setTab('feed')}>Feed {prompts.length} <kbd>F</kbd></button>
+              <button role="tab" aria-selected={tab === 'feed'} onClick={() => setTab('feed')}>Feed - {prompts.length} <kbd>F</kbd></button>
               <button role="tab" aria-selected={tab === 'arts'} className={newArts ? 'pulse' : undefined} onClick={() => setTab('arts')}>
-                Artifacts {arts.length}{newArts > 0 && <span className="newdot">+{newArts}</span>} <kbd>A</kbd>
+                Vessels - {arts.length}{newArts > 0 && <span className="newdot">+{newArts}</span>} <kbd>A</kbd>
               </button>
             </div>
             {music}

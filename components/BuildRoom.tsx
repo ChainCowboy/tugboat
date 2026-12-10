@@ -527,8 +527,8 @@ export default function BuildRoom({ id }: { id: string }) {
         <div className="screen">
           <div className="sbar">
             <div className="stabs" role="tablist">
-              <button role="tab" aria-selected={tab === 'feed'} onClick={() => setTab('feed')}>Feed {prompts.length} <kbd>F</kbd></button>
-              <button role="tab" aria-selected={tab === 'arts'} onClick={() => setTab('arts')}>Artifacts {files.length} <kbd>A</kbd></button>
+              <button role="tab" aria-selected={tab === 'feed'} onClick={() => setTab('feed')}>Feed - {prompts.length} <kbd>F</kbd></button>
+              <button role="tab" aria-selected={tab === 'arts'} onClick={() => setTab('arts')}>Vessels - {files.length} <kbd>A</kbd></button>
               <button role="tab" aria-selected={tab === 'note'} onClick={() => setTab('note')}>Log {todos.filter((t) => !t.done).length ? `· ${todos.filter((t) => !t.done).length} to do` : ''} <kbd>W</kbd></button>
             </div>
             <span className="lbl">{sessions.length} {sessions.length === 1 ? 'leg' : 'legs'} · {crew.length} crew</span>

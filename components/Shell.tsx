@@ -15,7 +15,7 @@ const NAV = [
 
 const HINTS: Record<string, [string, string][]> = {
   explore: [['← →', 'browse voyages'], ['Enter', 'watch'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
-  watch: [['N', 'next voyage'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
+  watch: [['N', 'next voyage'], ['F', 'feed'], ['A', 'vessels'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
   build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to launch'], ['E', 'stop streaming'], ['F', 'feed'], ['?', 'all shortcuts']],
   voyage: [['G', 'take the helm'], ['H', 'pass the helm'], ['E', 'stop streaming'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['W', 'log & to-dos'], ['X', 'fork it'], ['R', 'replay'], ['K', 'crow’s nest']],
   swarm: [['a–z', 'open a Harbor'], ['N', 'start a Harbor'], ['?', 'all shortcuts']],
@@ -30,8 +30,8 @@ export const SHORTCUTS: [string, string][] = [
   ['F / A', 'Feed or Artifacts'],
   ['[ / ]', 'Previous or next file'],
   ['P', 'Preview an HTML artifact'],
-  ['L', 'Launch the open file (Artifacts tab, your leg)'],
-  ['J', 'Launch a claude.ai artifact by link (Artifacts tab)'],
+  ['L', 'Launch the open file (Vessels tab, your leg)'],
+  ['J', 'Launch a claude.ai artifact by link (Vessels tab)'],
   ['/', 'Jump to chat'],
   ['S', 'Suggest a prompt (watching a leg) · Star (on an artifact)'],
   ['F', 'Follow (on a profile)'],

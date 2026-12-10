@@ -264,7 +264,7 @@ export default function Explore() {
             <button role="tab" aria-selected={sort === 'recent'} onClick={() => setSort('recent')}>Recent <kbd>R</kbd></button>
           </div>
         </div>
-        {arts && arts.length === 0 && <p className="note">Nothing launched yet. Launch one from the Artifacts tab of any Voyage.</p>}
+        {arts && arts.length === 0 && <p className="note">Nothing launched yet. Launch one from the Vessels tab of any Voyage.</p>}
         <div className="art-grid">
           {shown.map((a) => <ArtifactCard key={a.id} a={a} who={people(a.builder_id)} />)}
         </div>

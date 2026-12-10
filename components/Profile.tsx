@@ -238,10 +238,10 @@ export default function Profile({ handle }: { handle: string }) {
         </div>
 
         <div className="band-row">
-          <h2 className="band-h">Artifacts</h2>
+          <h2 className="band-h">Vessels</h2>
           <div className="stabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Launched {pubs.length} <kbd>A</kbd></button>
-            <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>Everything Claude made {arts.length} <kbd>A</kbd></button>
+            <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Launched - {pubs.length} <kbd>A</kbd></button>
+            <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>Everything Claude made - {arts.length} <kbd>A</kbd></button>
           </div>
         </div>
         {tab === 'published' ? (
