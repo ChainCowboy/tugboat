@@ -89,9 +89,18 @@ export default function Shell({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // Build (3): if you're at the helm right now, straight to that Voyage; otherwise the Build page.
+  const goBuild = async () => {
+    if (configured && me) {
+      const { data } = await sb().from('sessions').select('build_id').eq('builder_id', me.id).eq('live', true).not('build_id', 'is', null)
+        .order('started_at', { ascending: false }).limit(1).maybeSingle();
+      if (data?.build_id) return router.push(`/v/${data.build_id}`);
+    }
+    router.push('/build');
+  };
   useKeys(
-    { k: () => setNest(true), m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/harbors'), '3': () => router.push('/build'), '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
-    [router, me?.handle],
+    { k: () => setNest(true), m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/harbors'), '3': goBuild, '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
+    [router, me?.handle, me?.id],
   );
 
   if (bare) return <>{children}</>;
@@ -105,7 +114,8 @@ export default function Shell({ children }: { children: ReactNode }) {
         <Link className="brand" href="/"><Brand />Tugboat</Link>
         <nav className="tabs" aria-label="Views">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} aria-current={current(n.href) ? 'page' : undefined}>
+            <Link key={n.href} href={n.href} aria-current={current(n.href) ? 'page' : undefined}
+              onClick={n.href === '/build' ? (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); goBuild(); } : undefined}>
               {n.label} <kbd>{n.key}</kbd>
             </Link>
           ))}

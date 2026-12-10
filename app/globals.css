@@ -887,3 +887,13 @@ ol.rt-list li::marker { font-family: var(--sans); font-size: 13.5px; font-varian
 @keyframes launch-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes launch-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .launch-note, .launch-note img { animation: none; } }
+
+.vmap-svg .vmap-lbl.strong-ink { font-size: 14px; fill: var(--ink-strong); }
+.vmap-swirl ellipse[stroke-dasharray] { animation: vmap-swirl 2.4s linear infinite; }
+.vmap-swirl ellipse[stroke-dasharray]:nth-of-type(odd) { animation-duration: 1.6s; animation-direction: reverse; }
+@keyframes vmap-swirl { to { stroke-dashoffset: -120; } }
+.vmap-critter { animation: vmap-bob 3.2s ease-in-out infinite; }
+.vmap-critter.fin { animation: vmap-cruise 7s ease-in-out infinite; }
+@keyframes vmap-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes vmap-cruise { 0%, 100% { transform: translateX(-14px); } 50% { transform: translateX(14px); } }
+@media (prefers-reduced-motion: reduce) { .vmap-swirl, .vmap-critter { animation: none; } }

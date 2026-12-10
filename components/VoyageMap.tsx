@@ -29,7 +29,7 @@ export type MapDoc = {
 };
 
 const HELM = ['var(--t0)', 'var(--t3)', 'var(--t1)', 'var(--t2)', 'var(--sea-deep)', 'var(--brass)'];
-const W = 1040, PER = 7, ROW = 150, X0 = 110, X1 = 960;
+const W = 1040, PER = 7, ROW = 150, X0 = 200, X1 = 960;
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 1000) / 1000; };
 const hours = (ms: number) => (ms < 3600e3 ? `${Math.max(1, Math.round(ms / 60e3))} min` : `${(ms / 3600e3).toFixed(ms < 36e6 ? 1 : 0)} hr`);
 const fileName = (p: string) => p.split('/').pop() || p;
@@ -175,15 +175,17 @@ export default function VoyageMap({ id }: { id: string }) {
           <rect width={W} height={chart!.h} fill="url(#vm-grid)" />
           {chart!.isles.map((s, i) => <image key={i} href="/art/island.svg" x={s[0]} y={s[1]} width={s[2]} height={s[2] * 0.5} opacity=".55" style={{ imageRendering: 'pixelated' }} />)}
           {/* compass rose */}
-          <g transform={`translate(${W - 70} 60)`} opacity=".55">
+          <g transform={`translate(${W - 62} ${chart!.h - 62})`} opacity=".5">
             <circle r="30" fill="none" stroke="var(--sea)" strokeWidth="1.5" /><path d="M0 -40 L7 0 L0 40 L-7 0Z" fill="var(--sea)" /><path d="M-40 0 L0 -6 L40 0 L0 6Z" fill="var(--sea-light)" />
             <text y="-46" textAnchor="middle" className="vmap-n">N</text>
           </g>
-          {/* home port */}
-          <image href="/art/harbor.svg" x={chart!.port[0] - 34} y={chart!.port[1] - 40} width="68" height="48" style={{ imageRendering: 'pixelated' }} />
-          <text x={chart!.port[0]} y={chart!.port[1] + 24} textAnchor="middle" className="vmap-lbl">Home port</text>
+          {/* the home port: the Harbor this Voyage sailed from, a little town down the left edge */}
+          <HomePort h={chart!.h} y={chart!.port[1]} />
+          <text x="66" y={chart!.port[1] + 52} textAnchor="middle" className="vmap-lbl strong-ink">{build.harbor?.name ?? 'Home port'}</text>
+          {/* things in the water */}
+          {chart!.critters.map((c, i) => <Critter key={i} kind={c.kind} x={c.x} y={c.y} />)}
           {/* the route, a segment per waypoint, in the helmsman's colour */}
-          {chart!.segs.map((s, i) => <path key={i} d={s.d} fill="none" stroke={colorOf(s.by)} strokeWidth="5" strokeLinecap="round" opacity=".9" />)}
+          {chart!.segs.map((s, i) => <path key={i} d={s.d} fill="none" stroke={colorOf(s.by)} strokeWidth="5" strokeLinecap="round" strokeDasharray="0.1 11" opacity=".95" />)}
           {/* forks: dotted side routes */}
           {chart!.forks.map((f) => (
             <g key={f.id}>
@@ -196,7 +198,7 @@ export default function VoyageMap({ id }: { id: string }) {
           {chart!.handoffs.map((h, i) => (
             <g key={i} transform={`translate(${h.x} ${h.y})`}>
               <path d="M0 0 V-34" stroke="var(--ink)" strokeWidth="1.5" /><path d="M0 -34 h18 l-5 6 l5 6 h-18z" fill={colorOf(h.by)} />
-              <text x="22" y="-23" className="vmap-lbl">{h.name} takes the helm</text>
+              <text x={h.x > W - 190 ? -6 : 22} y="-23" textAnchor={h.x > W - 190 ? 'end' : 'start'} className="vmap-lbl">{h.name} takes the helm</text>
             </g>
           ))}
           {/* rough water where a Spotter flagged something */}
@@ -346,7 +348,7 @@ function layout(doc: MapDoc) {
     const amp = flagged.has(p.id) ? 34 : 12;
     return { id: p.id, by: p.by, voyage: p.voyage, n: p.n, at: p.at, x: Math.round(x + (hash(p.id) - 0.5) * 30), y: Math.round(110 + row * ROW + (hash(p.id + 'y') - 0.5) * amp * 2) };
   });
-  const port: [number, number] = [56, 110];
+  const port: [number, number] = [150, 110];
   const all: [number, number][] = [port, ...pts.map((p) => [p.x, p.y] as [number, number])];
   // one segment per waypoint, cut from the one smooth curve, so each can take its helmsman's colour
   const full = curve(all).split(' C').slice(1);
@@ -367,7 +369,7 @@ function layout(doc: MapDoc) {
     return { id: a.id, lines, size, x: p.x + 30 + (k % 3) * 10, y: p.y - 14 - (k % 2) * 8 };
   }).filter(Boolean) as { id: string; lines: number; size: number; x: number; y: number }[];
   const lastPt = pts[pts.length - 1];
-  const x: [number, number] | null = lastPt ? [Math.min(W - 40, lastPt.x + (Math.floor((n - 1) / PER) % 2 ? -58 : 58)), lastPt.y + 4] : null;
+  const xMark: [number, number] | null = lastPt ? [Math.min(W - 40, lastPt.x + (Math.floor((n - 1) / PER) % 2 ? -58 : 58)), lastPt.y + 4] : null;
   const forks = doc.forks.map((f, k) => {
     let i = ps.findIndex((p) => p.at > f.at); if (i < 0) i = ps.length - 1;
     const p = pts[Math.max(0, i)];
@@ -376,6 +378,102 @@ function layout(doc: MapDoc) {
     return { id: f.id, title: f.title, end, d: `M${p.x} ${p.y} Q${(p.x + end[0]) / 2 + 30} ${p.y + 10} ${end[0]} ${end[1]}` };
   }).filter(Boolean) as { id: string; title: string; end: [number, number]; d: string }[];
   const isles: [number, number, number][] = [];
-  for (let r = 0; r < rows; r++) if (hash(bid + r) > 0.35) isles.push([hash(bid + 'i' + r) > 0.5 ? 20 : W - 130, 150 + r * ROW, 90 + Math.round(hash('s' + r) * 50)]);
-  return { h, pts, segs, handoffs, ships, x, forks, isles, port };
+
+  // Open water for the sea's own residents: a kraken, a whirlpool, a shark, a bottle drifting by.
+  // Each goes in a gap between rows of the route (or below a single row), clear of every waypoint and ship.
+  const kinds: Critter['kind'][] = ['kraken', 'whirlpool', 'fin', 'bottle', 'serpent', 'whirlpool', 'fin'];
+  const spots: [number, number][] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < 4; c++) spots.push([260 + c * 200 + Math.round((hash(bid + 'cx' + r + c) - 0.5) * 80), 110 + r * ROW + 78 + Math.round((hash(bid + 'cy' + r + c) - 0.5) * 20)]);
+  const clear = (x: number, y: number) => pts.every((p) => Math.hypot(p.x - x, p.y - y) > 70) && ships.every((p) => Math.hypot(p.x - x, p.y - y) > 80)
+    && forks.every((f) => Math.hypot(f.end[0] - x, f.end[1] - y) > 110)
+    && (!xMark || Math.hypot(xMark[0] - x, xMark[1] + 15 - y) > 150);
+  for (let r = 0; r < rows; r++) { const ix = W - 150, iy = 150 + r * ROW + 30; if (hash(bid + r) > 0.4 && clear(ix + 50, iy) && clear(ix + 50, iy - 40)) isles.push([ix, iy - 20, 100]); }
+  const critters: { kind: Critter['kind']; x: number; y: number }[] = [];
+  for (const [x, y] of spots.sort((a, b) => hash(bid + a[0] + a[1]) - hash(bid + b[0] + b[1]))) {
+    if (critters.length >= Math.min(kinds.length, 2 + rows) || !clear(x, y) || critters.some((c) => Math.hypot(c.x - x, c.y - y) < 160)) continue;
+    critters.push({ kind: kinds[critters.length], x, y });
+  }
+  return { h, pts, segs, handoffs, ships, x: xMark, forks, isles, port, critters };
+}
+
+// ---------------------------------------------------------------------------
+// Pixel art for the chart, drawn from little grids: one letter per block.
+// ---------------------------------------------------------------------------
+const PAL: Record<string, string> = {
+  m: '#c8453a', M: '#8e2a2a', t: '#a8363a', k: '#14304a', w: '#ffffff', b: '#1b679a', l: '#86c9ea', f: '#e8f6fd',
+  g: '#5f9a5a', G: '#3f7a45', s: '#e9d3a1', S: '#cdb27a', r: '#e0533f', R: '#a83a2c', y: '#f6c945', h: '#f3e7d3', H: '#d9c7ab',
+  n: '#6b4a2b', c: '#8a9aa8', C: '#5d6f80', p: '#3b7d4c', o: '#2f6f9f',
+};
+function Grid({ rows, x, y, px }: { rows: string[]; x: number; y: number; px: number }) {
+  const out: React.ReactElement[] = [];
+  rows.forEach((row, j) => [...row].forEach((ch, i) => { if (PAL[ch]) out.push(<rect key={`${i}-${j}`} x={x + i * px} y={y + j * px} width={px + 0.3} height={px + 0.3} fill={PAL[ch]} />); }));
+  return <g shapeRendering="crispEdges">{out}</g>;
+}
+const KRAKEN = [
+  '.......MMMM.......',
+  '.....MmmmmmmM.....',
+  '....MmmmmmmmmM....',
+  '....mmwkmmwkmm....',
+  '....mmmmmmmmmm....',
+  '.tt..mmmmmmmm..tt.',
+  't..t.tt.mm.tt.t..t',
+  't..tt.t.tt.t.tt..t',
+  '.t..t.tt..tt.t..t.',
+  'ffffffffffffffffff',
+  '.lllllllllllllllll',
+];
+const SERPENT = [
+  '....ggg...........',
+  '...gGkgg..ggg..gg.',
+  '.yggggGg.gGGg.gGg.',
+  '....ggGg.g..gg..g.',
+  'ffffffffffffffffff',
+  '.lllllllllllllllll',
+];
+const FIN = ['....C...', '...CC...', '..CcC...', '.CccC...', 'CcccC...', 'ffffffff', '.lllllll'];
+const BOTTLE = ['...kk...', '...pp...', '..pwwp..', '..pwwp..', '..pppp..', 'ffffffff'];
+type Critter = { kind: 'kraken' | 'whirlpool' | 'fin' | 'bottle' | 'serpent' };
+function Critter({ kind, x, y }: Critter & { x: number; y: number }) {
+  if (kind === 'whirlpool') return (
+    <g transform={`translate(${x} ${y})`} aria-label="A whirlpool">
+      <g className="vmap-swirl">
+        <ellipse rx="40" ry="20" fill="#5fb1dc" opacity=".35" />
+        {[36, 27, 18, 10].map((r, i) => <ellipse key={r} rx={r} ry={r * 0.5} fill="none" stroke={i % 2 ? '#ffffff' : '#1b679a'} strokeWidth={i % 2 ? 2.5 : 3.5} strokeDasharray={`${r * 1.6} ${r * 0.7}`} strokeLinecap="round" opacity=".85" />)}
+        <ellipse rx="4" ry="2" fill="#12476b" />
+      </g>
+    </g>
+  );
+  const art = { kraken: KRAKEN, serpent: SERPENT, fin: FIN, bottle: BOTTLE }[kind];
+  const px = kind === 'kraken' ? 5 : kind === 'serpent' ? 5 : 5;
+  return <g className={`vmap-critter ${kind}`}><Grid rows={art} x={x - (art[0].length * px) / 2} y={y - art.length * px + 10} px={px} /></g>;
+}
+// The home port: a strip of coast down the left edge with a town, a lighthouse and a pier out to the route's start.
+function HomePort({ h, y }: { h: number; y: number }) {
+  const town = [
+    '..........r.........',
+    '.........rR.........',
+    '....RR...hh....RRR..',
+    '...RRRR..hh...RRRRR.',
+    '...hkhh..rr...hkhkh.',
+    '...hhhh..hh...hhhhh.',
+    '..ggggggghhgggggggg.',
+    'gggggggggggggggggggg',
+    'GgGgGgGgGgGgGgGgGgGg',
+    'ssssssssssssssssssss',
+  ];
+  const px = 6, top = y - town.length * px + 8;
+  return (
+    <g aria-label="The home port">
+      <rect x="0" y="0" width="128" height={h} fill="#e9d3a1" />
+      <rect x="0" y="0" width="112" height={h} fill="#7fb36f" />
+      {Array.from({ length: Math.ceil(h / 24) }, (_, i) => <rect key={i} x={112 + (i % 2) * 4} y={i * 24} width="12" height="12" fill="#cdb27a" />)}
+      <Grid rows={town} x={4} y={top} px={px} />
+      {/* woods and fields down the coast */}
+      {Array.from({ length: Math.max(0, Math.floor((h - y - 60) / 70)) }, (_, i) => (
+        <Grid key={i} rows={['..GG....', '.GgGG...', 'GgggGG.G', '.GGnG.GgG', '...n..GG.']} x={14 + (i % 2) * 42} y={y + 70 + i * 70} px={6} />
+      ))}
+      <rect x="120" y={y - 2} width="34" height="7" fill="#8a5b06" />
+      {[124, 136, 148].map((px2) => <rect key={px2} x={px2} y={y + 5} width="3" height="9" fill="#5a3b05" />)}
+    </g>
+  );
 }
