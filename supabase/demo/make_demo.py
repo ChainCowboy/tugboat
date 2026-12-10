@@ -495,18 +495,22 @@ w('-- Safe to run more than once: it clears the demo crew first. Remove it all w
 w('-- Every account here uses @' + DOMAIN + ' (a domain that cannot receive mail), so no one can sign in as them.')
 w('begin;')
 w(f"delete from auth.users where email like '%@{DOMAIN}';")
-w('-- Let the demo accounts past an email-domain limit, if one is set, for this transaction only.')
-w('create temporary table _demo_dom on commit drop as select allowed_email_domain from public.app_config where id = 1;')
-w('update public.app_config set allowed_email_domain = null where id = 1;')
+# One block: lift an email-domain limit (if one is set) just while the demo accounts are made, then put it back.
+w('do $demo$')
+w('declare dom text;')
+w('begin')
+w('  select allowed_email_domain into dom from public.app_config where id = 1;')
+w('  update public.app_config set allowed_email_domain = null where id = 1;')
 
 for i, (h, name, bio) in enumerate(PEOPLE):
     joined = ago(days=40 - i * 2)
     meta = json.dumps({'full_name': name, 'demo': True})
-    w(f"insert into auth.users (id, instance_id, aud, role, email, encrypted_password, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change) "
+    w(f"  insert into auth.users (id, instance_id, aud, role, email, encrypted_password, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change) "
       f"values ({q(P[h])}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', {q(h + '@' + DOMAIN)}, '', '{{\"provider\":\"demo\"}}', {q(meta)}, {ts(joined)}, {ts(joined)}, '', '', '', '');")
-    w(f"update public.profiles set handle = {q(h)}, bio = {q(bio)}, created_at = {ts(joined)} where id = {q(P[h])};")
+    w(f"  update public.profiles set handle = {q(h)}, bio = {q(bio)}, created_at = {ts(joined)} where id = {q(P[h])};")
 
-w('update public.app_config set allowed_email_domain = (select allowed_email_domain from _demo_dom) where id = 1;')
+w('  update public.app_config set allowed_email_domain = dom where id = 1;')
+w('end $demo$;')
 
 H = {}
 for slug, name, desc, owner, members in HARBORS:
