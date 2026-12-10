@@ -898,15 +898,19 @@ ol.rt-list li::marker { font-family: var(--sans); font-size: 13.5px; font-varian
 @keyframes vmap-cruise { 0%, 100% { transform: translateX(-14px); } 50% { transform: translateX(14px); } }
 @media (prefers-reduced-motion: reduce) { .vmap-swirl, .vmap-critter { animation: none; } }
 
-/* A pennant opened up */
+/* A pennant opened up, in its own dialog */
 button.medal { border: 0; background: none; padding: 4px 2px; cursor: pointer; font: inherit; border-radius: 10px; }
-button.medal:hover, button.medal:focus-visible, button.medal.open { background: var(--s2); outline: none; }
-button.medal.open { box-shadow: inset 0 0 0 2px var(--sea-light); }
-.medal.big .medal-flag { width: 84px; height: 110px; }
-.medal-card { margin-top: 12px; display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: start; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--s1); box-shadow: var(--lift-1); }
-.medal-card h3 { margin: 2px 0 4px; font: 600 20px var(--display); color: var(--ink-strong); }
-.medal-card p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; color: var(--ink); }
-.medal-card-txt { min-width: 0; }
+button.medal:hover, button.medal:focus-visible { background: var(--s2); outline: none; }
+.medal.big .medal-flag { width: 104px; height: 136px; }
+.card:has(.medal-card) { width: 520px; }
+.medal-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 22px; align-items: start; }
+.medal-card-flag { padding: 6px 4px 0; border-radius: 14px; background: radial-gradient(circle at 50% 40%, var(--s2), transparent 70%); }
+.medal-card-txt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.medal-card h3 { margin: 0; font: 600 28px/1.1 var(--display); color: var(--ink-strong); }
+.medal-card p { margin: 6px 0 0; font-size: 15px; line-height: 1.55; color: var(--ink); text-wrap: pretty; }
+.medal-status { align-self: flex-start; font: 600 11px var(--pixel); letter-spacing: .06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: var(--s2); color: var(--faint); }
+.medal-status.on { background: var(--kelp-soft); color: var(--kelp); }
+.medal-card-foot { grid-column: 1 / -1; display: flex; justify-content: flex-end; margin-top: 10px; }
 .medal-prog { position: relative; margin-top: 8px; height: 22px; border-radius: 999px; background: var(--s2); overflow: hidden; display: flex; align-items: center; }
 .medal-prog > span:first-child { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; opacity: .85; }
 .medal-prog .lbl { position: relative; margin-left: 10px; color: var(--ink-strong); font-weight: 600; }
@@ -920,3 +924,53 @@ button.medal.open { box-shadow: inset 0 0 0 2px var(--sea-light); }
 .nudge-face kbd { position: absolute; top: 4px; right: 4px; }
 .nudge-name { font-weight: 600; font-size: 13px; }
 .nudge-all { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; background: var(--s1); border: 1px solid var(--line); }
+
+/* Voyage Map, polished */
+.vmap-sea { border: 0; border-radius: 6px; background: #cfe9f6; box-shadow: 0 1px 0 rgba(20,48,74,.06), 0 18px 40px -20px rgba(18,71,107,.45); }
+.vmap-svg .vmap-sound { font: italic 500 11px var(--display); fill: #5d8fae; opacity: .8; }
+.vmap-svg .vmap-num { font: 800 12.5px var(--mono); fill: var(--ink-strong); }
+.vmap-svg .vmap-lbl { font: 600 12.5px var(--sans); fill: var(--ink-strong); paint-order: stroke; stroke: #e6f5fc; stroke-width: 4px; stroke-linejoin: round; }
+.vmap-svg .vmap-ribbon { font: 700 12px var(--sans); fill: #fff; letter-spacing: .02em; }
+.vmap-svg .vmap-ribbon-sub { font: italic 600 11px var(--display); fill: var(--ink); paint-order: stroke; stroke: #e6f5fc; stroke-width: 3px; }
+.vmap-svg .vmap-shiplbl { font: 600 11px var(--mono); fill: #12476b; paint-order: stroke; stroke: #e6f5fc; stroke-width: 3.5px; pointer-events: none; }
+.vmap-svg .vmap-cart-k { font: 400 9.5px var(--pixel); fill: #8a5b06; letter-spacing: .14em; }
+.vmap-svg .vmap-cart-t { font: 600 20px var(--display); fill: var(--ink-strong); }
+.vmap-svg .vmap-cart-s { font: italic 500 12px var(--display); fill: var(--mute); }
+.vmap-svg .vmap-n { font: 700 13px var(--display); fill: #8e2a2a; }
+.vmap-ship { cursor: pointer; outline: none; }
+.vmap-ship image { transition: transform .15s; transform-box: fill-box; transform-origin: 50% 100%; }
+.vmap-ship:hover image, .vmap-ship:focus-visible image { transform: translateY(-4px) scale(1.06); }
+.vmap-ship:focus-visible .vmap-shiplbl { fill: var(--acc); }
+.vmap-wp circle:first-of-type { transition: r .12s, fill .12s; }
+.vmap-beam { animation: vmap-beam 4s ease-in-out infinite; transform-box: view-box; transform-origin: 118px 50%; }
+@keyframes vmap-beam { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .vmap-beam { animation: none; } }
+/* A Vessel opened from the map */
+.card:has(.vessel-view) { width: min(1100px, 96vw); padding: 18px; }
+.vessel-view { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.vessel-head { display: flex; gap: 14px; align-items: center; }
+.vessel-head img { image-rendering: pixelated; flex: none; }
+.vessel-head h3 { margin: 2px 0 0; font: 600 22px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vessel-body { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; height: min(72vh, 760px); }
+.vessel-body iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+.vessel-md { padding: 22px 28px; overflow: auto; height: 100%; }
+.vessel-code { margin: 0; padding: 18px; overflow: auto; height: 100%; background: var(--deep); color: #e6f1f8; font: 13px/1.55 var(--mono); }
+.vessel-link { padding: 28px; display: grid; place-items: center; height: 100%; color: var(--mute); text-align: center; }
+
+/* The ship's roles */
+.role-card { display: flex; flex-direction: column; gap: 8px; }
+.role-card h3 { margin: 0; font: 600 26px var(--display); }
+.role-badge { width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center; font-size: 34px; background: var(--s2); border: 1px solid var(--line); margin-bottom: 4px; }
+.role-one { margin: 0; font-size: 16px; color: var(--ink-strong); }
+.role-does { margin: 4px 0 2px; padding-left: 20px; display: grid; gap: 6px; }
+.role-does li::marker { content: '⚑  '; color: var(--acc); }
+.card:has(.roles-all) { width: min(720px, 94vw); }
+.roles-all { display: flex; flex-direction: column; gap: 10px; }
+.roles-all h3 { margin: 0; font: 600 24px var(--display); }
+.roles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.role-tile { all: unset; cursor: pointer; display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--s1, #fff); }
+.role-tile:hover, .role-tile:focus-visible { border-color: var(--acc); }
+.role-tile.mine { border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); }
+.role-tile-icon { grid-row: span 2; font-size: 26px; line-height: 40px; text-align: center; }
+.role-tile-name { font-weight: 700; } .role-tile-name em { font-style: normal; color: var(--acc); font-weight: 600; }
+.role-tile-one { font-size: 13px; color: var(--mute); }

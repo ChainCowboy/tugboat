@@ -7,6 +7,7 @@
  */
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import RichText from '@/components/RichText';
 import { sb, configured } from '@/lib/supabase';
 import { Avatar, ago, pph, Rate, useKeys, useMe, useUI, NotConfigured } from '@/components/ui';
 import { shipFor } from '@/components/ships';
@@ -52,7 +53,8 @@ export default function VoyageMap({ id }: { id: string }) {
   const [sel, setSel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const me = useMe();
-  const { toast } = useUI();
+  const ui = useUI();
+  const { toast } = ui;
 
   const load = async () => {
     const { data, error } = await sb().rpc('voyage_map', { p_build: id });
@@ -103,6 +105,8 @@ export default function VoyageMap({ id }: { id: string }) {
     toast('Taken down. Only your team can see it now.');
     load();
   };
+  const { modal } = ui;
+  const openVessel = (vid: string) => modal(<VesselView buildId={build.id} id={vid} close={() => modal(null)} />);
   const flip = (pid: string) => setHidden((h) => { const n = new Set(h); if (n.has(pid)) n.delete(pid); else n.add(pid); return n; });
 
   // ---- the log
@@ -170,65 +174,94 @@ export default function VoyageMap({ id }: { id: string }) {
       <div className="vmap-sea">
         <svg viewBox={`0 0 ${W} ${chart!.h}`} className="vmap-svg" role="img" aria-label={`Chart of ${prompts.length} prompts across ${doc.voyages.length} legs`}>
           <defs>
-            <pattern id="vm-grid" width="52" height="52" patternUnits="userSpaceOnUse"><path d="M52 0H0V52" fill="none" stroke="rgba(27,103,154,.10)" strokeWidth="1" /></pattern>
+            <linearGradient id="vm-water" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e6f5fc" /><stop offset=".55" stopColor="#cfe9f6" /><stop offset="1" stopColor="#b5dbef" /></linearGradient>
+            <radialGradient id="vm-shallows" cx="0" cy=".2" r=".55"><stop offset="0" stopColor="#f3fbff" stopOpacity=".9" /><stop offset="1" stopColor="#f3fbff" stopOpacity="0" /></radialGradient>
+            <radialGradient id="vm-beam" cx="0" cy=".5" r="1"><stop offset="0" stopColor="#f6c945" stopOpacity=".55" /><stop offset="1" stopColor="#f6c945" stopOpacity="0" /></radialGradient>
+            <pattern id="vm-waves" width="96" height="58" patternUnits="userSpaceOnUse">
+              <path d="M8 14h6v-3h6v3h6 M56 42h6v-3h6v3h6" fill="none" stroke="#7fbbdc" strokeWidth="2" opacity=".32" shapeRendering="crispEdges" />
+            </pattern>
+            <filter id="vm-lift" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="2" stdDeviation="1.6" floodColor="#12476b" floodOpacity=".28" /></filter>
           </defs>
-          <rect width={W} height={chart!.h} fill="url(#vm-grid)" />
-          {chart!.isles.map((s, i) => <image key={i} href="/art/island.svg" x={s[0]} y={s[1]} width={s[2]} height={s[2] * 0.5} opacity=".55" style={{ imageRendering: 'pixelated' }} />)}
-          {/* compass rose */}
-          <g transform={`translate(${W - 62} ${chart!.h - 62})`} opacity=".5">
-            <circle r="30" fill="none" stroke="var(--sea)" strokeWidth="1.5" /><path d="M0 -40 L7 0 L0 40 L-7 0Z" fill="var(--sea)" /><path d="M-40 0 L0 -6 L40 0 L0 6Z" fill="var(--sea-light)" />
-            <text y="-46" textAnchor="middle" className="vmap-n">N</text>
-          </g>
-          {/* the home port: the Harbor this Voyage sailed from, a little town down the left edge */}
+          {/* the sea: deep in the corner, shallows by the coast, little wave marks, depth contours with soundings */}
+          <rect width={W} height={chart!.h} fill="url(#vm-water)" />
+          <rect width={W} height={chart!.h} fill="url(#vm-shallows)" />
+          <rect width={W} height={chart!.h} fill="url(#vm-waves)" />
+          {chart!.contours.map((c, i) => <path key={i} d={c} fill="none" stroke="#8cc3e0" strokeWidth="1.3" opacity={0.7 - i * 0.15} />)}
+          {chart!.soundings.map((s, i) => <text key={i} x={s[0]} y={s[1]} className="vmap-sound">{s[2]}</text>)}
+          {/* rhumb lines from the compass rose */}
+          <g opacity=".07" stroke="#12476b" strokeWidth="1">{Array.from({ length: 16 }, (_, k) => { const a = (k / 16) * Math.PI * 2; return <line key={k} x1={chart!.rose[0]} y1={chart!.rose[1]} x2={chart!.rose[0] + Math.cos(a) * 1400} y2={chart!.rose[1] + Math.sin(a) * 1400} />; })}</g>
+          {chart!.isles.map((s, i) => <image key={i} href="/art/island.svg" x={s[0]} y={s[1]} width={s[2]} height={s[2] * 0.5} opacity=".75" style={{ imageRendering: 'pixelated' }} />)}
+          {/* the home port: the Harbor this Voyage sailed from, its town down the left edge */}
           <HomePort h={chart!.h} y={chart!.port[1]} />
-          <text x="66" y={chart!.port[1] + 52} textAnchor="middle" className="vmap-lbl strong-ink">{build.harbor?.name ?? 'Home port'}</text>
+          <Ribbon x={70} y={chart!.port[1] + 58} text={build.harbor?.name ?? 'Home port'} sub="home port" />
           {/* things in the water */}
           {chart!.critters.map((c, i) => <Critter key={i} kind={c.kind} x={c.x} y={c.y} />)}
-          {/* the route, a segment per waypoint, in the helmsman's colour */}
-          {chart!.segs.map((s, i) => <path key={i} d={s.d} fill="none" stroke={colorOf(s.by)} strokeWidth="5" strokeLinecap="round" strokeDasharray="0.1 11" opacity=".95" />)}
-          {/* forks: dotted side routes */}
+          {/* the route: a pale wake, then the dotted course in the colour of whoever had the helm */}
+          {chart!.segs.map((s, i) => <path key={'w' + i} d={s.d} fill="none" stroke="#ffffff" strokeWidth="10" strokeLinecap="round" opacity=".55" />)}
+          {chart!.segs.map((s, i) => <path key={i} d={s.d} fill="none" stroke={colorOf(s.by)} strokeWidth="5.5" strokeLinecap="round" strokeDasharray="0.1 12" />)}
+          {/* forks: dotted side routes to a sister ship */}
           {chart!.forks.map((f) => (
             <g key={f.id}>
               <path d={f.d} fill="none" stroke="var(--mute)" strokeWidth="2.5" strokeDasharray="2 7" strokeLinecap="round" />
-              <image href="/art/sailboat.svg" x={f.end[0] - 16} y={f.end[1] - 26} width="32" height="32" style={{ imageRendering: 'pixelated' }} />
-              <Link href={`/map/${f.id}`}><text x={f.end[0]} y={f.end[1] + 18} textAnchor="middle" className="vmap-lbl link">⑂ {f.title.length > 22 ? f.title.slice(0, 21) + '…' : f.title}</text></Link>
+              <image href="/art/fleet/sailboat.svg" x={f.end[0] - 22} y={f.end[1] - 30} width="44" height="30" style={{ imageRendering: 'pixelated' }} />
+              <Link href={`/map/${f.id}`}><text x={f.end[0]} y={f.end[1] + 16} textAnchor="middle" className="vmap-lbl link">⑂ {f.title.length > 22 ? f.title.slice(0, 21) + '…' : f.title}</text></Link>
             </g>
           ))}
-          {/* helm changes */}
+          {/* helm changes: a pennant on a pole where the colours change */}
           {chart!.handoffs.map((h, i) => (
-            <g key={i} transform={`translate(${h.x} ${h.y})`}>
-              <path d="M0 0 V-34" stroke="var(--ink)" strokeWidth="1.5" /><path d="M0 -34 h18 l-5 6 l5 6 h-18z" fill={colorOf(h.by)} />
-              <text x={h.x > W - 190 ? -6 : 22} y="-23" textAnchor={h.x > W - 190 ? 'end' : 'start'} className="vmap-lbl">{h.name} takes the helm</text>
+            <g key={i} transform={`translate(${h.x} ${h.y})`} filter="url(#vm-lift)">
+              <path d="M0 2 V-38" stroke="#5a3b05" strokeWidth="2.5" /><path d="M1 -38 h22 l-6 7 l6 7 h-22z" fill={colorOf(h.by)} />
+              <text x={h.x > W - 190 ? -8 : 28} y="-26" textAnchor={h.x > W - 190 ? 'end' : 'start'} className="vmap-lbl">{h.name.split(' ')[0]} takes the helm</text>
             </g>
           ))}
           {/* rough water where a Spotter flagged something */}
           {chart!.pts.filter((p) => flagged.has(p.id)).map((p) => (
-            <path key={'f' + p.id} d={`M${p.x - 26} ${p.y + 22} q6.5 -8 13 0 t13 0 t13 0 t13 0`} fill="none" stroke="var(--buoy)" strokeWidth="2.5" />
+            <g key={'f' + p.id}><path d={`M${p.x - 30} ${p.y + 24} q7.5 -8 15 0 t15 0 t15 0 t15 0`} fill="none" stroke="var(--buoy)" strokeWidth="2.5" /><path d={`M${p.x - 22} ${p.y + 31} q7.5 -6 15 0 t15 0 t15 0`} fill="none" stroke="var(--buoy)" strokeWidth="1.8" opacity=".6" /></g>
           ))}
-          {/* Vessels, where they were built */}
-          {chart!.ships.map((s) => (
-            <g key={s.id}>
-              <image href={`/art/${shipFor(s.lines || null).file}.svg`} x={s.x - s.size / 2} y={s.y - s.size} width={s.size} height={s.size} style={{ imageRendering: 'pixelated' }} />
+          {/* Vessels, moored beside the waypoint where they were built: click to open */}
+          {chart!.ships.map((sh) => (
+            <g key={sh.id} className="vmap-ship" role="button" tabIndex={0} onClick={() => openVessel(sh.id)} onKeyDown={(e) => { if (e.key === 'Enter') openVessel(sh.id); }}
+              aria-label={`Open ${sh.name}`}>
+              <line x1={sh.ax} y1={sh.ay} x2={sh.x} y2={sh.y - 4} stroke="#12476b" strokeWidth="1.2" strokeDasharray="2 3" opacity=".6" />
+              <ellipse cx={sh.x} cy={sh.y - 2} rx={sh.w * 0.42} ry="4" fill="#12476b" opacity=".18" />
+              <image href={`/art/fleet/${shipFor(sh.lines || null).file}.svg`} x={sh.x - sh.w / 2} y={sh.y - sh.w * 0.6} width={sh.w} height={sh.w * 0.6} style={{ imageRendering: 'pixelated' }} />
+              <text x={sh.x} y={sh.y + 14} textAnchor="middle" className="vmap-shiplbl">{sh.name.length > 18 ? sh.name.slice(0, 17) + '…' : sh.name}</text>
             </g>
           ))}
-          {/* the waypoints */}
+          {/* the waypoints: buoys, numbered, in the helmsman's colour */}
           {chart!.pts.map((p, i) => {
             const off = live(p.id);
+            const tip = prompts[i]?.text ? prompts[i].text!.slice(0, 120) : 'Left off the map';
             return (
               <g key={p.id} className={`vmap-wp ${sel === p.id ? 'on' : ''}`} transform={`translate(${p.x} ${p.y})`} onClick={() => setSel(p.id)} role="button" tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter') setSel(p.id); }} aria-label={`Prompt ${i + 1}${off ? ' (left off the map)' : ''}`}>
-                <circle r="13" fill={off ? 'var(--s2)' : 'var(--s1)'} stroke={off ? 'var(--line-2)' : colorOf(p.by)} strokeWidth="3" strokeDasharray={off ? '3 3' : undefined} />
+                onKeyDown={(e) => { if (e.key === 'Enter') setSel(p.id); }} aria-label={`Prompt ${i + 1}${off ? ' (left off the map)' : ''}`} filter="url(#vm-lift)">
+                <title>{`#${i + 1}: ${tip}`}</title>
+                <circle r="15" fill={off ? 'var(--s2)' : '#ffffff'} stroke={off ? 'var(--line-2)' : colorOf(p.by)} strokeWidth="4" strokeDasharray={off ? '3 3' : undefined} />
+                <circle r="9.5" fill="none" stroke={off ? 'transparent' : colorOf(p.by)} strokeWidth="1" opacity=".35" />
                 <text y="4.5" textAnchor="middle" className="vmap-num">{i + 1}</text>
               </g>
             );
           })}
-          {/* the X: where it's got to */}
+          {/* the X marks where it's got to, with a ribbon */}
           {chart!.x && (
             <g transform={`translate(${chart!.x[0]} ${chart!.x[1]})`}>
-              <path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke="var(--buoy)" strokeWidth="6" strokeLinecap="round" />
-              <text y="30" textAnchor="middle" className="vmap-lbl strong">{doc.launched.length ? `Launched ${doc.launched[doc.launched.length - 1].title}` : build.status === 'done' ? 'Landfall' : 'Still at sea'}</text>
+              <path d="M-13 -13 L13 13 M13 -13 L-13 13" stroke="#8e2a2a" strokeWidth="9" strokeLinecap="round" opacity=".25" transform="translate(1.5 2)" />
+              <path d="M-13 -13 L13 13 M13 -13 L-13 13" stroke="var(--buoy)" strokeWidth="7" strokeLinecap="round" />
+              <Ribbon x={0} y={40} text={doc.launched.length ? doc.launched[doc.launched.length - 1].title : build.status === 'done' ? 'Landfall' : 'Still at sea'} sub={doc.launched.length ? 'launched' : ''} warm />
             </g>
           )}
+          {/* the compass rose and the cartouche */}
+          <Rose x={chart!.rose[0]} y={chart!.rose[1]} />
+          <g transform={`translate(${W - 316} ${chart!.h - 128})`} className="vmap-cartouche">
+            <rect x="0" y="0" width="292" height="104" rx="4" fill="#fbf6ea" stroke="#8a5b06" strokeWidth="1.5" />
+            <rect x="5" y="5" width="282" height="94" rx="2" fill="none" stroke="#c8921f" strokeWidth="1" />
+            <text x="146" y="27" textAnchor="middle" className="vmap-cart-k">A CHART OF THE VOYAGE</text>
+            <text x="146" y="54" textAnchor="middle" className="vmap-cart-t">{build.title.length > 26 ? build.title.slice(0, 25) + '…' : build.title}</text>
+            <text x="146" y="74" textAnchor="middle" className="vmap-cart-s">Captain {build.captain.name} · {new Date(first).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</text>
+            <g transform="translate(86 84)"><rect width="30" height="5" fill="#14304a" /><rect x="30" width="30" height="5" fill="#fff" stroke="#14304a" strokeWidth=".8" /><rect x="60" width="30" height="5" fill="#14304a" /><rect x="90" width="30" height="5" fill="#fff" stroke="#14304a" strokeWidth=".8" /></g>
+          </g>
+          {/* the chart's border: a navy-and-white scale all the way round */}
+          <ChartFrame w={W} h={chart!.h} />
         </svg>
         <div className="vmap-key">
           {helmsmen.map(([uid, h]) => <span key={uid}><i style={{ background: colorOf(uid) }} />{h.p.name}</span>)}
@@ -302,7 +335,7 @@ export default function VoyageMap({ id }: { id: string }) {
         {doc.launched.length === 0 && doc.artifacts.length === 0 && <p className="note">No Vessels yet.</p>}
         <div className="vmap-fleet">
           {doc.launched.map((l) => (
-            <a key={l.id} className="vmap-vessel launched" href={l.link ?? `/a/${l.id}`} target={l.link ? '_blank' : undefined} rel="noreferrer">
+            <a key={l.id} className="vmap-vessel launched" href={`/a/${l.id}`} onClick={(e) => { e.preventDefault(); openVessel(l.id); }}>
               <img src={`/art/${shipFor(doc.artifacts.find((a) => a.path === l.path)?.lines ?? null).file}.svg`} alt="" />
               <span><b>{l.title}</b><span className="lbl">Launched {ago(l.at)} · ★ {l.stars}</span></span>
             </a>
@@ -310,8 +343,7 @@ export default function VoyageMap({ id }: { id: string }) {
           {doc.artifacts.filter((a) => !doc.launched.some((l) => l.path === a.path || (a.link && l.link === a.link))).map((a) => {
             const ship = shipFor(a.link ? null : a.lines);
             return (
-              <a key={a.id} className="vmap-vessel" href={a.link ?? (doc.team ? `/v/${build.id}` : '#')} target={a.link ? '_blank' : undefined} rel="noreferrer"
-                onClick={(e) => { if (!a.link && !doc.team) e.preventDefault(); }}>
+              <a key={a.id} className="vmap-vessel" href="#" onClick={(e) => { e.preventDefault(); openVessel(a.id); }}>
                 <img src={`/art/${ship.file}.svg`} alt="" />
                 <span><b>{a.link ? a.path : fileName(a.path)}</b><span className="lbl">{a.link ? 'Claude artifact' : `${ship.name} · ${a.lines.toLocaleString()} lines`}</span></span>
               </a>
@@ -339,7 +371,7 @@ function layout(doc: MapDoc) {
   const ps = doc.prompts, n = Math.max(1, ps.length);
   const flagged = new Set(doc.flags.map((f) => f.prompt));
   const bid = doc.build.id;
-  const rows = Math.ceil(n / PER), h = 150 + rows * ROW;
+  const rows = Math.ceil(n / PER), h = Math.max(390, 190 + rows * ROW);
   const pts = ps.map((p, i) => {
     const row = Math.floor(i / PER), col = i % PER, cols = Math.min(PER, n - row * PER);
     const span = cols <= 1 ? 0 : (X1 - X0) * ((cols - 1) / (PER - 1));
@@ -360,14 +392,23 @@ function layout(doc: MapDoc) {
       handoffs.push({ x: (pts[i - 1].x + p.x) / 2, y: (pts[i - 1].y + p.y) / 2 - 6, by: p.by, name: v?.by.name ?? 'Someone' });
     }
   });
-  const ships = doc.artifacts.map((a, k) => {
+  type Ship = { id: string; name: string; lines: number; w: number; x: number; y: number; ax: number; ay: number };
+  const ships: Ship[] = [];
+  doc.artifacts.forEach((a, k) => {
     let i = ps.findIndex((p) => p.voyage === a.voyage && p.n === a.prompt_n);
     if (i < 0) i = Math.max(0, ps.findIndex((p) => p.at > a.at) - 1);
     const p = pts[i] ?? pts[pts.length - 1];
-    if (!p) return null;
-    const lines = a.link ? 0 : a.lines, size = [44, 54, 64, 76, 90, 104][Math.max(0, ['dinghy', 'sailboat', 'tug', 'ferry', 'cargo', 'liner'].indexOf(shipFor(lines || null).file))];
-    return { id: a.id, lines, size, x: p.x + 30 + (k % 3) * 10, y: p.y - 14 - (k % 2) * 8 };
-  }).filter(Boolean) as { id: string; lines: number; size: number; x: number; y: number }[];
+    if (!p) return;
+    const lines = a.link ? 0 : a.lines, w = [48, 62, 78, 96, 116, 136][Math.max(0, ['dinghy', 'sailboat', 'tug', 'ferry', 'cargo', 'liner'].indexOf(shipFor(lines || null).file))];
+    const name = a.link ? a.path : a.path.split('/').pop() || a.path;
+    // try above the route, then below, stepping along until there's clear water
+    const tries: [number, number][] = [];
+    for (const dx of [0, 46, -46, 92, -92, 138]) for (const dy of [-46, 66]) tries.push([p.x + dx, p.y + dy]);
+    const spot = tries.find(([x, y]) => x > 190 + w / 2 && x < W - 20 - w / 2 && y > w * 0.6 + 14 && ships.every((o) => Math.abs(o.x - x) > (o.w + w) / 2 + 12 || Math.abs(o.y - y) > 64)
+      && pts.every((q) => Math.hypot(q.x - x, q.y - (y - w * 0.3)) > 36)) ?? [p.x + 40, p.y - 46];
+    ships.push({ id: a.id, name, lines, w, x: spot[0], y: spot[1], ax: p.x, ay: p.y + (spot[1] > p.y ? 14 : -14) });
+    void k;
+  });
   const lastPt = pts[pts.length - 1];
   const xMark: [number, number] | null = lastPt ? [Math.min(W - 40, lastPt.x + (Math.floor((n - 1) / PER) % 2 ? -58 : 58)), lastPt.y + 4] : null;
   const forks = doc.forks.map((f, k) => {
@@ -378,6 +419,18 @@ function layout(doc: MapDoc) {
     return { id: f.id, title: f.title, end, d: `M${p.x} ${p.y} Q${(p.x + end[0]) / 2 + 30} ${p.y + 10} ${end[0]} ${end[1]}` };
   }).filter(Boolean) as { id: string; title: string; end: [number, number]; d: string }[];
   const isles: [number, number, number][] = [];
+  // Depth contours along the coast, with soundings (in fathoms) on them, the way a real chart marks shallows.
+  const contours = [178, 236, 318].map((x0, i) => {
+    let d = `M${x0} 0`;
+    for (let y = 30; y <= h + 30; y += 30) d += ` Q${x0 + 18 * Math.sin(y * 0.031 + i) + 12} ${y - 15} ${x0 + 14 * Math.sin(y * 0.023 + i * 2)} ${y}`;
+    return d;
+  });
+  const soundings: [number, number, string][] = [];
+  for (let k = 0; k < Math.round(h / 55); k++) {
+    const x = 200 + hash(bid + 's' + k) * (W - 420), y = 40 + hash(bid + 't' + k) * (h - 160);
+    if (pts.every((p) => Math.hypot(p.x - x, p.y - y) > 48)) soundings.push([Math.round(x), Math.round(y), String(Math.round(4 + (x - 180) / 40 + hash(bid + 'd' + k) * 6))]);
+  }
+  const rose: [number, number] = [W - 380, h - 74];
 
   // Open water for the sea's own residents: a kraken, a whirlpool, a shark, a bottle drifting by.
   // Each goes in a gap between rows of the route (or below a single row), clear of every waypoint and ship.
@@ -386,14 +439,15 @@ function layout(doc: MapDoc) {
   for (let r = 0; r < rows; r++) for (let c = 0; c < 4; c++) spots.push([260 + c * 200 + Math.round((hash(bid + 'cx' + r + c) - 0.5) * 80), 110 + r * ROW + 78 + Math.round((hash(bid + 'cy' + r + c) - 0.5) * 20)]);
   const clear = (x: number, y: number) => pts.every((p) => Math.hypot(p.x - x, p.y - y) > 70) && ships.every((p) => Math.hypot(p.x - x, p.y - y) > 80)
     && forks.every((f) => Math.hypot(f.end[0] - x, f.end[1] - y) > 110)
-    && (!xMark || Math.hypot(xMark[0] - x, xMark[1] + 15 - y) > 150);
+    && (!xMark || Math.hypot(xMark[0] - x, xMark[1] + 15 - y) > 150)
+    && !(x > W - 340 && y > h - 150) && Math.hypot(rose[0] - x, rose[1] - y) > 90;
   for (let r = 0; r < rows; r++) { const ix = W - 150, iy = 150 + r * ROW + 30; if (hash(bid + r) > 0.4 && clear(ix + 50, iy) && clear(ix + 50, iy - 40)) isles.push([ix, iy - 20, 100]); }
   const critters: { kind: Critter['kind']; x: number; y: number }[] = [];
   for (const [x, y] of spots.sort((a, b) => hash(bid + a[0] + a[1]) - hash(bid + b[0] + b[1]))) {
     if (critters.length >= Math.min(kinds.length, 2 + rows) || !clear(x, y) || critters.some((c) => Math.hypot(c.x - x, c.y - y) < 160)) continue;
     critters.push({ kind: kinds[critters.length], x, y });
   }
-  return { h, pts, segs, handoffs, ships, x: xMark, forks, isles, port, critters };
+  return { h, pts, segs, handoffs, ships, x: xMark, forks, isles, port, critters, contours, soundings: soundings.filter(([x, y]) => !(x > W - 340 && y > h - 150) && ships.every((o) => Math.hypot(o.x - x, o.y - 20 - y) > 60) && critters.every((c) => Math.hypot(c.x - x, c.y - y) > 70) && (!xMark || Math.hypot(xMark[0] - x, xMark[1] + 30 - y) > 110) && Math.hypot(rose[0] - x, rose[1] - y) > 70), rose };
 }
 
 // ---------------------------------------------------------------------------
@@ -447,33 +501,115 @@ function Critter({ kind, x, y }: Critter & { x: number; y: number }) {
   const px = kind === 'kraken' ? 5 : kind === 'serpent' ? 5 : 5;
   return <g className={`vmap-critter ${kind}`}><Grid rows={art} x={x - (art[0].length * px) / 2} y={y - art.length * px + 10} px={px} /></g>;
 }
-// The home port: a strip of coast down the left edge with a town, a lighthouse and a pier out to the route's start.
+// The home port: the coast down the chart's left edge, a harbour town with a lighthouse throwing its beam,
+// boats tied up at the pier that runs out to the first waypoint, and woods further down the shore.
 function HomePort({ h, y }: { h: number; y: number }) {
   const town = [
-    '..........r.........',
-    '.........rR.........',
-    '....RR...hh....RRR..',
-    '...RRRR..hh...RRRRR.',
-    '...hkhh..rr...hkhkh.',
-    '...hhhh..hh...hhhhh.',
-    '..ggggggghhgggggggg.',
-    'gggggggggggggggggggg',
-    'GgGgGgGgGgGgGgGgGgGg',
-    'ssssssssssssssssssss',
+    '...............rr.......',
+    '..............rRRr......',
+    '...RRR........hkkh..RR..',
+    '..RRRRR.......hhhh.RRRR.',
+    '.RRRRRRR..RR..hrrh.hkkh.',
+    '.hhkhkhh.RRRR.hhhh.hhhh.',
+    '.hhhhhhh.hkkh.hrrh.hkkh.',
+    '.hhnnhhh.hnnh.hhhh.hhhh.',
+    'gggggggggggggghhhhgggggg',
+    'GgGgGgGgGgGgGgGgGgGgGgGg',
   ];
-  const px = 6, top = y - town.length * px + 8;
+  const px = 6, top = y - town.length * px + 6;
+  let coast = `M0 0 H146`;
+  for (let yy = 0; yy <= h; yy += 20) coast += ` L${146 + Math.round(6 * Math.sin(yy * 0.09) + 4 * Math.sin(yy * 0.23))} ${yy}`;
+  coast += ` L0 ${h} Z`;
   return (
     <g aria-label="The home port">
-      <rect x="0" y="0" width="128" height={h} fill="#e9d3a1" />
-      <rect x="0" y="0" width="112" height={h} fill="#7fb36f" />
-      {Array.from({ length: Math.ceil(h / 24) }, (_, i) => <rect key={i} x={112 + (i % 2) * 4} y={i * 24} width="12" height="12" fill="#cdb27a" />)}
-      <Grid rows={town} x={4} y={top} px={px} />
-      {/* woods and fields down the coast */}
-      {Array.from({ length: Math.max(0, Math.floor((h - y - 60) / 70)) }, (_, i) => (
-        <Grid key={i} rows={['..GG....', '.GgGG...', 'GgggGG.G', '.GGnG.GgG', '...n..GG.']} x={14 + (i % 2) * 42} y={y + 70 + i * 70} px={6} />
+      <path d={coast} fill="#e9d3a1" transform="translate(10 0)" />
+      <path d={coast} fill="#7fb36f" />
+      <path d={coast} fill="none" stroke="#5f9a5a" strokeWidth="2" opacity=".5" />
+      {/* the lighthouse's beam sweeping out to sea */}
+      <path d={`M${118} ${top + 8} L${330} ${top - 30} L${330} ${top + 50} Z`} fill="url(#vm-beam)" className="vmap-beam" />
+      <Grid rows={town} x={0} y={top} px={px} />
+      {/* the pier and the boats tied up at it */}
+      <rect x="140" y={y - 2} width="16" height="8" fill="#8a5b06" />
+      <rect x="146" y={y - 2} width="0" height="8" fill="#8a5b06" />
+      {[142, 152].map((px2) => <rect key={px2} x={px2} y={y + 6} width="3" height="10" fill="#5a3b05" />)}
+      <Grid rows={['..w.....', '.ww.....', 'rrrrrrr.', '.RRRRR..']} x={142} y={y + 12} px={3} />
+      {Array.from({ length: Math.max(0, Math.floor((h - y - 80) / 74)) }, (_, i) => (
+        <Grid key={i} rows={['..GG....', '.GgGG...', 'GgggGG.G', '.GGnG.GgG', '...n..GG.']} x={12 + (i % 2) * 52} y={y + 86 + i * 74} px={6} />
       ))}
-      <rect x="120" y={y - 2} width="34" height="7" fill="#8a5b06" />
-      {[124, 136, 148].map((px2) => <rect key={px2} x={px2} y={y + 5} width="3" height="9" fill="#5a3b05" />)}
     </g>
+  );
+}
+// A banner with a name on it (the home port, the last launch).
+function Ribbon({ x, y, text, sub, warm }: { x: number; y: number; text: string; sub?: string; warm?: boolean }) {
+  const t = text.length > 24 ? text.slice(0, 23) + '…' : text, w = Math.max(90, t.length * 8.4 + 34), fill = warm ? '#e0533f' : '#14304a';
+  return (
+    <g transform={`translate(${x} ${y})`} filter="url(#vm-lift)">
+      <path d={`M${-w / 2 - 12} 3 h12 v18 h-12 l6 -9z M${w / 2 + 12} 3 h-12 v18 h12 l-6 -9z`} fill={warm ? '#a83a2c' : '#0d2740'} />
+      <rect x={-w / 2} y="-2" width={w} height="22" rx="2" fill={fill} />
+      <text y="13.5" textAnchor="middle" className="vmap-ribbon">{t}</text>
+      {sub && <text y="34" textAnchor="middle" className="vmap-ribbon-sub">{sub}</text>}
+    </g>
+  );
+}
+// A sixteen-point compass rose with a north arrow.
+function Rose({ x, y }: { x: number; y: number }) {
+  const pts = (r1: number, r2: number, n: number, off = 0) => Array.from({ length: n }, (_, k) => {
+    const a = (k / n) * Math.PI * 2 + off, b = a + Math.PI / n;
+    return `M0 0 L${Math.sin(a) * r1} ${-Math.cos(a) * r1} L${Math.sin(b) * r2} ${-Math.cos(b) * r2}Z`;
+  }).join(' ');
+  return (
+    <g transform={`translate(${x} ${y})`} opacity=".9">
+      <circle r="44" fill="#fbf6ea" opacity=".75" /><circle r="44" fill="none" stroke="#8a5b06" strokeWidth="1.2" /><circle r="38" fill="none" stroke="#c8921f" strokeWidth=".8" strokeDasharray="2 3" />
+      <path d={pts(30, 9, 8, Math.PI / 8)} fill="#86c9ea" stroke="#12476b" strokeWidth=".6" />
+      <path d={pts(46, 10, 4)} fill="#1b679a" stroke="#0d2740" strokeWidth=".6" />
+      <path d="M0 -46 L6 -10 L0 0z" fill="#e0533f" />
+      <circle r="4" fill="#fbf6ea" stroke="#0d2740" />
+      <text y="-52" textAnchor="middle" className="vmap-n">N</text>
+    </g>
+  );
+}
+// The chart's neat line: a scale of navy and white blocks around the edge.
+function ChartFrame({ w, h }: { w: number; h: number }) {
+  const blocks: React.ReactElement[] = [];
+  for (let x = 8, k = 0; x < w - 8; x += 34, k++) { blocks.push(<rect key={'t' + k} x={x} y="2" width="34" height="5" fill={k % 2 ? '#fff' : '#14304a'} />, <rect key={'b' + k} x={x} y={h - 7} width="34" height="5" fill={k % 2 ? '#14304a' : '#fff'} />); }
+  for (let y = 8, k = 0; y < h - 8; y += 34, k++) { blocks.push(<rect key={'l' + k} x="2" y={y} width="5" height="34" fill={k % 2 ? '#fff' : '#14304a'} />, <rect key={'r' + k} x={w - 7} y={y} width="5" height="34" fill={k % 2 ? '#14304a' : '#fff'} />); }
+  return (
+    <g pointerEvents="none">
+      <rect x="1.5" y="1.5" width={w - 3} height={h - 3} fill="none" stroke="#14304a" strokeWidth="1.5" />
+      {blocks}
+      <rect x="7.5" y="7.5" width={w - 15} height={h - 15} fill="none" stroke="#14304a" strokeWidth="1" />
+    </g>
+  );
+}
+
+/** A Vessel opened from the map: the page itself, rendered, or its words or code. */
+function VesselView({ buildId, id, close }: { buildId: string; id: string; close: () => void }) {
+  const [v, setV] = useState<{ title: string; path: string | null; language: string | null; content: string | null; link: string | null } | null | undefined>(undefined);
+  useEffect(() => { sb().rpc('voyage_vessel', { p_build: buildId, p_id: id }).then(({ data, error }) => setV(error ? null : (data as never))); }, [buildId, id]);
+  const name = v ? (v.link ? v.title : (v.path ?? v.title).split('/').pop()) : '';
+  const lines = v?.content ? v.content.split('\n').length : 0;
+  const ship = shipFor(v?.link ? null : lines);
+  const kind = !v ? '' : v.link ? 'link' : /\.html?$/i.test(v.path ?? '') ? 'html' : /\.(md|markdown)$/i.test(v.path ?? '') ? 'md' : 'code';
+  return (
+    <div className="vessel-view">
+      <header className="vessel-head">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/art/fleet/${ship.file}.svg`} alt="" width={72} height={43} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <span className="lbl">{v === undefined ? 'Bringing it alongside…' : v ? `${ship.name}${lines && !v.link ? ` · ${lines.toLocaleString()} lines` : ''}` : ''}</span>
+          <h3>{v === null ? 'This Vessel isn’t open to you' : name}</h3>
+        </div>
+        {v?.link && <a className="btn pri" href={v.link} target="_blank" rel="noreferrer" data-key="o">Open on claude.ai ↗ <kbd>O</kbd></a>}
+        <button className="btn" onClick={close}>Close <kbd>Esc</kbd></button>
+      </header>
+      <div className="vessel-body">
+        {v === undefined ? <p className="note">…</p>
+          : v === null ? <p className="note">Either the map isn’t published yet, or this Vessel came after it was.</p>
+          : kind === 'html' ? <iframe title={`${name}, rendered`} sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock" srcDoc={v.content ?? ''} />
+          : kind === 'md' ? <div className="vessel-md rich"><RichText text={v.content ?? ''} /></div>
+          : kind === 'link' ? <div className="vessel-link"><p>Made in the Claude app. Its contents live on claude.ai, so it opens there. If it isn’t shared yet, only its maker can open it.</p></div>
+          : <pre className="vessel-code"><code>{v.content}</code></pre>}
+      </div>
+    </div>
   );
 }

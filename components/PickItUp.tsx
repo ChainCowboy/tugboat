@@ -100,7 +100,7 @@ export function PickItUp({ build, crew, prompts, artifacts, sessions, why = 'pac
           <p className="note" style={{ margin: 0 }}>Haven’t connected Claude Code yet? Get the setup command on the Build page (3).</p>
         </>
       )}
-      <div><button className="btn" onClick={() => modal(null)}>Close <kbd>Esc</kbd></button></div>
+      <div><button className="btn" onClick={() => modal(null)}>Got it! <kbd>Esc</kbd></button></div>
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { PublishForm } from './Publish';
 import { Inline } from './RichText';
 import { ChatRail, Entry } from './SessionView';
 import { sound } from './sound';
+import { RoleCard, ShipsRoles, type RoleKey } from './Roles';
 import { shipFor } from './ships';
 import { ago, Avatar, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
 
@@ -372,8 +373,22 @@ export default function BuildRoom({ id }: { id: string }) {
     if (!me) return;
     const { error } = await sb().rpc('set_spotter', { p_build: id, p_on: !isSpotter });
     if (error) return toast('Could not change seats');
-    toast(isSpotter ? 'You left the spotter seat' : 'You’re spotting. Pin ideas, flag replies, keep the log, and nudge whoever’s at the helm (Y).');
+    if (isSpotter) return toast('You left the spotter seat');
+    sound.star();
+    showRole('spotter');
   };
+  // The ship's roles: which ones are yours right now, one role's card, and the whole list.
+  const myRoles: RoleKey[] = [
+    ...(me && captain === me.id ? ['captain' as const] : []),
+    ...(myLive ? ['helm' as const] : []),
+    ...(isCrew ? ['crew' as const] : []),
+    ...(isSpotter ? ['spotter' as const] : []),
+    ...(!isCrew && !isSpotter ? ['passenger' as const] : []),
+  ];
+  const showRoles = () => modal(<ShipsRoles mine={myRoles} close={() => modal(null)} open={(r) => showRole(r, true)} />);
+  function showRole(r: RoleKey, fromList = false) {
+    modal(<RoleCard role={r} close={() => modal(null)} back={fromList ? showRoles : undefined} />);
+  }
   // Nudge anyone on the crew: the Captain, spotters and whoever is at the helm can all do it.
   const nudge = () => {
     if (!isCrew && !canSpot) return toast('Join the crew (J) to nudge your crewmates');
@@ -395,7 +410,7 @@ export default function BuildRoom({ id }: { id: string }) {
   };
   const copyLink = async () => { try { await navigator.clipboard.writeText(window.location.href); toast('Link copied'); } catch { toast('Copy the address bar'); } };
   useKeys(
-    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, e: () => myLive && stopStreaming(myLive.id), j: () => tab !== 'arts' && join(), x: fork, h: passHelm, r: () => router.push(`/v/${id}/replay`), o: toggleSpotter, y: nudge },
+    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, e: () => myLive && stopStreaming(myLive.id), j: () => tab !== 'arts' && join(), x: fork, h: passHelm, r: () => router.push(`/v/${id}/replay`), o: toggleSpotter, y: nudge, l: showRoles },
     [build, myLive, isCrew, crew, prompts, artifacts, sessions, isSpotter, canSpot, live, here, tab],
   );
 
@@ -480,6 +495,7 @@ export default function BuildRoom({ id }: { id: string }) {
             {!isCrew && <button className={`btn ${atHelm ? '' : 'pri'}`} onClick={join}>Join the crew <kbd>J</kbd></button>}
             <button className={`btn ${isSpotter ? 'on' : ''}`} onClick={toggleSpotter} aria-pressed={isSpotter}>{isSpotter ? '🔭 Spotting' : '🔭 Spotter seat'} <kbd>O</kbd></button>
             {(canSpot || isCrew) && <button className="btn" onClick={nudge}>⚑ Nudge <kbd>Y</kbd></button>}
+            <button className="btn" onClick={showRoles} title="Who does what aboard">🪢 Roles <kbd>L</kbd></button>
             <button className="btn" onClick={fork} title="Build your own version: a sister ship in your Fleet">⑂ Fork it <kbd>X</kbd></button>
             <Link className="btn" href={`/v/${id}/replay`}>Replay <kbd>R</kbd></Link>
             <Link className="btn" href={`/map/${id}`} title="The shareable chart of this Voyage" data-key="v">🗺 Voyage Map <kbd>V</kbd></Link>

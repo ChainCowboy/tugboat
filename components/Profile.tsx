@@ -57,11 +57,12 @@ function MedalCard({ b, on, stats, close }: { b: Badge; on: boolean; stats: Stat
   const [have, need] = stats && lore ? lore.goal(stats) : [0, 1];
   const pct = Math.max(0, Math.min(1, have / need));
   return (
-    <div className={`medal-card ${on ? 'on' : ''}`} role="region" aria-label={`${b.name} achievement`}>
-      <Medal b={b} on={on} big />
+    <div className={`medal-card ${on ? 'on' : ''}`} aria-label={`${b.name} achievement`}>
+      <div className="medal-card-flag"><Medal b={b} on={on} big /></div>
       <div className="medal-card-txt">
-        <span className="lbl">{lore?.gear ?? 'A pennant'} · {on ? 'earned' : 'not yet'}</span>
+        <span className={`medal-status ${on ? 'on' : ''}`}>{on ? '✓ Earned' : 'Not yet'}</span>
         <h3>{b.name}</h3>
+        <span className="lbl">{lore?.gear ?? 'A pennant'}</span>
         <p>{lore?.story ?? b.how}</p>
         <p className="note" style={{ margin: 0 }}><b>How to earn it:</b> {b.how}.</p>
         {!on && stats && (
@@ -70,7 +71,7 @@ function MedalCard({ b, on, stats, close }: { b: Badge; on: boolean; stats: Stat
           </div>
         )}
       </div>
-      <button className="btn sm" onClick={close} data-key="Escape">Close <kbd>Esc</kbd></button>
+      <div className="medal-card-foot"><button className="btn pri" onClick={close} autoFocus>Got it! <kbd>Esc</kbd></button></div>
     </div>
   );
 }
@@ -192,7 +193,6 @@ export default function Profile({ handle }: { handle: string }) {
     modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={x?.sessions.visibility === 'private'} />);
   };
   const rate = useRate({ user: prof?.id ?? null, days: 3650 });
-  const [medal, setMedal] = useState<string | null>(null);
   useKeys({ f: toggleFollow, e: () => isMe && edit(), a: () => setTab((t) => (t === 'all' ? 'published' : 'all')) }, [following, prof, isMe]);
 
   if (!configured) return <NotConfigured />;
@@ -219,8 +219,7 @@ export default function Profile({ handle }: { handle: string }) {
         {prof.website && <a className="rt-link" href={prof.website} target="_blank" rel="noopener noreferrer">{prof.website.replace(/^https:\/\//, '')}</a>}
 
         <h2 className="side-h">Achievements</h2>
-        <div className="medals">{BADGES.map((b) => <Medal key={b.id} b={b} on={!!stats && b.earned(stats)} open={medal === b.id} onOpen={() => setMedal(medal === b.id ? null : b.id)} />)}</div>
-        {medal && (() => { const b = BADGES.find((x) => x.id === medal)!; return <MedalCard b={b} on={!!stats && b.earned(stats)} stats={stats} close={() => setMedal(null)} />; })()}
+        <div className="medals">{BADGES.map((b) => <Medal key={b.id} b={b} on={!!stats && b.earned(stats)} onOpen={() => modal(<MedalCard b={b} on={!!stats && b.earned(stats)} stats={stats} close={() => modal(null)} />)} />)}</div>
 
         <h2 className="side-h">Harbors</h2>
         {swarms.length ? <div className="chips">{swarms.map((s) => <Link key={s.slug} className="chip" href={`/harbors/${s.slug}`}>{s.name}</Link>)}</div>
