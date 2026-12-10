@@ -910,3 +910,13 @@ button.medal.open { box-shadow: inset 0 0 0 2px var(--sea-light); }
 .medal-prog { position: relative; margin-top: 8px; height: 22px; border-radius: 999px; background: var(--s2); overflow: hidden; display: flex; align-items: center; }
 .medal-prog > span:first-child { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; opacity: .85; }
 .medal-prog .lbl { position: relative; margin-left: 10px; color: var(--ink-strong); font-weight: 600; }
+
+/* Nudge: the crew as circles to pick from */
+.nudge-crew { display: flex; gap: 10px; flex-wrap: wrap; }
+.nudge-face { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 10px 6px; min-width: 84px; border-radius: 12px; border: 2px solid transparent; background: var(--s2); cursor: pointer; font: inherit; color: var(--ink); }
+.nudge-face:hover { border-color: var(--line-2); }
+.nudge-face.on { border-color: var(--sea); background: var(--s1); box-shadow: var(--lift-1); }
+.nudge-face.on .avatar { box-shadow: 0 0 0 3px var(--sea-light); }
+.nudge-face kbd { position: absolute; top: 4px; right: 4px; }
+.nudge-name { font-weight: 600; font-size: 13px; }
+.nudge-all { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; background: var(--s1); border: 1px solid var(--line); }

@@ -374,11 +374,13 @@ export default function BuildRoom({ id }: { id: string }) {
     if (error) return toast('Could not change seats');
     toast(isSpotter ? 'You left the spotter seat' : 'You’re spotting. Pin ideas, flag replies, keep the log, and nudge whoever’s at the helm (Y).');
   };
+  // Nudge anyone on the crew: the Captain, spotters and whoever is at the helm can all do it.
   const nudge = () => {
-    if (!canSpot) return toast('Take the spotter seat (O) to send nudges');
-    const onDeck = live.filter((s) => s.builder_id !== me?.id).map((s) => s.builder_id);
-    if (!onDeck.length) return toast('Nobody’s at the helm to nudge');
-    modal(<NudgeForm buildId={id} onDeck={onDeck} />);
+    if (!isCrew && !canSpot) return toast('Join the crew (J) to nudge your crewmates');
+    const others = [...new Set([...live.map((s) => s.builder_id), ...crew.map((c) => c.user_id)])].filter((u) => u !== me?.id);
+    if (!others.length) return toast('No one else on this crew yet. Invite someone, then nudge away.');
+    const status = (u: string) => (live.some((s) => s.builder_id === u) ? 'at the helm' : here.some((h) => h.user_id === u) ? 'aboard' : 'ashore');
+    modal(<NudgeForm buildId={id} crew={others.map((u) => ({ id: u, status: status(u) }))} />);
   };
   const flagPrompt = (p: Prompt) => {
     const f = openFlags.find((x) => x.prompt_id === p.id);
@@ -477,7 +479,7 @@ export default function BuildRoom({ id }: { id: string }) {
               : null}
             {!isCrew && <button className={`btn ${atHelm ? '' : 'pri'}`} onClick={join}>Join the crew <kbd>J</kbd></button>}
             <button className={`btn ${isSpotter ? 'on' : ''}`} onClick={toggleSpotter} aria-pressed={isSpotter}>{isSpotter ? '🔭 Spotting' : '🔭 Spotter seat'} <kbd>O</kbd></button>
-            {canSpot && <button className="btn" onClick={nudge}>⚑ Nudge <kbd>Y</kbd></button>}
+            {(canSpot || isCrew) && <button className="btn" onClick={nudge}>⚑ Nudge <kbd>Y</kbd></button>}
             <button className="btn" onClick={fork} title="Build your own version: a sister ship in your Fleet">⑂ Fork it <kbd>X</kbd></button>
             <Link className="btn" href={`/v/${id}/replay`}>Replay <kbd>R</kbd></Link>
             <Link className="btn" href={`/map/${id}`} title="The shareable chart of this Voyage" data-key="v">🗺 Voyage Map <kbd>V</kbd></Link>
@@ -649,16 +651,19 @@ function Note({ build, canEdit }: { build: Build; canEdit: boolean }) {
 const QUICK = ['Check the tests', 'Commit this now', 'Look at the chat', 'That reply looks off', 'Nice! Keep going'];
 
 /** A spotter's nudge: pops up on the builder's screen and in their Mac menu bar. */
-function NudgeForm({ buildId, onDeck }: { buildId: string; onDeck: string[] }) {
+function NudgeForm({ buildId, crew }: { buildId: string; crew: { id: string; status: string }[] }) {
   const me = useMe();
   const { modal, toast } = useUI();
-  const people = usePeople(onDeck);
-  const [to, setTo] = useState<string>('');
+  const people = usePeople(crew.map((c) => c.id));
+  // Whoever is at the helm is picked first; press a number to pick someone else, 0 for everyone on deck.
+  const [to, setTo] = useState<string>(crew.find((c) => c.status === 'at the helm')?.id ?? crew[0]?.id ?? '');
   const [text, setText] = useState('');
+  const box = useRef<HTMLInputElement>(null);
+  const pick = (u: string) => { setTo(u); setTimeout(() => box.current?.focus(), 0); };
   const send = async (t = text) => {
     if (!me || !t.trim()) return;
     const { error } = await sb().from('nudges').insert({ build_id: buildId, from_user: me.id, to_user: to || null, text: t.trim().slice(0, 140) });
-    if (error) return toast('Could not send the nudge');
+    if (error) return toast(/policy|row-level|permission/i.test(error.message) ? 'Run the latest Tugboat SQL in Supabase so the whole crew can nudge' : 'Could not send the nudge');
     sound.tick();
     modal(null);
     toast(`Nudged ${to ? people(to).name : 'everyone on deck'}`);
@@ -667,13 +672,25 @@ function NudgeForm({ buildId, onDeck }: { buildId: string; onDeck: string[] }) {
     <form className="form" onSubmit={(e) => { e.preventDefault(); send(); }}>
       <h3 style={{ margin: 0 }}>⚑ Nudge</h3>
       <p className="note" style={{ margin: 0 }}>A short flag that pops up on their screen, and in their Mac menu bar if they have the helper.</p>
-      <div className="chips">
-        <button type="button" className="chip" aria-pressed={!to} onClick={() => setTo('')} data-key="0">Everyone on deck <kbd>0</kbd></button>
-        {onDeck.map((u, i) => <button type="button" key={u} className="chip" aria-pressed={to === u} onClick={() => setTo(u)} data-key={i < 9 ? String(i + 1) : undefined}>{people(u).name}{i < 9 && <kbd>{i + 1}</kbd>}</button>)}
+      <div className="nudge-crew" role="radiogroup" aria-label="Who to nudge">
+        {crew.map((c, i) => {
+          const p = people(c.id);
+          return (
+            <button type="button" key={c.id} role="radio" aria-checked={to === c.id} className={`nudge-face ${to === c.id ? 'on' : ''}`} onClick={() => pick(c.id)} data-key={i < 9 ? String(i + 1) : undefined} autoFocus={to === c.id}>
+              <Avatar p={p} size={52} />
+              <span className="nudge-name">{p.name.split(' ')[0]}</span>
+              <span className="lbl">{c.status}</span>
+              {i < 9 && <kbd>{i + 1}</kbd>}
+            </button>
+          );
+        })}
+        <button type="button" role="radio" aria-checked={!to} className={`nudge-face all ${!to ? 'on' : ''}`} onClick={() => pick('')} data-key="0">
+          <span className="nudge-all">⚓</span><span className="nudge-name">Everyone</span><span className="lbl">on deck</span><kbd>0</kbd>
+        </button>
       </div>
       <div className="chips">{QUICK.map((q) => <button type="button" key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div>
-      <label>Or say it your way<input className="field" autoFocus maxLength={140} value={text} onChange={(e) => setText(e.target.value)} placeholder="The cron runs in UTC, not Central" /></label>
-      <div><button className="btn pri" disabled={!text.trim()}>Send nudge <kbd>Enter</kbd></button></div>
+      <label>Or say it your way<input ref={box} className="field" maxLength={140} value={text} onChange={(e) => setText(e.target.value)} placeholder="The cron runs in UTC, not Central" /></label>
+      <div><button className="btn pri" disabled={!text.trim()}>Send nudge to {to ? people(to).name.split(' ')[0] : 'everyone'} <kbd>Enter</kbd></button></div>
     </form>
   );
 }
