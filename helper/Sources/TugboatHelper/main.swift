@@ -270,9 +270,14 @@ final class Finder {
   }
 
   static func url(_ el: AXUIElement) -> String { ((ax(el, "AXURL") as? URL)?.absoluteString ?? axString(el, "AXDocument") ?? "").lowercased() }
+  /// A Claude page with a conversation in it. An artifact opened beside the chat changes the address
+  /// (claude.ai/code/artifact/…, claude.ai/chat/…/artifact/…) but the chat is still there, so only the
+  /// full-page artifact views (claude.ai/artifact/…, /public/artifacts/…) are left out.
   static func isChat(_ u: String) -> Bool {
-    guard let host = URL(string: u)?.host else { return false }
-    return (host == "claude.ai" || host.hasSuffix(".claude.ai")) && !u.contains("/artifact")
+    guard let url = URL(string: u), let host = url.host else { return false }
+    guard host == "claude.ai" || host.hasSuffix(".claude.ai") else { return false }
+    let path = url.path
+    return !path.hasPrefix("/artifact") && !path.hasPrefix("/public/artifacts")
   }
 
   /// The web page holding the focused element (where you're typing), if any.
@@ -606,6 +611,7 @@ let REPLY_END = try! NSRegularExpression(pattern:
   "reply to claude.*|how can i help you today\\??)$", options: [.caseInsensitive])
 /// Screen-reader labels on each turn ("Claude responded: …", "You said: …"): not part of the answer.
 let TURN_LABEL = try! NSRegularExpression(pattern: "^(claude responded|claude said|you said)\\s*:", options: [.caseInsensitive])
+let YOU_SAID = try! NSRegularExpression(pattern: "^you said\\s*:", options: [.caseInsensitive])
 
 /// Links to artifacts made on claude.ai (the card Claude shows under its answer).
 let ARTIFACT_LINK = try! NSRegularExpression(pattern: "^https://(claude\\.ai/(public/)?artifacts?/|claude\\.site/)", options: [.caseInsensitive])
@@ -639,6 +645,9 @@ func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: St
     let s = piece.text.trimmingCharacters(in: .whitespacesAndNewlines)
     if piece.code == nil {
       if matches(REPLY_END, s) { break } // everything after this is the window around the answer
+      // "You said:" after the prompt is your next message: the reply ended before it. (Without this, a message
+      // sent while the tug wasn't watching the box would be read as part of Claude's answer.)
+      if matches(YOU_SAID, s) { break }
       if matches(TURN_LABEL, s) { afterLabel = true; continue }
       if matches(MODEL_LINE, s) || matches(BUSY, s) { continue }
       if matches(ELAPSED, s) {
