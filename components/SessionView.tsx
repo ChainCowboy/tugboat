@@ -35,10 +35,10 @@ export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt }: {
         {p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={p.text} />}
       </div>
       {p.status === 'working' && !p.response ? (
-        <div className="r r-wait"><span className="r-who"><span className="r-mark" aria-hidden="true" />Claude</span><span className="mute">is working…</span></div>
+        <div className="r r-wait"><span className="r-who"><span className="r-mark chug" aria-hidden="true"><i /></span>Claude</span><span className="mute">is working…</span></div>
       ) : p.response ? (
         <div className="r">
-          <div className="r-who"><span className="r-mark" aria-hidden="true" />Claude{p.model ? <span className="lbl"> · {prettyModel(p.model)}</span> : null}</div>
+          <div className="r-who"><span className={`r-mark ${p.status === 'working' ? 'chug' : ''}`} aria-hidden="true">{p.status === 'working' && <i />}</span>Claude{p.model ? <span className="lbl"> · {prettyModel(p.model)}</span> : null}</div>
           <div className={`rich ${long && !open ? 'clip' : ''}`}><RichText text={p.response} /></div>
           {long && <button className="more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read the whole answer'}</button>}
         </div>
