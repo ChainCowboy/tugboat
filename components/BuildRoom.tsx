@@ -16,6 +16,7 @@ import { PublishForm } from './Publish';
 import { Inline } from './RichText';
 import { ChatRail, Entry } from './SessionView';
 import { sound } from './sound';
+import { shipFor } from './ships';
 import { ago, Avatar, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
 
 type Person = { name: string; handle: string | null; avatar: string | null };
@@ -42,7 +43,7 @@ function Lane({ s, who, tone, mine, prompts }: { s: Session; who: Person; tone: 
         <div className="lane-line">
           {/* The prompt just sent is already in the feed: here, only what Claude is doing with it. */}
           {state === 'working' ? <span className="activity">{activity || 'Thinking…'}</span>
-            : state === 'typing' ? <>{draft?.pasting ? 'Pasting…' : <Inline text={(draft?.text ?? '').slice(-260)} />}<span className="caret" aria-hidden="true" /></>
+            : state === 'typing' ? <>{draft?.pasting ? 'Pasting…' : <Inline text={(draft?.text ?? '').slice(-4000)} />}<span className="caret" aria-hidden="true" /></>
             : <span className="mute">—</span>}
         </div>
       </div>
@@ -293,6 +294,36 @@ export default function BuildRoom({ id }: { id: string }) {
   const [forks, setForks] = useState<{ count: number; from: { id: string; title: string } | null }>({ count: 0, from: null });
   // Rate of travel: prompts per hour at the helm, over the whole Voyage and in the last hour.
   const rate = useRate({ build: id, days: 3650 });
+  // Launches: anyone aboard who launches a Vessel puts a notice in the top right of everyone's screen, with a
+  // fanfare. Checked every few seconds against the Voyage's legs; the launcher is sent straight back to the feed.
+  const [launches, setLaunches] = useState<{ id: string; title: string; builder_id: string; kind: string; lines: number | null; at: number }[]>([]);
+  const seenLaunch = useRef<Set<string> | null>(null);
+  const sessionIds = sessions.map((x) => x.id).join(',');
+  useEffect(() => {
+    if (!configured || !sessionIds) return;
+    let gone = false;
+    const check = async () => {
+      const { data } = await sb().from('published').select('id, title, builder_id, kind, lines, created_at').in('session_id', sessionIds.split(',')).order('created_at', { ascending: false }).limit(10);
+      if (gone || !data) return;
+      if (!seenLaunch.current) { seenLaunch.current = new Set(data.map((d) => d.id)); return; } // what was there before you arrived
+      const fresh = data.filter((d) => !seenLaunch.current!.has(d.id));
+      if (!fresh.length) return;
+      fresh.forEach((d) => seenLaunch.current!.add(d.id));
+      sound.launch();
+      setLaunches((l) => [...fresh.map((d) => ({ id: d.id, title: d.title, builder_id: d.builder_id, kind: d.kind, lines: d.lines, at: Date.now() })), ...l].slice(0, 3));
+    };
+    check();
+    const t = setInterval(check, 3000);
+    const poked = () => check();
+    window.addEventListener('tugboat:poke', poked);
+    return () => { gone = true; clearInterval(t); window.removeEventListener('tugboat:poke', poked); };
+  }, [sessionIds]);
+  useEffect(() => {
+    if (!launches.length) return;
+    const t = setTimeout(() => setLaunches((l) => l.filter((x) => Date.now() - x.at < 14000)), 14500);
+    return () => clearTimeout(t);
+  }, [launches]);
+  const launched = () => { setTab('feed'); poke(); };
   useEffect(() => {
     if (!build) return;
     (async () => {
@@ -396,6 +427,24 @@ export default function BuildRoom({ id }: { id: string }) {
 
   return (
     <div className={`wrap room ${isSpotter ? 'spotting' : ''}`}>
+      {launches.length > 0 && (
+        <div className="launch-stack" role="status" aria-live="polite">
+          {launches.map((l, i) => (
+            <div key={l.id} className="launch-note">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/art/fleet/${shipFor(l.kind === 'link' ? null : l.lines).file}.svg`} alt="" width={84} height={50} />
+              <span className="launch-txt">
+                <span className="lbl">⚓ {l.builder_id === me?.id ? 'You' : people(l.builder_id).name} launched a Vessel</span>
+                <b>{l.title}</b>
+                <span className="launch-acts">
+                  <Link className="btn sm pri" href={`/a/${l.id}`} data-key={i === 0 ? 'Enter' : undefined}>Go see it {i === 0 && <kbd>⏎</kbd>}</Link>
+                  <button className="btn sm" onClick={() => setLaunches((x) => x.filter((y) => y.id !== l.id))} data-key={i === 0 ? 'Escape' : undefined}>Dismiss {i === 0 && <kbd>Esc</kbd>}</button>
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       <section className="stage">
         <div className="room-head">
           <div style={{ flex: 1, minWidth: 240 }}>
@@ -536,8 +585,8 @@ export default function BuildRoom({ id }: { id: string }) {
               isFresh={isFresh}
               focus={artFocus}
               sub={(a) => people(bySession.get(a.session_id)?.builder_id).name}
-              onPublish={isCrew ? (a) => modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={build.visibility === 'private'} />) : undefined}
-              onPublishLink={isCrew ? () => modal(<PublishForm sessionId={myLive?.id ?? null} defaultPrivate={build.visibility === 'private'} />) : undefined}
+              onPublish={isCrew ? (a) => modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={build.visibility === 'private'} onLaunched={launched} />) : undefined}
+              onPublishLink={isCrew ? () => modal(<PublishForm sessionId={myLive?.id ?? null} defaultPrivate={build.visibility === 'private'} onLaunched={launched} />) : undefined}
               empty="Files Claude writes on any leg of this Voyage show up here."
               onFlag={canSpot ? flagFile : undefined}
               flagged={(a) => { const f = openFlags.find((x) => x.artifact_id === a.id); return f ? (f.note || 'look here') : null; }}

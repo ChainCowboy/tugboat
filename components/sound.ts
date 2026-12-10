@@ -158,4 +158,12 @@ export const sound = {
     if (!a) return;
     [1047, 1319, 1568, 2093].forEach((f, i) => tone(a, { f, type: 'sine', at: i * 0.06, dur: 0.35, vol: 0.09 }));
   },
+  /** A Vessel launched: the tug's horn, then a rising fanfare and a splash. */
+  launch() {
+    const a = ready();
+    if (!a) return;
+    sound.horn();
+    [523, 659, 784, 1047, 1319].forEach((f, i) => tone(a, { f, type: 'triangle', at: 0.55 + i * 0.08, dur: 0.45, vol: 0.08 }));
+    noise(a, { at: 1.0, dur: 0.6, vol: 0.06, freq: 900, q: 0.4 });
+  },
 };

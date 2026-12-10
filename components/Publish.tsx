@@ -10,7 +10,7 @@ import { useMe, useUI } from './ui';
  * Publish an artifact: a frozen copy of a file Claude wrote, or a link to a shared Claude artifact.
  * Launched Vessels are what Captains are ranked by, and they show on your profile.
  */
-export function PublishForm({ file, sessionId, defaultPrivate }: { file?: Artifact; sessionId?: string | null; defaultPrivate?: boolean }) {
+export function PublishForm({ file, sessionId, defaultPrivate, onLaunched }: { file?: Artifact; sessionId?: string | null; defaultPrivate?: boolean; onLaunched?: (id: string) => void }) {
   const me = useMe();
   const router = useRouter();
   const { modal, toast } = useUI();
@@ -35,7 +35,9 @@ export function PublishForm({ file, sessionId, defaultPrivate }: { file?: Artifa
     setBusy(false);
     if (error || !data) return toast('Could not launch it');
     modal(null);
-    sound.star();
+    // In a Voyage you stay on the feed: the launch notice (and its fanfare) goes to everyone aboard, you included.
+    if (onLaunched) return onLaunched(data.id);
+    sound.launch();
     toast('Launched! It’s on your profile now.');
     router.push(`/a/${data.id}`);
   };

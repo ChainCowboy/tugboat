@@ -483,8 +483,10 @@ td.mono:first-child { font: 600 16px var(--display); font-variation-settings: 'S
 .lane.working .activity { color: var(--ink-strong); font-weight: 550; }
 .lane.working .activity::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--tc); animation: pulse 1.6s ease-in-out infinite; vertical-align: middle; }
 .lane-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
-.lane-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; font: 13.5px/1.5 var(--mono); }
-.lane-line > * { direction: ltr; unicode-bidi: plaintext; }
+/* The lane grows with what's being typed (up to about ten lines), always showing the newest words at the bottom. */
+.lane-line { white-space: pre-wrap; overflow-wrap: anywhere; font: 13.5px/1.5 var(--mono); max-height: 15em; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.lane-line > * { display: block; }
+.lane.typing .lane-line { max-height: 15em; }
 .toneword.t0 { color: var(--t0); } .toneword.t1 { color: var(--t1); } .toneword.t2 { color: var(--t2); } .toneword.t3 { color: var(--t3); }
 .note-pane { padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; flex: 1; }
 .note-pane textarea { font: 14px/1.5 var(--mono); resize: vertical; }
@@ -874,3 +876,14 @@ ol.rt-list li::marker { font-family: var(--sans); font-size: 13.5px; font-varian
 .rates { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .vmap-log .wide { grid-column: 1 / -1; }
 .vmap-log .wide dd { font: inherit; margin-top: 6px; }
+
+/* A Vessel launched: a notice in the top right for everyone aboard */
+.launch-stack { position: fixed; top: 76px; right: 20px; z-index: 60; display: flex; flex-direction: column; gap: 10px; width: min(380px, calc(100vw - 40px)); }
+.launch-note { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--s1); border: 1px solid var(--line); border-left: 5px solid var(--brass); box-shadow: var(--lift-3); animation: launch-in .45s cubic-bezier(.2, 1.4, .4, 1); }
+.launch-note img { image-rendering: pixelated; flex: none; animation: launch-bob 2.4s ease-in-out infinite; }
+.launch-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.launch-txt b { font: 600 17px var(--display); color: var(--ink-strong); overflow-wrap: anywhere; }
+.launch-acts { display: flex; gap: 6px; margin-top: 4px; }
+@keyframes launch-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes launch-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .launch-note, .launch-note img { animation: none; } }
