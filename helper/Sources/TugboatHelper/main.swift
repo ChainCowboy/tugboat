@@ -789,6 +789,9 @@ final class Helper: NSObject, NSApplicationDelegate {
 
   // Sending a prompt, then following the reply
   var pendingPrompt: (text: String, at: Date, wpm: Int?)? = nil
+  /// Prompts sent while Claude was still answering: the Claude app holds them ("Send now") until the answer ends,
+  /// so they reach the conversation minutes later. They wait here, in order, and show in the feed's lane meanwhile.
+  var queuedPrompts: [(text: String, at: Date, wpm: Int?)] = []
   var replyPrompt: String? = nil
   var lastPromptForLayout: String? = nil
   var replyText = ""
@@ -918,8 +921,15 @@ final class Helper: NSObject, NSApplicationDelegate {
     // Sent: the box went from text to empty, and wasn't just cleared long ago.
     if draft.isEmpty && lastDraft.count >= 2 && now.timeIntervalSince(lastDraftAt) < 3.0 {
       let wpm: Int? = (typedChars >= 20 && typingSeconds > 2) ? Int((Double(typedChars) / 5.0) / (typingSeconds / 60.0)) : nil
-      pendingPrompt = (lastDraft, now, wpm)
-      Log.note("send detected (\(lastDraft.count) characters)")
+      if replyPrompt != nil && replyBusy {
+        queuedPrompts.append((lastDraft, now, wpm))
+        Log.note("send detected while Claude is answering: queued (\(lastDraft.count) characters, \(queuedPrompts.count) waiting)")
+        let next = filter.scrub(lastDraft)
+        if !next.hold { sender.post(["event": "activity", "activity": "Queued next: " + filter.live(String(next.text.prefix(400)))], lane: "activity") }
+      } else {
+        pendingPrompt = (lastDraft, now, wpm)
+        Log.note("send detected (\(lastDraft.count) characters)")
+      }
       pasting = false
       typedChars = 0
       typingSeconds = 0
@@ -957,6 +967,15 @@ final class Helper: NSObject, NSApplicationDelegate {
   }
 
   func followPromptAndReply(_ t: Target, now: Date) {
+    // 0. A queued prompt goes out once Claude has finished the answer before it.
+    if pendingPrompt == nil, !queuedPrompts.isEmpty, replyPrompt == nil || !replyBusy {
+      queuedPrompts.removeAll { now.timeIntervalSince($0.at) > 3600 }
+      if !queuedPrompts.isEmpty {
+        let q = queuedPrompts.removeFirst()
+        pendingPrompt = (q.text, now, q.wpm) // the confirm window starts now, when it can actually appear
+        Log.note("queued prompt released (\(queuedPrompts.count) still waiting)")
+      }
+    }
     // 1. Confirm a sent prompt by finding it in the conversation.
     if let p = pendingPrompt {
       if now.timeIntervalSince(p.at) > CONFIRM_WITHIN {
