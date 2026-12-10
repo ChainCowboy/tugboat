@@ -37,9 +37,49 @@ const BADGES: Badge[] = [
 // Each achievement is a signal pennant on a brass rod, with its own piece of ship's gear stitched on:
 // a lighthouse, a nautical star, a crowned anchor, a message in a bottle, the wheel, the bell, a lantern, a knot,
 // a compass, a pier. Not yet earned: an empty pennant, outlined.
-function Medal({ b, on }: { b: Badge; on: boolean }) {
+// What each pennant means, and how far along you are.
+const LORE: Record<string, { gear: string; story: string; goal: (s: Stats) => [number, number] }> = {
+  'first-light': { gear: 'A lighthouse', story: 'A lighthouse’s first lit night tells every ship the harbor is open. This is yours: your first Vessel launched.', goal: (s) => [s.published, 1] },
+  marquee: { gear: 'A nautical star', story: 'Sailors steered by the stars. One of your Vessels has three stars from the crew who watched it being built.', goal: (s) => [s.top_artifact_stars, 3] },
+  headliner: { gear: 'A crowned anchor', story: 'A crown on the anchor marks the flagship. Twenty-five stars across everything you’ve launched.', goal: (s) => [s.stars_received, 25] },
+  wingman: { gear: 'A message in a bottle', story: 'A message in a bottle that someone actually read: whoever was at the helm used your suggestion as their prompt.', goal: (s) => [s.assists_given, 1] },
+  playmaker: { gear: 'The ship’s wheel', story: 'Ten of your suggestions have steered the ship. You’re practically at the wheel already.', goal: (s) => [s.assists_given, 10] },
+  'good-ears': { gear: 'The ship’s bell', story: 'The bell is for listening. You’ve taken five suggestions from your crew and sailed with them.', goal: (s) => [s.suggestions_used, 5] },
+  'hot-streak': { gear: 'A lantern', story: 'A lantern kept burning five nights running: you launched something five days in a row.', goal: (s) => [s.longest_streak, 5] },
+  'fast-hands': { gear: 'A knot', story: 'Speed at sea is measured in knots. Yours: 90 words a minute or more, measured from your keystrokes.', goal: (s) => [s.wpm_measured ? s.wpm ?? 0 : 0, 90] },
+  regular: { gear: 'A compass', story: 'A compass you know by heart: ten legs at the helm.', goal: (s) => [s.sessions, 10] },
+  founder: { gear: 'A pier', story: 'Every harbor starts with one pier. You started a Harbor of your own.', goal: (s) => [s.swarms_founded, 1] },
+};
+
+/** The pennant opened up: what it is, what it means, and how close you are. */
+function MedalCard({ b, on, stats, close }: { b: Badge; on: boolean; stats: Stats | null; close: () => void }) {
+  const lore = LORE[b.id];
+  const [have, need] = stats && lore ? lore.goal(stats) : [0, 1];
+  const pct = Math.max(0, Math.min(1, have / need));
   return (
-    <div className={`medal ${on ? 'on' : ''}`} title={`${b.name}: ${b.how}${on ? '' : ' (not yet)'}`}>
+    <div className={`medal-card ${on ? 'on' : ''}`} role="region" aria-label={`${b.name} achievement`}>
+      <Medal b={b} on={on} big />
+      <div className="medal-card-txt">
+        <span className="lbl">{lore?.gear ?? 'A pennant'} · {on ? 'earned' : 'not yet'}</span>
+        <h3>{b.name}</h3>
+        <p>{lore?.story ?? b.how}</p>
+        <p className="note" style={{ margin: 0 }}><b>How to earn it:</b> {b.how}.</p>
+        {!on && stats && (
+          <div className="medal-prog" aria-label={`${Math.min(have, need)} of ${need}`}>
+            <span style={{ width: `${pct * 100}%`, background: b.color }} /><span className="lbl">{Math.min(Math.round(have), need)} of {need}</span>
+          </div>
+        )}
+      </div>
+      <button className="btn sm" onClick={close} data-key="Escape">Close <kbd>Esc</kbd></button>
+    </div>
+  );
+}
+
+function Medal({ b, on, big, onOpen, open }: { b: Badge; on: boolean; big?: boolean; onOpen?: () => void; open?: boolean }) {
+  const Tag = (onOpen ? 'button' : 'div') as 'button';
+  return (
+    <Tag className={`medal ${on ? 'on' : ''} ${big ? 'big' : ''} ${open ? 'open' : ''}`} title={`${b.name}: ${b.how}${on ? '' : ' (not yet)'}`}
+      {...(onOpen ? { type: 'button' as const, onClick: onOpen, 'aria-expanded': !!open } : {})}>
       <svg className="medal-flag" viewBox="0 0 64 84" aria-hidden="true" style={{ ['--c' as string]: b.color }}>
         <rect x="5" y="4" width="54" height="5" rx="2.5" className="mf-rod" />
         <circle cx="5" cy="6.5" r="3.5" className="mf-rod" /><circle cx="59" cy="6.5" r="3.5" className="mf-rod" />
@@ -48,8 +88,8 @@ function Medal({ b, on }: { b: Badge; on: boolean }) {
         <path d="M14.5 16.5H49.5V64.5L32 55.8L14.5 64.5Z" className="mf-stitch" />
         <g transform="translate(18.8 21) scale(1.1)"><path d={b.icon} className="mf-icon" /></g>
       </svg>
-      <span className="medal-name">{b.name}</span>
-    </div>
+      {!big && <span className="medal-name">{b.name}</span>}
+    </Tag>
   );
 }
 
@@ -152,6 +192,7 @@ export default function Profile({ handle }: { handle: string }) {
     modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={x?.sessions.visibility === 'private'} />);
   };
   const rate = useRate({ user: prof?.id ?? null, days: 3650 });
+  const [medal, setMedal] = useState<string | null>(null);
   useKeys({ f: toggleFollow, e: () => isMe && edit(), a: () => setTab((t) => (t === 'all' ? 'published' : 'all')) }, [following, prof, isMe]);
 
   if (!configured) return <NotConfigured />;
@@ -178,7 +219,8 @@ export default function Profile({ handle }: { handle: string }) {
         {prof.website && <a className="rt-link" href={prof.website} target="_blank" rel="noopener noreferrer">{prof.website.replace(/^https:\/\//, '')}</a>}
 
         <h2 className="side-h">Achievements</h2>
-        <div className="medals">{BADGES.map((b) => <Medal key={b.id} b={b} on={!!stats && b.earned(stats)} />)}</div>
+        <div className="medals">{BADGES.map((b) => <Medal key={b.id} b={b} on={!!stats && b.earned(stats)} open={medal === b.id} onOpen={() => setMedal(medal === b.id ? null : b.id)} />)}</div>
+        {medal && (() => { const b = BADGES.find((x) => x.id === medal)!; return <MedalCard b={b} on={!!stats && b.earned(stats)} stats={stats} close={() => setMedal(null)} />; })()}
 
         <h2 className="side-h">Harbors</h2>
         {swarms.length ? <div className="chips">{swarms.map((s) => <Link key={s.slug} className="chip" href={`/harbors/${s.slug}`}>{s.name}</Link>)}</div>

@@ -897,3 +897,16 @@ ol.rt-list li::marker { font-family: var(--sans); font-size: 13.5px; font-varian
 @keyframes vmap-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @keyframes vmap-cruise { 0%, 100% { transform: translateX(-14px); } 50% { transform: translateX(14px); } }
 @media (prefers-reduced-motion: reduce) { .vmap-swirl, .vmap-critter { animation: none; } }
+
+/* A pennant opened up */
+button.medal { border: 0; background: none; padding: 4px 2px; cursor: pointer; font: inherit; border-radius: 10px; }
+button.medal:hover, button.medal:focus-visible, button.medal.open { background: var(--s2); outline: none; }
+button.medal.open { box-shadow: inset 0 0 0 2px var(--sea-light); }
+.medal.big .medal-flag { width: 84px; height: 110px; }
+.medal-card { margin-top: 12px; display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: start; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--s1); box-shadow: var(--lift-1); }
+.medal-card h3 { margin: 2px 0 4px; font: 600 20px var(--display); color: var(--ink-strong); }
+.medal-card p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.medal-card-txt { min-width: 0; }
+.medal-prog { position: relative; margin-top: 8px; height: 22px; border-radius: 999px; background: var(--s2); overflow: hidden; display: flex; align-items: center; }
+.medal-prog > span:first-child { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; opacity: .85; }
+.medal-prog .lbl { position: relative; margin-left: 10px; color: var(--ink-strong); font-weight: 600; }
