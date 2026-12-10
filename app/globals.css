@@ -1131,3 +1131,22 @@ button.medal:hover, button.medal:focus-visible { background: var(--s2); outline:
 .band-h[data-flag="follow"]::before { background-image: url(/art/flags/follow.svg); }
 .band-h[data-flag="log"]::before { background-image: url(/art/flags/log.svg); }
 .band-h[data-flag="voyages"]::before { background-image: url(/art/flags/voyages.svg); }
+
+/* Launch sign-off */
+.signoff-card { display: flex; flex-direction: column; gap: 10px; }
+.signoff-card h3 { margin: 0; font: 600 24px var(--display); }
+.signoff-meter { display: flex; align-items: center; gap: 8px; }
+.so-slot { position: relative; width: 42px; height: 42px; border-radius: 50%; border: 2px dashed var(--line-2); display: grid; place-items: center; color: var(--mute); font-weight: 700; }
+.so-slot.on { border: 2px solid var(--kelp, #2e8a57); }
+.so-tick { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; background: var(--kelp, #2e8a57); color: #fff; font-size: 11px; display: grid; place-items: center; }
+.launch-review { display: flex; flex-direction: column; gap: 16px; }
+.lr-head { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.lr-head img { image-rendering: pixelated; }
+.lr-head h1 { margin: 2px 0; font: 600 34px var(--display); }
+.lr-by { display: flex; gap: 8px; align-items: center; color: var(--mute); }
+.lr-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.lr-body { border-radius: 12px; overflow: hidden; background: #fff; height: 72vh; box-shadow: 0 1px 0 var(--line); }
+.lr-body iframe { width: 100%; height: 100%; border: 0; display: block; }
+.ask-strip { display: flex; flex-direction: column; gap: 6px; }
+.ask-row { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; background: #fff7e0; border: 1px solid #f1d38a; }
+.ask-flag { color: var(--acc); font-size: 18px; }

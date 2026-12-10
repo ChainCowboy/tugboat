@@ -237,6 +237,7 @@ export default function Profile({ handle }: { handle: string }) {
         </div>
 
         <VesselHighlight ready={pubs.length} />
+        <WaitingLaunches userId={prof.id} isMe={isMe} />
         <div className="band-row" id="vessels">
           <h2 className="band-h" data-flag="vessels">Vessels</h2>
           <div className="stabs" role="tablist">
@@ -357,4 +358,25 @@ function VesselHighlight({ ready }: { ready: number }) {
     return () => clearTimeout(t);
   }, [ready]);
   return null;
+}
+
+/** Launches this builder has asked for that are still waiting on sign-offs. */
+function WaitingLaunches({ userId, isMe }: { userId: string; isMe: boolean }) {
+  const [rows, setRows] = useState<{ id: string; title: string; n: number }[]>([]);
+  useEffect(() => {
+    sb().from('launch_requests').select('id, title, launch_signoffs(user_id)').eq('builder_id', userId).order('created_at', { ascending: false })
+      .then(({ data }) => setRows(((data ?? []) as unknown as { id: string; title: string; launch_signoffs: unknown[] }[]).map((r) => ({ id: r.id, title: r.title, n: r.launch_signoffs.length }))));
+  }, [userId]);
+  if (!rows.length) return null;
+  return (
+    <div className="ask-strip" style={{ marginBottom: 12 }}>
+      {rows.map((r) => (
+        <div key={r.id} className="ask-row">
+          <span className="ask-flag" aria-hidden>⚑</span>
+          <span style={{ flex: 1 }}><b>{r.title}</b> is waiting to launch <span className="lbl">· {r.n} of 2 signed off</span></span>
+          <Link className={`btn sm ${isMe ? '' : 'pri'}`} href={`/launch/${r.id}`}>{isMe ? 'Get sign-offs' : 'Inspect & sign off'}</Link>
+        </div>
+      ))}
+    </div>
+  );
 }

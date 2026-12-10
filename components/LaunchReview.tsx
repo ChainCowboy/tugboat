@@ -1,0 +1,145 @@
+'use client';
+/**
+ * A launch waiting for sign-off. Its builder shares this page; two other people with accounts open it, look the
+ * Vessel over (rendered right here) and sign off. The second sign-off launches it, and this page then goes to it.
+ */
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { sb, configured } from '@/lib/supabase';
+import RichText from './RichText';
+import { shipFor } from './ships';
+import { sound } from './sound';
+import { Avatar, NotConfigured, ago, useMe, usePeople, useUI } from './ui';
+
+export const SIGNOFFS_NEEDED = 2;
+type Req = { id: string; builder_id: string; session_id: string | null; title: string; description: string | null; kind: 'file' | 'link'; path: string | null; language: string | null; content: string | null; link: string | null; visibility: string; created_at: string };
+
+export function launchUrl(id: string) { return `${typeof window !== 'undefined' ? window.location.origin : ''}/launch/${id}`; }
+
+/** Shown to the builder right after asking: how many have signed, and ways to bring two people in. */
+export function SignoffStatus({ id, title, signed, close }: { id: string; title: string; signed: string[]; close: () => void }) {
+  const { toast } = useUI();
+  const people = usePeople(signed);
+  const url = launchUrl(id);
+  const text = `Can you sign off on my Vessel “${title}” on Tugboat? Two sign-offs and it launches.`;
+  const copy = async () => { try { await navigator.clipboard.writeText(url); toast('Sign-off link copied'); } catch { toast('Copy the link above'); } };
+  return (
+    <div className="signoff-card">
+      <span className="lbl">Ready for sign-off</span>
+      <h3>Two crewmates launch it</h3>
+      <p className="note" style={{ margin: 0 }}>A Vessel launches once two other people have looked it over and signed off. Send them this link. Anyone with an account who can see this Voyage can sign.</p>
+      <SignoffMeter signed={signed} who={people} />
+      <div className="invite-link"><input className="field" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Sign-off link" />
+        <button className="btn pri" onClick={copy} data-key="Enter" autoFocus>Copy link <kbd>⏎</kbd></button></div>
+      <div className="invite-ways">
+        <a className="btn" href={`mailto:?subject=${encodeURIComponent('Sign off on my Vessel?')}&body=${encodeURIComponent(`${text}\n\n${url}`)}`} data-key="m">✉️ Email <kbd>M</kbd></a>
+        <button className="btn" onClick={() => (navigator.share ? navigator.share({ title: 'Tugboat', text, url }).catch(() => {}) : (window.location.href = `sms:?&body=${encodeURIComponent(`${text} ${url}`)}`))} data-key="t">💬 Text or share <kbd>T</kbd></button>
+        <Link className="btn" href={`/launch/${id}`} data-key="o">Open it <kbd>O</kbd></Link>
+      </div>
+      <div className="role-actions"><button className="btn" onClick={close}>Done <kbd>Esc</kbd></button></div>
+    </div>
+  );
+}
+
+export function SignoffMeter({ signed, who }: { signed: string[]; who: (id: string) => { name: string; handle: string | null; avatar: string | null } }) {
+  return (
+    <div className="signoff-meter" aria-label={`${signed.length} of ${SIGNOFFS_NEEDED} sign-offs`}>
+      {Array.from({ length: SIGNOFFS_NEEDED }, (_, i) => {
+        const u = signed[i];
+        return u ? <span key={i} className="so-slot on" title={who(u).name}><Avatar p={who(u)} size={36} /><span className="so-tick">✓</span></span>
+          : <span key={i} className="so-slot" title="Waiting for a sign-off">?</span>;
+      })}
+      <span className="lbl">{signed.length} of {SIGNOFFS_NEEDED} signed off</span>
+    </div>
+  );
+}
+
+export default function LaunchReview({ id }: { id: string }) {
+  const me = useMe();
+  const router = useRouter();
+  const { toast, modal } = useUI();
+  const [req, setReq] = useState<Req | null | undefined>(undefined);
+  const [signed, setSigned] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const people = usePeople([...(req ? [req.builder_id] : []), ...signed]);
+
+  const load = useCallback(async () => {
+    const db = sb();
+    const [{ data: r }, { data: s }] = await Promise.all([
+      db.from('launch_requests').select('*').eq('id', id).maybeSingle(),
+      db.from('launch_signoffs').select('user_id, created_at').eq('request_id', id).order('created_at'),
+    ]);
+    if (!r) {
+      const { data: p } = await db.from('published').select('id').eq('id', id).maybeSingle();
+      if (p) { router.replace(`/a/${id}`); return; }
+    }
+    setReq((r as Req) ?? null);
+    setSigned((s ?? []).map((x) => x.user_id));
+  }, [id, router]);
+  useEffect(() => { if (configured) load(); }, [load]);
+  useEffect(() => { const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
+
+  if (!configured) return <NotConfigured />;
+  if (req === undefined) return <div className="empty"><p>Bringing it alongside…</p></div>;
+  if (!req) return <div className="empty"><h2>No launch waiting here</h2><p>It may have been withdrawn, or it’s on a private Voyage you can’t see.</p><Link className="btn" href="/">Home</Link></div>;
+
+  const mine = req.builder_id === me?.id, iSigned = !!me && signed.includes(me.id);
+  const lines = req.content ? req.content.split('\n').length : 0;
+  const ship = shipFor(req.kind === 'link' ? null : lines);
+  const isHtml = /\.html?$/i.test(req.path ?? ''), isMd = /\.(md|markdown)$/i.test(req.path ?? '');
+
+  const sign = async () => {
+    setBusy(true);
+    const { data, error } = await sb().rpc('sign_off_launch', { p_request: id, p_note: note || null });
+    setBusy(false);
+    if (error) return toast(error.message);
+    if ((data as { launched: boolean }).launched) { sound.launch(); toast('Your sign-off launched it! ⚓'); router.push(`/a/${id}`); return; }
+    sound.star(); toast('Signed off. One more and it launches.'); load();
+  };
+  const unsign = async () => { await sb().rpc('withdraw_signoff', { p_request: id }); load(); };
+  const withdraw = async () => { const { error } = await sb().from('launch_requests').delete().eq('id', id); if (error) return toast('Could not withdraw it'); toast('Launch withdrawn. The file is still saved.'); router.push('/'); };
+
+  return (
+    <main className="page launch-review">
+      <header className="lr-head">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/art/fleet/${ship.file}.svg`} alt="" width={120} height={72} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <span className="kicker">⚓ Waiting to launch · {ship.name}{lines && req.kind === 'file' ? ` · ${lines.toLocaleString()} lines` : ''} · asked {ago(req.created_at)}</span>
+          <h1>{req.title}</h1>
+          <span className="lr-by"><Avatar p={people(req.builder_id)} size={24} /> {mine ? 'You' : people(req.builder_id).name} built it{req.description ? ` · ${req.description}` : ''}</span>
+        </div>
+        <SignoffMeter signed={signed} who={people} />
+      </header>
+
+      <div className="lr-actions">
+        {mine ? (
+          <>
+            <button className="btn pri" onClick={() => modal(<SignoffStatus id={id} title={req.title} signed={signed} close={() => modal(null)} />)} data-key="i">Ask two crewmates <kbd>I</kbd></button>
+            <button className="btn" onClick={withdraw} data-key="w">Withdraw <kbd>W</kbd></button>
+            <span className="note">You can’t sign off your own launch.</span>
+          </>
+        ) : iSigned ? (
+          <>
+            <span className="badge">You signed off ✓</span>
+            <button className="btn" onClick={unsign} data-key="u">Take it back <kbd>U</kbd></button>
+          </>
+        ) : (
+          <>
+            <input className="field" style={{ maxWidth: 360 }} placeholder="A note for the builder (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={280} />
+            <button className="btn pri" onClick={sign} disabled={busy} data-key="s">{busy ? 'Signing…' : `Sign off${signed.length === SIGNOFFS_NEEDED - 1 ? ' and launch' : ''}`} <kbd>S</kbd></button>
+          </>
+        )}
+      </div>
+
+      <div className="lr-body">
+        {req.kind === 'link' ? <div className="vessel-link"><p>Made in the Claude app. Open it on claude.ai to inspect it, then come back to sign off.</p><a className="btn pri" href={req.link!} target="_blank" rel="noreferrer" data-key="o">Open on claude.ai ↗ <kbd>O</kbd></a></div>
+          : isHtml ? <iframe title={`${req.title}, rendered`} sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock" srcDoc={req.content ?? ''} />
+          : isMd ? <div className="vessel-md rich"><RichText text={req.content ?? ''} /></div>
+          : <pre className="vessel-code"><code>{req.content}</code></pre>}
+      </div>
+    </main>
+  );
+}

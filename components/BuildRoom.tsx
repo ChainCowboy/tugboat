@@ -339,6 +339,25 @@ export default function BuildRoom({ id }: { id: string }) {
     return () => clearTimeout(t);
   }, [launches]);
   const launched = () => { setTab('feed'); poke(); };
+  // Launches waiting for sign-off on this Voyage: a strip under the header with Inspect buttons, and two bells
+  // when a new one arrives.
+  const [asks, setAsks] = useState<{ id: string; title: string; builder_id: string; signed: string[] }[]>([]);
+  const seenAsk = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!configured || !sessionIds) return;
+    let gone = false;
+    const check = async () => {
+      const { data } = await sb().from('launch_requests').select('id, title, builder_id, launch_signoffs(user_id)').in('session_id', sessionIds.split(',')).order('created_at', { ascending: false }).limit(6);
+      if (gone || !data) return;
+      const rows = (data as unknown as { id: string; title: string; builder_id: string; launch_signoffs: { user_id: string }[] }[]).map((d) => ({ id: d.id, title: d.title, builder_id: d.builder_id, signed: d.launch_signoffs.map((x) => x.user_id) }));
+      if (seenAsk.current && rows.some((r) => !seenAsk.current!.has(r.id) && r.builder_id !== me?.id)) sound.aboard();
+      seenAsk.current = new Set(rows.map((r) => r.id));
+      setAsks(rows);
+    };
+    check();
+    const t = setInterval(check, 4000);
+    return () => { gone = true; clearInterval(t); };
+  }, [sessionIds, me?.id]);
   useEffect(() => {
     if (!build) return;
     (async () => {
@@ -561,6 +580,20 @@ export default function BuildRoom({ id }: { id: string }) {
           <p className="note" style={{ margin: 0 }}>{heldFor === me?.id ? 'The helm is held for you. Take the helm (G) to start streaming.' : `${people(heldFor).name} is taking the helm.`}</p>
         )}
 
+        {asks.length > 0 && (
+          <div className="ask-strip" role="region" aria-label="Launches waiting for sign-off">
+            {asks.map((r, i) => {
+              const mine = r.builder_id === me?.id, signed = !!me && r.signed.includes(me.id);
+              return (
+                <div key={r.id} className="ask-row">
+                  <span className="ask-flag" aria-hidden>⚑</span>
+                  <span style={{ flex: 1, minWidth: 0 }}><b>{mine ? 'You' : people(r.builder_id).name.split(' ')[0]}</b> {mine ? 'asked' : 'asks'} to launch <b>{r.title}</b> <span className="lbl">· {r.signed.length} of 2 signed off{signed ? ' · you signed ✓' : ''}</span></span>
+                  <Link className={`btn sm ${mine || signed ? '' : 'pri'}`} href={`/launch/${r.id}`} data-key={i === 0 ? 'p' : undefined}>{mine ? 'See it' : signed ? 'Look again' : 'Inspect & sign off'}{i === 0 && <kbd>P</kbd>}</Link>
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div className="roster" aria-label="The crew, and who’s aboard">
           {roster.map((uid) => {
             const p = people(uid);
