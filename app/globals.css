@@ -1176,3 +1176,8 @@ button.medal:hover, button.medal:focus-visible { background: var(--s2); outline:
 .pn-txt b { font: 600 18px var(--display); color: var(--ink-strong); }
 .pn-how { font-size: 14px; color: var(--ink); }
 .side-more { float: right; font: 500 12px var(--sans); text-transform: none; letter-spacing: 0; }
+
+.pn-rare { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--mute); }
+.pn-rare i { font-style: normal; font: 400 9px var(--pixel); text-transform: uppercase; letter-spacing: .06em; padding: 2px 6px; border-radius: 4px; color: #fff; background: #8a9aa8; }
+.pn-rare.uncommon i { background: #2e8a57; } .pn-rare.rare i { background: #1b5fa0; }
+.pn-rare.legendary i { background: linear-gradient(90deg, #b8860b, #e0a82e); } .pn-rare.unclaimed i { background: #14202b; }

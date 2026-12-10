@@ -20,6 +20,16 @@ export default function Pennants() {
   const me = useMe();
   const { modal } = useUI();
   const [stats, setStats] = useState<Stats | null>(null);
+  // How rare each pennant is: how many builders fly it
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
+  useEffect(() => { if (configured) sb().rpc('pennant_counts').then(({ data }) => setCounts((data as Record<string, number>) ?? null)); }, []);
+  const rarity = (id: string) => {
+    if (!counts || !counts._builders) return null;
+    const n = counts[id] ?? 0, pct = n / counts._builders;
+    const tier = n === 0 ? 'unclaimed' : pct <= 0.05 ? 'legendary' : pct <= 0.15 ? 'rare' : pct <= 0.4 ? 'uncommon' : 'common';
+    const label = n === 0 ? 'Nobody flies this yet' : `Flown by ${n} of ${counts._builders} builder${counts._builders === 1 ? '' : 's'}`;
+    return { tier, label };
+  };
   useEffect(() => {
     if (!configured || !me) return;
     Promise.all([sb().rpc('profile_stats', { p_user: me.id }), sb().rpc('inspector_log', { p_user: me.id })]).then(([s, il]) => {
@@ -61,6 +71,7 @@ export default function Pennants() {
                     <b>{b.name} {k <= 9 && <kbd>{k}</kbd>}</b>
                     <span className="lbl">{LORE[id]?.gear}</span>
                     <span className="pn-how">{b.how}</span>
+                    {(() => { const r = rarity(id); return r && <span className={`pn-rare ${r.tier}`}><i>{r.tier}</i> {r.label}</span>; })()}
                     {!on && stats && (
                       <span className="medal-prog"><span style={{ width: `${Math.min(1, have / need) * 100}%`, background: b.color }} /><span className="lbl">{Math.min(Math.round(have), need)} of {need}</span></span>
                     )}
