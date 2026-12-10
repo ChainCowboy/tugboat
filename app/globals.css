@@ -763,3 +763,7 @@ ol.rt-list li::marker { font-family: var(--sans); font-size: 13.5px; font-varian
 /* People asking to join a Crew. */
 .join-asks { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--s1); box-shadow: var(--lift-1); }
 .join-ask { display: flex; align-items: center; gap: 10px; }
+
+/* Live typing (the prompt box mirror) is always in view: pinned to the bottom of the window. */
+.room .lanes { position: sticky; bottom: 0; z-index: 6; box-shadow: 0 -8px 20px rgba(14, 58, 79, .10); border-radius: 0 0 12px 12px; }
+.room .lanes .lane { background: var(--s1, #fff); }

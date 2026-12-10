@@ -210,6 +210,8 @@ final class Finder {
   private var enabled = Set<pid_t>()
   private var cachedWindow: AXUIElement?
   private var cachedWeb: AXUIElement?
+  private var cachedAt = Date.distantPast
+  private var lastPick = ""
 
   /// The front Claude window and the web page inside it, or nil when Claude isn't in front.
   func current() -> Target? {
@@ -226,12 +228,23 @@ final class Finder {
     }
     guard let win = axElement(app, kAXFocusedWindowAttribute as String) else { return nil }
     let web: AXUIElement
-    if let w = cachedWindow, CFEqual(w, win), let cw = cachedWeb, axRole(cw) == "AXWebArea" {
+    // Strongest signal: the page you're typing in, if it's the claude.ai chat.
+    if let typing = pageWithFocus(app), Finder.isChat(Finder.url(typing)) {
+      if cachedWeb == nil || !CFEqual(cachedWeb!, typing) {
+        cachedWindow = win; cachedWeb = typing; cachedAt = Date()
+        let note = "reading the page you're typing in (" + (URL(string: Finder.url(typing))?.host ?? "?") + ")"
+        if note != lastPick { lastPick = note; Log.note("window: " + note) }
+      }
+    }
+    // Re-check which page is the chat every few seconds: panels (an artifact preview, a browser pane)
+    // open and close beside it, and the chat page can be replaced when the app reloads.
+    if let w = cachedWindow, CFEqual(w, win), let cw = cachedWeb, axRole(cw) == "AXWebArea", Date().timeIntervalSince(cachedAt) < 5 {
       web = cw
     } else {
-      guard let found = findWebArea(win) else { return nil }
+      guard let found = findChatArea(win) else { return nil }
       cachedWindow = win
       cachedWeb = found
+      cachedAt = Date()
       web = found
     }
     if !isApp {
@@ -242,16 +255,49 @@ final class Finder {
     return Target(app: app, window: win, web: web, source: isApp ? .app : .web)
   }
 
-  private func findWebArea(_ root: AXUIElement) -> AXUIElement? {
+  /// Every web page in the window (the chat, and any panels beside it). Doesn't look inside a page.
+  private func webAreas(_ root: AXUIElement) -> [AXUIElement] {
     var queue = [root]
+    var found: [AXUIElement] = []
     var seen = 0
-    while !queue.isEmpty && seen < 600 {
+    while !queue.isEmpty && seen < 1500 && found.count < 8 {
       let el = queue.removeFirst()
       seen += 1
-      if axRole(el) == "AXWebArea" { return el }
+      if axRole(el) == "AXWebArea" { found.append(el); continue }
       queue.append(contentsOf: axChildren(el))
     }
+    return found
+  }
+
+  static func url(_ el: AXUIElement) -> String { ((ax(el, "AXURL") as? URL)?.absoluteString ?? axString(el, "AXDocument") ?? "").lowercased() }
+  static func isChat(_ u: String) -> Bool {
+    guard let host = URL(string: u)?.host else { return false }
+    return (host == "claude.ai" || host.hasSuffix(".claude.ai")) && !u.contains("/artifact")
+  }
+
+  /// The web page holding the focused element (where you're typing), if any.
+  private func pageWithFocus(_ app: AXUIElement) -> AXUIElement? {
+    guard var el = axElement(app, kAXFocusedUIElementAttribute as String) else { return nil }
+    for _ in 0..<80 {
+      if axRole(el) == "AXWebArea" { return el }
+      guard let up = axElement(el, kAXParentAttribute as String) else { return nil }
+      el = up
+    }
     return nil
+  }
+
+  /// The chat page: claude.ai itself, not an artifact preview (claudeusercontent / claude.site) or a browser pane.
+  /// If several qualify, the biggest one.
+  private func findChatArea(_ root: AXUIElement) -> AXUIElement? {
+    let areas = webAreas(root)
+    let url = Finder.url, isChat = Finder.isChat
+    func size(_ el: AXUIElement) -> CGFloat { axFrame(el).map { $0.width * $0.height } ?? 0 }
+    let chats = areas.filter { isChat(url($0)) }
+    // No address to go by (some app builds hide it): the biggest page that isn't an artifact or another site.
+    let pick = (chats.isEmpty ? areas.filter { let u = url($0); return u.isEmpty || isChat(u) } : chats).max { size($0) < size($1) }
+    let note = "\(areas.count) page(s) in the window; reading " + (pick.map { (URL(string: url($0))?.host ?? "a page with no address") } ?? "none")
+    if note != lastPick { lastPick = note; Log.note("window: " + note) }
+    return pick
   }
 }
 
@@ -327,6 +373,8 @@ func readTailPieces(_ web: AXUIElement, marker: String, budget: Int = 25000) -> 
     if count > budget { return true }
     if depth > 120 { return false }
     let role = knownRole ?? axRole(el)
+    // A page inside the chat (an artifact preview, an embedded site) isn't the conversation.
+    if role == "AXWebArea" && depth > 0 { return false }
     if role == "AXStaticText" {
       if let v = axString(el, kAXValueAttribute as String), !v.isEmpty {
         let style = (ctx.code == nil && ctx.heading == nil) ? axStyle(el, v.utf16.count) : ""

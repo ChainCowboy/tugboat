@@ -339,8 +339,8 @@ export default function BuildRoom({ id }: { id: string }) {
   };
   const copyLink = async () => { try { await navigator.clipboard.writeText(window.location.href); toast('Link copied'); } catch { toast('Copy the address bar'); } };
   useKeys(
-    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, e: () => myLive && stopStreaming(myLive.id), j: join, p: fork, h: passHelm, r: () => router.push(`/v/${id}/replay`), o: toggleSpotter, y: nudge },
-    [build, myLive, isCrew, crew, prompts, artifacts, sessions, isSpotter, canSpot, live, here],
+    { f: () => setTab('feed'), a: () => setTab('arts'), w: () => setTab('note'), g: goLive, e: () => myLive && stopStreaming(myLive.id), j: () => tab !== 'arts' && join(), x: fork, h: passHelm, r: () => router.push(`/v/${id}/replay`), o: toggleSpotter, y: nudge },
+    [build, myLive, isCrew, crew, prompts, artifacts, sessions, isSpotter, canSpot, live, here, tab],
   );
 
   // Latest version of each file across every chapter.
@@ -400,7 +400,7 @@ export default function BuildRoom({ id }: { id: string }) {
             {!isCrew && <button className={`btn ${atHelm ? '' : 'pri'}`} onClick={join}>Join the crew <kbd>J</kbd></button>}
             <button className={`btn ${isSpotter ? 'on' : ''}`} onClick={toggleSpotter} aria-pressed={isSpotter}>{isSpotter ? '🔭 Spotting' : '🔭 Spotter seat'} <kbd>O</kbd></button>
             {canSpot && <button className="btn" onClick={nudge}>⚑ Nudge <kbd>Y</kbd></button>}
-            <button className="btn" onClick={fork} title="Build your own version: a sister ship in your Fleet">⑂ Fork it <kbd>P</kbd></button>
+            <button className="btn" onClick={fork} title="Build your own version: a sister ship in your Fleet">⑂ Fork it <kbd>X</kbd></button>
             <Link className="btn" href={`/v/${id}/replay`}>Replay <kbd>R</kbd></Link>
             <button className="btn" onClick={copyLink}>Copy link</button>
           </div>
