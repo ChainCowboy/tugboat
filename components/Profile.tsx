@@ -155,6 +155,7 @@ export default function Profile({ handle }: { handle: string }) {
   const [prof, setProf] = useState<Prof | null | undefined>(undefined);
   const [stats, setStats] = useState<Stats | null>(null);
   const [inspections, setInspections] = useState<Inspection[]>([]);
+  const [arranging, setArranging] = useState(false);
   const [days, setDays] = useState<Day[]>([]);
   const [pubs, setPubs] = useState<PublishedRow[]>([]);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
@@ -172,7 +173,7 @@ export default function Profile({ handle }: { handle: string }) {
     const [s, c, pb, se, sw, f, ar, il] = await Promise.all([
       db.rpc('profile_stats', { p_user: p.id }),
       db.rpc('profile_calendar', { p_user: p.id }),
-      db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').eq('builder_id', p.id).order('created_at', { ascending: false }).limit(24),
+      db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, profile_rank, profile_hidden, stars(count)').eq('builder_id', p.id).order('created_at', { ascending: false }).limit(60),
       db.from('sessions').select('id, title, started_at, prompt_count, live, visibility').eq('builder_id', p.id).order('started_at', { ascending: false }).limit(8),
       db.from('swarm_members').select('swarms(slug, name)').eq('user_id', p.id),
       me ? db.from('follows').select('follower_id').eq('follower_id', me.id).eq('followee_id', p.id).maybeSingle() : Promise.resolve({ data: null }),
@@ -187,7 +188,12 @@ export default function Profile({ handle }: { handle: string }) {
     const st = ((s.data as Stats[]) ?? [])[0] ?? null;
     setStats(st && { ...st, inspections: log.length, top_captain_stars: log.reduce((m, x) => Math.max(m, x.captain_stars), 0) });
     setDays((c.data as Day[]) ?? []);
-    setPubs((pb.data as unknown as PublishedRow[]) ?? []);
+    let pubRows = pb.data as unknown as PublishedRow[] | null;
+    if (pb.error) { // before the arranging columns exist: load without them
+      const r = await db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').eq('builder_id', p.id).order('created_at', { ascending: false }).limit(60);
+      pubRows = r.data as unknown as PublishedRow[] | null;
+    }
+    setPubs(pubRows ?? []);
     setSessions((se.data as SessionRow[]) ?? []);
     setSwarms(((sw.data as unknown as { swarms: { slug: string; name: string } | null }[]) ?? []).map((x) => x.swarms!).filter(Boolean));
     setFollowing(!!f.data);
@@ -260,8 +266,16 @@ export default function Profile({ handle }: { handle: string }) {
             <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>Everything Claude made - {arts.length} <kbd>A</kbd></button>
           </div>
         </div>
+        {tab === 'published' && isMe && pubs.length > 1 && (
+          <div className="arrange-bar">
+            {arranging ? <><span className="note">Pin Vessels to the front in your order, or hide them from your profile. Hidden ones still count.</span><button className="btn sm pri" onClick={() => setArranging(false)} data-key="r">Done <kbd>R</kbd></button></>
+              : <button className="btn sm" onClick={() => setArranging(true)} data-key="r">Arrange my Vessels <kbd>R</kbd></button>}
+          </div>
+        )}
         {tab === 'published' ? (
-          pubs.length ? <div className="art-grid">{pubs.map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div>
+          pubs.length ? (arranging
+            ? <ArrangeList pubs={pubs} onChange={setPubs} />
+            : <div className="art-grid">{shownPubs(pubs, isMe).map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div>)
             : <p className="note">{isMe ? <>Nothing launched yet. Open <button className="btn sm" onClick={() => setTab('all')}>Everything Claude made <kbd>A</kbd></button>, pick a file and press Launch.</> : 'Nothing published yet.'}</p>
         ) : (
           <div className="prof-arts">
@@ -419,5 +433,54 @@ function InspectorLog({ log, name, isMe }: { log: Inspection[]; name: string; is
         ))}
       </div>
     </section>
+  );
+}
+
+type Arranged = PublishedRow & { profile_rank?: number | null; profile_hidden?: boolean };
+/** Pinned Vessels first, in the builder's order, then the rest newest first; hidden ones left out (except for their builder, dimmed). */
+function shownPubs(pubs: Arranged[], isMe: boolean) {
+  const pinned = pubs.filter((p) => p.profile_rank != null && !p.profile_hidden).sort((a, b) => a.profile_rank! - b.profile_rank!);
+  const rest = pubs.filter((p) => p.profile_rank == null && !p.profile_hidden);
+  return isMe ? [...pinned, ...rest] : [...pinned, ...rest];
+}
+/** Arrange mode: pin, move up and down, hide or show. Saved as you go. */
+function ArrangeList({ pubs, onChange }: { pubs: Arranged[]; onChange: (p: Arranged[]) => void }) {
+  const pinned = pubs.filter((p) => p.profile_rank != null).sort((a, b) => a.profile_rank! - b.profile_rank!);
+  const rest = pubs.filter((p) => p.profile_rank == null);
+  const save = async (next: Arranged[]) => {
+    onChange(next);
+    const ranks = next.filter((p) => p.profile_rank != null).sort((a, b) => a.profile_rank! - b.profile_rank!);
+    await Promise.all(next.map((p) => {
+      const rank = p.profile_rank == null ? null : ranks.indexOf(p);
+      return sb().from('published').update({ profile_rank: rank, profile_hidden: !!p.profile_hidden }).eq('id', p.id);
+    }));
+  };
+  const set = (id: string, patch: Partial<Arranged>) => save(pubs.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  const move = (id: string, d: -1 | 1) => {
+    const order = [...pinned]; const i = order.findIndex((p) => p.id === id), j = i + d;
+    if (j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]];
+    save(pubs.map((p) => { const k = order.findIndex((o) => o.id === p.id); return k >= 0 ? { ...p, profile_rank: k } : p; }));
+  };
+  const row = (p: Arranged, isPinned: boolean, i: number) => (
+    <div key={p.id} className={`arr-row ${p.profile_hidden ? 'hidden' : ''}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`/art/fleet/${shipFor(p.kind === 'link' ? null : p.lines ?? null).file}.svg`} alt="" />
+      <b>{p.title}</b>
+      <span className="lbl">{p.profile_hidden ? 'hidden from your profile' : isPinned ? `pinned #${i + 1}` : `launched ${ago(p.created_at)}`}</span>
+      <span className="arr-acts">
+        {isPinned && <><button className="btn sm" onClick={() => move(p.id, -1)} disabled={i === 0} aria-label="Move up">↑</button><button className="btn sm" onClick={() => move(p.id, 1)} disabled={i === pinned.length - 1} aria-label="Move down">↓</button></>}
+        <button className="btn sm" onClick={() => set(p.id, { profile_rank: isPinned ? null : pinned.length })}>{isPinned ? 'Unpin' : '📌 Pin to front'}</button>
+        <button className="btn sm" onClick={() => set(p.id, { profile_hidden: !p.profile_hidden })}>{p.profile_hidden ? 'Show' : 'Hide'}</button>
+      </span>
+    </div>
+  );
+  return (
+    <div className="arr-list">
+      {pinned.length > 0 && <span className="lbl">Pinned to the front</span>}
+      {pinned.map((p, i) => row(p, true, i))}
+      <span className="lbl">Everything else, newest first</span>
+      {rest.map((p, i) => row(p, false, i))}
+    </div>
   );
 }
