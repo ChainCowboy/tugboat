@@ -1,0 +1,47 @@
+'use client';
+/**
+ * Just shipped: the open sea under the deck, with a ship for every Vessel recently launched. Bigger artifacts sail
+ * as bigger ships; the newest sails in from the right. Each ship is a link to the Vessel, with its name on a little
+ * card when you point at it or Tab to it.
+ */
+import Link from 'next/link';
+import { shipFor } from './ships';
+import type { PublishedRow } from './Explore';
+import type { Person } from './ui';
+
+const HASH = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 1000) / 1000; };
+const WIDTH = { dinghy: 54, sailboat: 72, tug: 96, ferry: 128, cargo: 168, liner: 200 } as Record<string, number>;
+
+export default function ShippedSea({ arts, who }: { arts: PublishedRow[]; who: (id: string) => Person }) {
+  const fleet = [...arts].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10).reverse();
+  if (!fleet.length) return null;
+  const lane = 100 / fleet.length;
+  return (
+    <section className="band">
+      <div className="band-row">
+        <h2 className="band-h">Just shipped</h2>
+        <span className="lbl">Every ship is a Vessel someone launched. The bigger the artifact, the bigger the ship. <kbd>Tab</kbd> to sail through, <kbd>⏎</kbd> to board.</span>
+      </div>
+      <div className="sea" role="list" aria-label="Recently launched Vessels">
+        <span className="sea-cloud c1" /><span className="sea-cloud c2" /><span className="sea-cloud c3" />
+        <span className="sea-isle" />
+        {fleet.map((a, i) => {
+          const ship = shipFor(a.kind === 'link' ? null : a.lines ?? null), w = WIDTH[ship.file] ?? 90;
+          const left = lane * i + lane / 2 + (HASH(a.id) - 0.5) * lane * 0.5, row = i % 2;
+          const p = who(a.builder_id), stars = a.stars?.[0]?.count ?? 0;
+          return (
+            <Link key={a.id} role="listitem" href={`/a/${a.id}`} className={`sea-ship r${row}`}
+              style={{ left: `${left}%`, width: w, animationDelay: `${-HASH(a.id + 'b') * 3}s`, zIndex: 2 + row }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/art/fleet/${ship.file}.svg`} alt="" width={w} height={Math.round(w * 0.6)} />
+              <span className="sea-tag">
+                <b>{a.title}</b>
+                <span className="lbl">{p.name} · {ship.name}{a.lines ? ` · ${a.lines.toLocaleString()} lines` : ''}{stars ? ` · ★ ${stars}` : ''}</span>
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

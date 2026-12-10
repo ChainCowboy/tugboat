@@ -42,14 +42,14 @@ export default function Login() {
       <div className="brand" style={{ fontSize: 'clamp(40px, 8vw, 72px)', gap: 16 }}><Brand />Tugboat</div>
       <p className="hero-h" style={{ fontSize: 'clamp(24px, 3.4vw, 34px)', margin: 0 }}>Small boats move <em>big ships.</em></p>
       <p style={{ maxWidth: 460, margin: 0 }}>Watch your teammates build with Claude, live. Climb aboard as a Passenger, suggest the next prompt, or join the crew and take the helm.</p>
-      <button className="btn pri" onClick={go} disabled={busy}>{busy ? 'One moment…' : 'Sign in with Google'}</button>
+      <button className="btn pri" onClick={go} disabled={busy} data-key="g">{busy ? 'One moment…' : 'Sign in with Google'} <kbd>G</kbd></button>
       <span className="lbl">or, with any email</span>
       {sent ? (
-        <p style={{ maxWidth: 420, margin: 0 }}>⚓ Check <b>{sent}</b> for a sign-in link from Tugboat, and open it in this browser. <button className="textlink" onClick={() => setSent(null)}>Use a different email</button></p>
+        <p style={{ maxWidth: 420, margin: 0 }}>⚓ Check <b>{sent}</b> for a sign-in link from Tugboat, and open it in this browser. <button className="textlink" onClick={() => setSent(null)} data-key="d">Use a different email <kbd>D</kbd></button></p>
       ) : (
         <form className="mail-login" onSubmit={(e) => { e.preventDefault(); sendLink(); }}>
           <input className="field" type="email" autoComplete="email" placeholder="you@anywhere.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Your email" />
-          <button className="btn" disabled={busy}>Email me a sign-in link</button>
+          <button className="btn" disabled={busy}>Email me a sign-in link <kbd>⏎</kbd></button>
         </form>
       )}
       {mailErr && <p style={{ color: 'var(--acc)', margin: 0 }}>{mailErr}</p>}

@@ -74,7 +74,7 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
           <span className="kicker">Claude app or claude.ai · Mac</span>
           <ol className="steps">
             <li>
-              <a className="btn" href={HELPER_ZIP}>Download Tugboat Helper</a>
+              <a className="btn" href={HELPER_ZIP} data-key="h">Download Tugboat Helper <kbd>H</kbd></a>
               <span className="note">Unzip it, drag it into Applications, and open it. A little tug appears in your menu bar. If macOS won&apos;t open it, go to System Settings → Privacy &amp; Security and press Open Anyway.</span>
             </li>
             <li>
@@ -86,7 +86,7 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
             <li><span>Take the helm from the tug menu, or press <kbd>⌃⌥L</kbd> anywhere. <kbd>⌃⌥D</kbd> goes dark.</span></li>
             <li>
               <span><b>Artifacts in full.</b> The helper makes a <b>Tugboat</b> folder in your home folder. While you&apos;re live, whatever is saved there sails into your feed, and pages show as pages.</span>
-              <a className="btn sm" href="/tugboat-dock.skill" download>Get the Tugboat skill</a>
+              <a className="btn sm" href="/tugboat-dock.skill" download data-key="s">Get the Tugboat skill <kbd>S</kbd></a>
               <span className="note">Add it in Claude under Settings → Capabilities → Skills. From then on, Claude saves a copy of each artifact it makes to your Tugboat folder. The first time in a chat, it asks to use that folder: say yes.</span>
             </li>
           </ol>
@@ -100,9 +100,9 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
                 <>
                   <span>Paste this into your terminal (it works once, for 10 minutes):</span>
                   <pre className="cmd">{ccCmd}</pre>
-                  <button className="btn sm" onClick={() => copy(ccCmd)}>Copy command</button>
+                  <button className="btn sm" onClick={() => copy(ccCmd)} data-key="y">Copy command <kbd>Y</kbd></button>
                 </>
-              ) : <button className="btn" onClick={() => cc.make()}>Get my setup command</button>}
+              ) : <button className="btn" onClick={() => cc.make()} data-key="g">Get my setup command <kbd>G</kbd></button>}
             </li>
             <li><span>Restart Claude Code. Pause anytime with <code className="mono">node ~/.tugboat/tugboat.mjs off</code></span></li>
             <li><span>Take the helm on this page, or from the helper&apos;s tug menu if you have it.</span></li>
@@ -122,13 +122,13 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
             </tbody>
           </table>
           <p className="note" style={{ marginTop: 8 }}>
-            Need a raw key for something else? <button className="btn sm" onClick={makeKey}>Make a key by hand</button>
+            Need a raw key for something else? <button className="btn sm" onClick={makeKey} data-key="r">Make a key by hand <kbd>R</kbd></button>
           </p>
           {fresh && (
             <div className="keybox" style={{ marginTop: 8 }}>
               <b>Your key. Copy it now: it won&apos;t be shown again.</b>
               <pre className="cmd">{fresh}</pre>
-              <div><button className="btn sm" onClick={() => copy(fresh)}>Copy key</button></div>
+              <div><button className="btn sm" onClick={() => copy(fresh)} data-key="u">Copy key <kbd>U</kbd></button></div>
             </div>
           )}
         </details>
@@ -223,8 +223,8 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
           <fieldset>
             <legend>Take the helm of one of your Voyages, or start a New Voyage</legend>
             <div className="chips">
-              <button type="button" className="chip" aria-pressed={!pick} onClick={() => setPick(null)}>+ New Voyage</button>
-              {mine.map((b) => <button type="button" key={b.id} className="chip" aria-pressed={pick?.id === b.id} onClick={() => setPick(b)}>{b.title}{b.visibility === 'private' ? ' · private' : ''}</button>)}
+              <button type="button" className="chip" aria-pressed={!pick} onClick={() => setPick(null)} data-key="n">+ New Voyage <kbd>N</kbd></button>
+              {mine.map((b, i) => <button type="button" key={b.id} className="chip" aria-pressed={pick?.id === b.id} onClick={() => setPick(b)} data-key={i < 5 ? String(i + 5) : undefined}>{b.title}{b.visibility === 'private' ? ' · private' : ''}{i < 5 && <kbd>{i + 5}</kbd>}</button>)}
             </div>
           </fieldset>
         )}
@@ -236,10 +236,10 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
         ) : (
           <fieldset>
             <legend>Who can watch and join</legend>
-            <label className="opt"><input type="radio" name="vis" checked={vis === 'public'} onChange={() => setVis('public')} />
-              <span>Public Voyage<br /><span className="note">On Explore. Anyone signed in can watch, suggest prompts, and join the crew.</span></span></label>
-            <label className="opt"><input type="radio" name="vis" checked={vis === 'private'} onChange={() => setVis('private')} />
-              <span>Private Voyage<br /><span className="note">Only the people you invite, or a whole Harbor. Locked by the database, not just hidden.</span></span></label>
+            <label className="opt"><input type="radio" name="vis" checked={vis === 'public'} onChange={() => setVis('public')} data-key="p" />
+              <span>Public Voyage <kbd>P</kbd><br /><span className="note">On Explore. Anyone signed in can watch, suggest prompts, and join the crew.</span></span></label>
+            <label className="opt"><input type="radio" name="vis" checked={vis === 'private'} onChange={() => setVis('private')} data-key="v" />
+              <span>Private Voyage <kbd>V</kbd><br /><span className="note">Only the people you invite, or a whole Harbor. Locked by the database, not just hidden.</span></span></label>
             {vis === 'private' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {swarms.length > 0 && (

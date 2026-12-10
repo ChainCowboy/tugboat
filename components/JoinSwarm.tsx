@@ -33,7 +33,7 @@ export default function JoinSwarm({ token }: { token: string }) {
       <h2>{info.name}</h2>
       {info.description && <p>{info.description}</p>}
       <p>{info.invited_by} invited you to join their Harbor on Tugboat · {info.members} {info.members === 1 ? 'member' : 'members'}</p>
-      {info.already ? <Link className="btn pri" href={`/harbors/${info.slug}`}>You&apos;re already in. Open it</Link>
+      {info.already ? <Link className="btn pri" href={`/harbors/${info.slug}`} data-key="o">You&apos;re already in. Open it <kbd>O</kbd></Link>
         : <button className="btn pri" onClick={join}>Join {info.name} <kbd>Enter</kbd></button>}
     </main>
   );

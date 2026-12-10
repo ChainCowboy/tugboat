@@ -61,7 +61,7 @@ export function MatePanel({ build, entries, lastAboard }: { build: Build; entrie
           <h3 className="log-h" style={{ margin: 0 }}>First Mate</h3>
           <span className="lbl">{build.mate_at ? `Claude keeps the ship’s log · updated ${ago(build.mate_at)}` : 'Claude keeps the ship’s log as the crew works'}</span>
         </div>
-        <button className="btn sm" onClick={update} disabled={busy}>{busy ? 'Writing…' : 'Update now'}</button>
+        <button className="btn sm" onClick={update} disabled={busy} data-key=";">{busy ? 'Writing…' : 'Update now'} <kbd>;</kbd></button>
       </header>
       {build.mate_standing ? (
         <div className="rich mate-standing"><RichText text={build.mate_standing} /></div>
@@ -91,7 +91,7 @@ export function WhileAway({ entries, lastAboard, onOpen }: { entries: MateEntry[
       <div className="away-top">
         <b>While you were away</b>
         <span className="lbl">from the First Mate</span>
-        <button className="btn sm ghost" onClick={() => setHide(true)} aria-label="Dismiss">✕</button>
+        <button className="btn sm ghost" onClick={() => setHide(true)} aria-label="Dismiss" data-key="Escape">✕ <kbd>Esc</kbd></button>
       </div>
       <ul>{since.slice(0, 4).reverse().map((e) => <li key={e.id}>{e.text}</li>)}</ul>
       <button className="btn sm" onClick={onOpen}>Open the log <kbd>W</kbd></button>

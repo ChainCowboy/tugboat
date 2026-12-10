@@ -148,6 +148,26 @@ export function Providers({ children }: { children: ReactNode }) {
     timer.current = setTimeout(() => setToast(''), 2600);
   }, []);
 
+  // Every button can carry its own key: give it data-key="v" and show <kbd>V</kbd>. Pressing the key clicks the first
+  // visible, enabled one (inside the open dialog if there is one), unless a page's own shortcuts already took the key.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      setTimeout(() => {
+        if (e.defaultPrevented) return;
+        const scope: ParentNode = document.querySelector('.modal') ?? document;
+        const hit = [...scope.querySelectorAll<HTMLElement>(`[data-key="${CSS.escape(k)}"]`)]
+          .find((el) => el.offsetParent !== null && !(el as HTMLButtonElement).disabled);
+        if (hit) hit.click();
+      }, 0);
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
+
   useEffect(() => {
     if (!modalNode) return;
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setModal(null);
@@ -222,9 +242,43 @@ export function useStopStreaming() {
           <button className="btn pri" autoFocus onClick={async () => {
             await sb().from('sessions').update({ live: false, ended_at: new Date().toISOString() }).eq('id', sessionId);
             modal(null); toast('Stopped streaming'); after?.();
-          }}>Stop streaming</button>
-          <button className="btn" onClick={() => modal(null)}>Keep going</button>
+          }}>Stop streaming <kbd>⏎</kbd></button>
+          <button className="btn" onClick={() => modal(null)}>Keep going <kbd>Esc</kbd></button>
         </div>
       </>,
     );
+}
+
+// ---------------------------------------------------------------------------
+// Rate of travel: prompts per hour at the helm, the app's speedometer
+// ---------------------------------------------------------------------------
+export const pph = (prompts: number, ms: number) => (prompts && ms > 0 ? prompts / Math.max(ms / 3600e3, 1 / 6) : 0);
+const fmtRate = (r: number) => (r >= 10 ? Math.round(r).toString() : r.toFixed(1));
+
+export function Rate({ value, label = 'rate of travel', live }: { value: number; label?: string; live?: boolean }) {
+  return (
+    <span className={`rate ${live ? 'live-rate' : ''}`} title="Rate of travel: prompts per hour at the helm">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 16a8 8 0 0 1 16 0M12 16l4-5M4 20h16" /></svg>
+      <b>{fmtRate(value)}</b> PPH <span className="rate-lbl">{label}</span>
+    </span>
+  );
+}
+
+/** Prompts per hour from the database: over recent days, and right now (the last hour). */
+export function useRate(scope: { build?: string | null; swarm?: string | null; user?: string | null; days?: number }) {
+  const [r, setR] = useState<{ avg: number; now: number; prompts: number } | null>(null);
+  const key = `${scope.build ?? ''}|${scope.swarm ?? ''}|${scope.user ?? ''}|${scope.days ?? 30}`;
+  useEffect(() => {
+    if (!configured || (!scope.build && !scope.swarm && !scope.user)) return;
+    let gone = false;
+    const get = async () => {
+      const { data } = await sb().rpc('rate_of_travel', { p_build: scope.build ?? null, p_swarm: scope.swarm ?? null, p_user: scope.user ?? null, p_days: scope.days ?? 30 });
+      const row = (data as { prompts: number; helm_seconds: number; last_hour: number }[] | null)?.[0];
+      if (!gone && row) setR({ avg: pph(Number(row.prompts), Number(row.helm_seconds) * 1000), now: Number(row.last_hour), prompts: Number(row.prompts) });
+    };
+    get();
+    const t = setInterval(get, 60000);
+    return () => { gone = true; clearInterval(t); };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return r;
 }

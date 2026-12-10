@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import { ArtifactCard, type PublishedRow } from './Explore';
-import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
+import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
 
 type Swarm = { id: string; slug: string; name: string; description: string | null; created_by: string };
 type Member = { user_id: string; role: 'owner' | 'member' };
@@ -85,6 +85,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
     toast(`Left ${sw.name}`);
     router.push('/harbors');
   };
+  const rate = useRate({ swarm: sw?.id ?? null, days: 30 });
   useKeys({ i: () => mine && invite(), Enter: () => live[0] && router.push(live[0].build_id ? `/v/${live[0].build_id}` : `/s/${live[0].id}`) }, [mine, sw, live]);
 
   if (!configured) return <NotConfigured />;
@@ -98,17 +99,18 @@ export default function SwarmPage({ slug }: { slug: string }) {
           <span className="flourish">Harbor</span>
           <h1 style={{ margin: 0 }}>{sw.name}</h1>
           {sw.description && <p className="mute" style={{ margin: '4px 0 0' }}>{sw.description}</p>}
+          {rate && rate.prompts > 0 && <div className="rates"><Rate value={rate.avg} label="Harbor · last 30 days" />{rate.now > 0 && <Rate value={rate.now} label="last hour" live />}</div>}
         </div>
         {mine ? (
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn pri" onClick={invite}>Invite <kbd>I</kbd></button>
-            <button className="btn" onClick={leave}>Leave</button>
+            <button className="btn" onClick={leave} data-key="l">Leave <kbd>L</kbd></button>
           </div>
         ) : me && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {asked
-              ? <><span className="badge">Request sent ✓</span><button className="btn" onClick={withdraw}>Cancel request</button></>
-              : <button className="btn pri" onClick={requestJoin}>Request to join</button>}
+              ? <><span className="badge">Request sent ✓</span><button className="btn" onClick={withdraw} data-key="c">Cancel request <kbd>C</kbd></button></>
+              : <button className="btn pri" onClick={requestJoin} data-key="j">Request to join <kbd>J</kbd></button>}
           </div>
         )}
       </div>
@@ -122,8 +124,8 @@ export default function SwarmPage({ slug }: { slug: string }) {
               <div key={a.user_id} className="join-ask">
                 <Avatar p={p} size={32} />
                 <span style={{ flex: 1 }}><b>{p.name}</b> <span className="lbl">· {ago(a.created_at)}</span>{a.message ? <><br />{a.message}</> : null}</span>
-                <button className="btn pri sm" onClick={() => approve(a.user_id)}>Let them in</button>
-                <button className="btn sm" onClick={() => decline(a.user_id)}>Decline</button>
+                <button className="btn pri sm" onClick={() => approve(a.user_id)} data-key="y">Let them in <kbd>Y</kbd></button>
+                <button className="btn sm" onClick={() => decline(a.user_id)} data-key="n">Decline <kbd>N</kbd></button>
               </div>
             );
           })}
@@ -232,19 +234,19 @@ function InviteForm({ swarm, done }: { swarm: Swarm; done: () => void }) {
       <p className="note" style={{ margin: 0 }}>Anyone who opens this link and signs in joins the Harbor. It works for 14 days, for as many people as you send it to.</p>
       <div style={{ display: 'flex', gap: 8 }}>
         <input className="field mono" readOnly value={link ?? 'Making a link…'} onFocus={(e) => e.currentTarget.select()} />
-        <button className="btn" disabled={!link} onClick={copy}>Copy</button>
+        <button className="btn" disabled={!link} onClick={copy} data-key="c">Copy <kbd>C</kbd></button>
       </div>
       <form style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (link) window.location.href = mail; }}>
         <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Their email (optional)" autoFocus />
-        <button className="btn pri" disabled={!link}>Email</button>
+        <button className="btn pri" disabled={!link}>Email <kbd>⏎</kbd></button>
       </form>
       <form style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (link) window.location.href = text; }}>
         <input className="field" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Their phone number (optional)" />
-        <button className="btn pri" disabled={!link}>Text</button>
+        <button className="btn pri" disabled={!link}>Text <kbd>⏎</kbd></button>
       </form>
       <form style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); byHandle(); }}>
         <input className="field" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Already on Tugboat? @handle" />
-        <button className="btn">Invite</button>
+        <button className="btn">Invite <kbd>⏎</kbd></button>
       </form>
       <p className="note" style={{ margin: 0 }}>Email and Text open your own mail and Messages apps with the invite written for you.</p>
     </div>

@@ -175,7 +175,15 @@ export default function CrowsNest({ close }: { close: () => void }) {
 
   return (
     <div className="nest-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <section className="nest" role="dialog" aria-modal="true" aria-label="Crow’s Nest">
+      <section className="nest" role="dialog" aria-modal="true" aria-label="Crow’s Nest" onKeyDown={(e) => {
+        // ↑ ↓ move through everything on the lookout; Enter opens it.
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('.nest-row, .nest .linkish')];
+        if (!rows.length) return;
+        e.preventDefault();
+        const i = rows.indexOf(document.activeElement as HTMLElement);
+        rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length + (i < 0 && e.key === 'ArrowUp' ? 1 : 0)) % rows.length].focus();
+      }}>
         <header className="nest-head">
           <div>
             <span className="kicker">The lookout</span>
@@ -185,6 +193,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
             <button role="tab" aria-selected={lens === 'horizon'} onClick={() => setLens('horizon')}>Horizon <kbd>H</kbd></button>
             <button role="tab" aria-selected={lens === 'chart'} onClick={() => setLens('chart')}>Captain’s chart <kbd>C</kbd></button>
           </div>
+          <span className="lbl"><kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>⏎</kbd> to open</span>
           <button className="btn sm" onClick={close}>Close <kbd>Esc</kbd></button>
         </header>
 

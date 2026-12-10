@@ -687,9 +687,7 @@ ol.rt-list li::marker { font-family: var(--sans); font-size: 13.5px; font-varian
 .artbtn-go { font: 500 13px var(--sans); color: var(--sea); }
 .aship { display: block; object-fit: contain; object-position: center bottom; image-rendering: pixelated; }
 
-/* The list in the Artifacts tab: a small ship beside each name. */
-.alist .arow { display: flex; align-items: flex-end; gap: 8px; }
-.alist .arow .aship { width: 44px; height: 26px; flex: none; }
+/* The list in the Artifacts tab: a big ship above each name. */
 
 /* A claude.ai artifact: a door to it. */
 .alinkview { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center;
@@ -822,3 +820,57 @@ ol.rt-list li::marker { font-family: var(--sans); font-size: 13.5px; font-varian
 .vmap-vessel b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vmap-cta { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 20px 22px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line); }
 .vmap-none { align-items: flex-start; }
+
+/* Vessels read at a glance: the ship sits big above its name in the Artifacts list and on maps */
+.alist .arow { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.alist .arow .aship { width: 112px; height: 67px; flex: none; }
+.vmap-vessel img { width: 96px; height: 72px; object-fit: contain; object-position: center bottom; }
+
+/* Achievements as signal pennants */
+.medals { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 16px 8px; }
+.medal { opacity: 1; filter: none; }
+.medal-flag { width: 58px; height: 76px; overflow: visible; transform-origin: 50% 6px; }
+.medal .mf-rod { fill: color-mix(in srgb, var(--brass) 45%, var(--line-2)); }
+.medal .mf-cord { stroke: var(--line-2); stroke-width: 2; }
+.medal .mf-cloth { fill: var(--s2); stroke: var(--line-2); stroke-width: 2; stroke-dasharray: 4 3; }
+.medal .mf-stitch { fill: none; stroke: none; }
+.medal .mf-icon { fill: none; stroke: var(--line-2); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.medal .medal-name { color: var(--faint); opacity: .7; }
+.medal.on .mf-rod { fill: var(--brass); }
+.medal.on .mf-cord { stroke: var(--gold); }
+.medal.on .mf-cloth { fill: var(--c); stroke: color-mix(in srgb, var(--c) 70%, #000); stroke-dasharray: none; filter: drop-shadow(0 3px 0 rgba(20, 48, 74, .14)); }
+.medal.on .mf-stitch { stroke: rgba(255, 255, 255, .55); stroke-width: 1.4; stroke-dasharray: 2.5 2.5; }
+.medal.on .mf-icon { stroke: #fff; stroke-width: 1.8; }
+.medal.on .medal-name { color: var(--ink); opacity: 1; }
+.medal.on:hover .medal-flag { animation: pennant 1.6s ease-in-out infinite; }
+@keyframes pennant { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(4deg); } 70% { transform: rotate(-3deg); } }
+@media (prefers-reduced-motion: reduce) { .medal.on:hover .medal-flag { animation: none; } }
+
+/* Just shipped: the open sea under the deck, with a ship for every recent launch */
+.sea { position: relative; height: 230px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line);
+  background: linear-gradient(180deg, #cfeaf8 0%, #e6f5fc 44%, #8fcdea 44.5%, #5fb1dc 62%, #2f83b8 100%); box-shadow: var(--lift-1); }
+.sea::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 56%; background: url(/art/waves.svg) 0 0 / 160px auto repeat; opacity: .35; image-rendering: pixelated; pointer-events: none; animation: sea-drift 14s linear infinite; }
+@keyframes sea-drift { to { background-position: 160px 0; } }
+.sea-cloud { position: absolute; width: 96px; height: 32px; background: url(/art/cloud-lg.svg) 0 0 / contain no-repeat; image-rendering: pixelated; opacity: .9; }
+.sea-cloud.c1 { left: 8%; top: 14px; } .sea-cloud.c2 { left: 46%; top: 26px; width: 70px; background-image: url(/art/cloud-md.svg); } .sea-cloud.c3 { left: 78%; top: 10px; }
+.sea-isle { position: absolute; right: 2%; top: calc(44% - 44px); width: 150px; height: 60px; background: url(/art/island.svg) 0 100% / contain no-repeat; image-rendering: pixelated; opacity: .85; }
+.sea-ship { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; text-decoration: none; color: inherit; outline: none; animation: sea-bob 3s ease-in-out infinite; }
+.sea-ship.r0 { bottom: 42%; } .sea-ship.r1 { bottom: 16%; }
+.sea-ship img { display: block; width: 100%; height: auto; image-rendering: pixelated; transition: transform .15s; filter: drop-shadow(0 3px 0 rgba(18, 71, 107, .25)); }
+.sea-ship:hover img, .sea-ship:focus-visible img { transform: translateY(-6px) scale(1.06); }
+.sea-ship:focus-visible img { filter: drop-shadow(0 0 0 var(--sun)) drop-shadow(0 0 6px var(--sun)); }
+@keyframes sea-bob { 0%, 100% { margin-bottom: 0; } 50% { margin-bottom: 5px; } }
+.sea-tag { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 240px; padding: 8px 12px; border-radius: 10px; background: var(--s1); border: 1px solid var(--line); box-shadow: var(--lift-2); display: none; flex-direction: column; gap: 2px; text-align: left; z-index: 5; }
+.sea-tag b { font-size: 14px; color: var(--ink-strong); overflow-wrap: anywhere; }
+.sea-ship:hover .sea-tag, .sea-ship:focus-visible .sea-tag { display: flex; }
+@media (prefers-reduced-motion: reduce) { .sea::after, .sea-ship { animation: none; } }
+
+/* Rate of travel: prompts per hour */
+.rate { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--s1); color: var(--sea-deep); font-size: 13px; white-space: nowrap; }
+.rate b { font: 700 15px var(--mono); color: var(--ink-strong); }
+.rate .rate-lbl { color: var(--faint); font-size: 12px; }
+.rate.live-rate { border-color: color-mix(in srgb, var(--buoy) 45%, var(--line)); }
+.rate.live-rate svg { color: var(--acc); }
+.rates { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.vmap-log .wide { grid-column: 1 / -1; }
+.vmap-log .wide dd { font: inherit; margin-top: 6px; }

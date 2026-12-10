@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
+import ShippedSea from './ShippedSea';
 import { useLiveSessions, useSession, useTyping, type Session } from './data';
 import RichText, { Inline } from './RichText';
 import { sound } from './sound';
@@ -186,6 +187,8 @@ export default function Explore() {
           </>
         )}
       </section>
+
+      {arts && arts.length > 0 && <ShippedSea arts={arts} who={people} />}
 
       {follows.length > 0 && (
         <section className="band">

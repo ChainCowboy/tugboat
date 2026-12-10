@@ -16,7 +16,7 @@ import { PublishForm } from './Publish';
 import { Inline } from './RichText';
 import { ChatRail, Entry } from './SessionView';
 import { sound } from './sound';
-import { ago, Avatar, dur, NotConfigured, useKeys, useMe, usePeople, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
+import { ago, Avatar, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
 
 type Person = { name: string; handle: string | null; avatar: string | null };
 
@@ -85,9 +85,9 @@ function MusicSwitch({ userId, playing }: { userId: string; playing: string | nu
     toast(next ? 'Music on: the crew hears what you play in Spotify' : 'Music off: your Spotify stays private');
   };
   return (
-    <button className={`btn ${on ? 'on' : ''}`} onClick={flip} aria-pressed={on}
+    <button className={`btn ${on ? 'on' : ''}`} onClick={flip} aria-pressed={on} data-key="b"
       title={on ? (playing ? `Sharing: ${playing}` : 'Sharing your Spotify when it plays') : 'Not sharing your music'}>
-      {on ? '🎵 Music on' : '🔇 Music off'}
+      {on ? '🎵 Music on' : '🔇 Music off'} <kbd>B</kbd>
     </button>
   );
 }
@@ -129,8 +129,8 @@ function SpotterTools({ buildId, box, flag }: { buildId: string; box: React.RefO
   };
   return (
     <div className="spot-pop" style={{ left: sel.x, top: sel.y }} onMouseDown={(e) => e.preventDefault()}>
-      <button className="btn sm" onClick={() => { flag(sel.promptId, sel.text); setSel(null); }}>⚑ Flag this</button>
-      <button className="btn sm" onClick={pinToChat}>📌 Pin to chat</button>
+      <button className="btn sm" onClick={() => { flag(sel.promptId, sel.text); setSel(null); }} data-key="q">⚑ Flag this <kbd>Q</kbd></button>
+      <button className="btn sm" onClick={pinToChat} data-key="i">📌 Pin to chat <kbd>I</kbd></button>
     </div>
   );
 }
@@ -164,8 +164,8 @@ function ForkForm({ build, onDone }: { build: Build; onDone: (id: string, next: 
       {build.visibility === 'public' ? (
         <fieldset className="chips">
           <legend>Who can see it</legend>
-          <button type="button" className="chip" aria-pressed={vis === 'public'} onClick={() => setVis('public')}>Public</button>
-          <button type="button" className="chip" aria-pressed={vis === 'private'} onClick={() => setVis('private')}>Just me (for now)</button>
+          <button type="button" className="chip" aria-pressed={vis === 'public'} onClick={() => setVis('public')} data-key="u">Public <kbd>U</kbd></button>
+          <button type="button" className="chip" aria-pressed={vis === 'private'} onClick={() => setVis('private')} data-key="v">Just me (for now) <kbd>V</kbd></button>
         </fieldset>
       ) : <p className="lbl" style={{ margin: 0 }}>Private, like the original.</p>}
       <div><button className="btn pri" disabled={busy}>{busy ? 'Forking…' : 'Fork it'} <kbd>Enter</kbd></button></div>
@@ -264,14 +264,14 @@ export default function BuildRoom({ id }: { id: string }) {
         <h3 style={{ margin: 0 }}>Pass the helm</h3>
         <p className="note" style={{ margin: 0 }}>They get a “take the helm” button. When they take it, your stream stops and theirs starts, so the feed carries on from their Claude.</p>
         <div className="helm-pick">
-          {others.map((c) => {
+          {others.map((c, i) => {
             const p = people(c.user_id);
             return (
-              <button key={c.user_id} className="btn" onClick={async () => {
+              <button key={c.user_id} className="btn" data-key={i < 9 ? String(i + 1) : undefined} onClick={async () => {
                 const { error } = await sb().rpc('pass_helm', { p_build: id, p_to: c.user_id });
                 if (error) return toast(error.message);
                 modal(null); loadOffer(); toast(`Offered the helm to ${p.name}`);
-              }}><Avatar p={p} size={22} /> {p.name}{here.some((h) => h.user_id === c.user_id) ? ' · aboard' : ''}</button>
+              }}><Avatar p={p} size={22} /> {p.name}{here.some((h) => h.user_id === c.user_id) ? ' · aboard' : ''}{i < 9 && <kbd>{i + 1}</kbd>}</button>
             );
           })}
         </div>
@@ -288,6 +288,8 @@ export default function BuildRoom({ id }: { id: string }) {
 
   // Forks: where this one came from, and how many sister ships it has.
   const [forks, setForks] = useState<{ count: number; from: { id: string; title: string } | null }>({ count: 0, from: null });
+  // Rate of travel: prompts per hour at the helm, over the whole Voyage and in the last hour.
+  const rate = useRate({ build: id, days: 3650 });
   useEffect(() => {
     if (!build) return;
     (async () => {
@@ -321,8 +323,8 @@ export default function BuildRoom({ id }: { id: string }) {
         <h3>Your Voyage Map is drafted</h3>
         <p className="note" style={{ margin: 0 }}>A chart of this Voyage, prompt by prompt, with the crew, the log and the Vessels. Nothing leaves your team until you publish it, and you can leave any prompt off first.</p>
         <div style={{ display: 'flex', gap: 8 }}>
-          <Link className="btn pri" href={`/map/${id}`} onClick={() => modal(null)}>Review the map</Link>
-          <button className="btn" onClick={() => modal(null)}>Later</button>
+          <Link className="btn pri" href={`/map/${id}`} onClick={() => modal(null)} data-key="Enter" autoFocus>Review the map <kbd>Enter</kbd></Link>
+          <button className="btn" onClick={() => modal(null)}>Later <kbd>Esc</kbd></button>
         </div>
       </>,
     );
@@ -401,6 +403,12 @@ export default function BuildRoom({ id }: { id: string }) {
               {build.status === 'done' && <span className="pill">Done</span>}
             </span>
             <h1>{build.title}</h1>
+            {rate && rate.prompts > 0 && (
+              <div className="rates">
+                <Rate value={rate.avg} label="this Voyage" />
+                {atHelm && <Rate value={rate.now} label="last hour" live />}
+              </div>
+            )}
             {forks.from && <p className="forked-from">⑂ Forked from <Link href={`/v/${forks.from.id}`}>{forks.from.title}</Link></p>}
             {build.description && <p className="mute" style={{ margin: 0 }}>{build.description}</p>}
           </div>
@@ -420,8 +428,8 @@ export default function BuildRoom({ id }: { id: string }) {
             {canSpot && <button className="btn" onClick={nudge}>⚑ Nudge <kbd>Y</kbd></button>}
             <button className="btn" onClick={fork} title="Build your own version: a sister ship in your Fleet">⑂ Fork it <kbd>X</kbd></button>
             <Link className="btn" href={`/v/${id}/replay`}>Replay <kbd>R</kbd></Link>
-            <Link className="btn" href={`/map/${id}`} title="The shareable chart of this Voyage">🗺 Voyage Map</Link>
-            <button className="btn" onClick={copyLink}>Copy link</button>
+            <Link className="btn" href={`/map/${id}`} title="The shareable chart of this Voyage" data-key="v">🗺 Voyage Map <kbd>V</kbd></Link>
+            <button className="btn" onClick={copyLink} data-key="c">Copy link <kbd>C</kbd></button>
           </div>
         </div>
 
@@ -429,15 +437,15 @@ export default function BuildRoom({ id }: { id: string }) {
           <div className="helm-offer" role="status">
             <span>⚓ <b>{people(offer.from_user).name}</b> is passing you the helm.</span>
             <span style={{ display: 'flex', gap: 8 }}>
-              <button className="btn pri" onClick={takeHelm}>Take the helm</button>
-              <button className="btn" onClick={dropOffer}>Not now</button>
+              <button className="btn pri" onClick={takeHelm} data-key="t">Take the helm <kbd>T</kbd></button>
+              <button className="btn" onClick={dropOffer} data-key="n">Not now <kbd>N</kbd></button>
             </span>
           </div>
         )}
         {offer && me && offer.from_user === me.id && (
           <div className="helm-offer mine" role="status">
             <span>You offered the helm to <b>{people(offer.to_user).name}</b>. When they take it, your stream stops and theirs starts.</span>
-            <button className="btn" onClick={dropOffer}>Take it back</button>
+            <button className="btn" onClick={dropOffer} data-key="z">Take it back <kbd>Z</kbd></button>
           </div>
         )}
         {heldFor && !atHelm && (
@@ -478,11 +486,11 @@ export default function BuildRoom({ id }: { id: string }) {
               <span><b>🔭 You’re spotting.</b> Highlight any words in a reply to flag them or pin them to the crew chat. Nudge whoever’s at the helm with <kbd>Y</kbd>.</span>
               {openFlags.length ? (
                 <span className="spot-flags">
-                  {openFlags.slice(0, 6).map((f) => (
-                    <button key={f.id} className="chip" onClick={() => {
+                  {openFlags.slice(0, 5).map((f, i) => (
+                    <button key={f.id} className="chip" data-key={String(i + 5)} onClick={() => {
                       const el = f.prompt_id ? log.current?.querySelector(`[data-prompt="${f.prompt_id}"]`) : null;
                       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else if (f.artifact_id) setTab('arts');
-                    }}>⚑ {f.quote ? `“${f.quote.slice(0, 32)}${f.quote.length > 32 ? '…' : ''}”` : f.note ? f.note.slice(0, 36) : 'Flagged reply'}</button>
+                    }}>⚑ {f.quote ? `“${f.quote.slice(0, 32)}${f.quote.length > 32 ? '…' : ''}”` : f.note ? f.note.slice(0, 36) : 'Flagged reply'} <kbd>{i + 5}</kbd></button>
                   ))}
                 </span>
               ) : <span className="lbl">No open flags</span>}
@@ -539,7 +547,7 @@ export default function BuildRoom({ id }: { id: string }) {
               <Todos buildId={id} todos={todos} crew={crew} canEdit={isCrew} />
               <h3 className="log-h">The crew’s own note</h3>
               <Note build={build} canEdit={isCrew} />
-              <div><button className="btn sm" onClick={() => catchUp('pack')}>Get the catch-up pack</button> <span className="lbl">to work on it in your own Claude</span></div>
+              <div><button className="btn sm" onClick={() => catchUp('pack')} data-key="d">Get the catch-up pack <kbd>D</kbd></button> <span className="lbl">to work on it in your own Claude</span></div>
             </div>
           )}
 
@@ -608,8 +616,8 @@ function NudgeForm({ buildId, onDeck }: { buildId: string; onDeck: string[] }) {
       <h3 style={{ margin: 0 }}>⚑ Nudge</h3>
       <p className="note" style={{ margin: 0 }}>A short flag that pops up on their screen, and in their Mac menu bar if they have the helper.</p>
       <div className="chips">
-        <button type="button" className="chip" aria-pressed={!to} onClick={() => setTo('')}>Everyone on deck</button>
-        {onDeck.map((u) => <button type="button" key={u} className="chip" aria-pressed={to === u} onClick={() => setTo(u)}>{people(u).name}</button>)}
+        <button type="button" className="chip" aria-pressed={!to} onClick={() => setTo('')} data-key="0">Everyone on deck <kbd>0</kbd></button>
+        {onDeck.map((u, i) => <button type="button" key={u} className="chip" aria-pressed={to === u} onClick={() => setTo(u)} data-key={i < 9 ? String(i + 1) : undefined}>{people(u).name}{i < 9 && <kbd>{i + 1}</kbd>}</button>)}
       </div>
       <div className="chips">{QUICK.map((q) => <button type="button" key={q} className="chip" onClick={() => send(q)}>{q}</button>)}</div>
       <label>Or say it your way<input className="field" autoFocus maxLength={140} value={text} onChange={(e) => setText(e.target.value)} placeholder="The cron runs in UTC, not Central" /></label>

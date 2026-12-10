@@ -72,8 +72,8 @@ export default function SwarmList() {
           {invites.map((i) => (
             <div key={i.swarm_id} className="invite">
               <span>You’re invited to <b>{i.swarms?.name}</b></span>
-              <button className="btn sm pri" onClick={() => accept(i.swarm_id, i.swarms?.slug)}>Join</button>
-              <button className="btn sm" onClick={async () => { await sb().from('swarm_invites').delete().eq('swarm_id', i.swarm_id).eq('user_id', me!.id); load(); }}>Decline</button>
+              <button className="btn sm pri" onClick={() => accept(i.swarm_id, i.swarms?.slug)} data-key="y">Join <kbd>Y</kbd></button>
+              <button className="btn sm" onClick={async () => { await sb().from('swarm_invites').delete().eq('swarm_id', i.swarm_id).eq('user_id', me!.id); load(); }} data-key="x">Decline <kbd>X</kbd></button>
             </div>
           ))}
         </div>
@@ -120,7 +120,7 @@ function CreateSwarm() {
       <h3 style={{ margin: 0 }}>Start a Harbor</h3>
       <label>Name<input className="field" autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="the boys" /></label>
       <label>What’s it for? <span className="note">optional</span><input className="field" maxLength={200} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Weekend builds" /></label>
-      <div><button className="btn pri">Create</button></div>
+      <div><button className="btn pri">Create <kbd>⏎</kbd></button></div>
     </form>
   );
 }

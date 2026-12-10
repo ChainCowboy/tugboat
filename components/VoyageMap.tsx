@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
-import { Avatar, ago, useMe, useUI, NotConfigured } from '@/components/ui';
+import { Avatar, ago, pph, Rate, useKeys, useMe, useUI, NotConfigured } from '@/components/ui';
 import { shipFor } from '@/components/ships';
 
 type P = { id?: string; name: string; handle: string | null; avatar: string | null };
@@ -64,6 +64,14 @@ export default function VoyageMap({ id }: { id: string }) {
   useEffect(() => { if (configured) load(); }, [id, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chart = useMemo(() => (doc ? layout(doc) : null), [doc]);
+  // ← → walk the waypoints; Esc puts the chart down.
+  const step = (d: number) => {
+    const ps = doc?.prompts ?? [];
+    if (!ps.length) return;
+    const i = ps.findIndex((p) => p.id === sel);
+    setSel(ps[Math.max(0, Math.min(ps.length - 1, i < 0 ? (d > 0 ? 0 : ps.length - 1) : i + d))].id);
+  };
+  useKeys({ ArrowRight: () => step(1), ArrowLeft: () => step(-1), Escape: () => setSel(null) }, [doc, sel]);
   if (!configured) return <NotConfigured />;
   if (doc === undefined) return <main className="page"><p className="note">Unrolling the chart…</p></main>;
   if (!doc) return (
@@ -132,10 +140,10 @@ export default function VoyageMap({ id }: { id: string }) {
           <span className={`pill ${map.status === 'published' ? 'ok' : ''}`}>
             {map.status === 'published' ? (build.visibility === 'public' ? 'Published' : 'Published to your team') : 'Draft · only your team can see it'}
           </span>
-          {map.status === 'published' && <button className="btn" onClick={copy}>Copy link</button>}
-          {doc.team ? <Link className="btn" href={`/v/${build.id}`}>Open the Voyage</Link>
-            : me ? <Link className="btn pri" href={`/v/${build.id}?fork=1`}>⑂ Fork this Voyage</Link>
-              : <Link className="btn pri" href={`/login?next=${encodeURIComponent(`/v/${build.id}?fork=1`)}`}>Build like this on Tugboat</Link>}
+          {map.status === 'published' && <button className="btn" onClick={copy} data-key="c">Copy link <kbd>C</kbd></button>}
+          {doc.team ? <Link className="btn" href={`/v/${build.id}`} data-key="o">Open the Voyage <kbd>O</kbd></Link>
+            : me ? <Link className="btn pri" href={`/v/${build.id}?fork=1`} data-key="x">⑂ Fork this Voyage <kbd>X</kbd></Link>
+              : <Link className="btn pri" href={`/login?next=${encodeURIComponent(`/v/${build.id}?fork=1`)}`} data-key="b">Build like this on Tugboat <kbd>B</kbd></Link>}
         </div>
       </div>
 
@@ -152,8 +160,8 @@ export default function VoyageMap({ id }: { id: string }) {
           </div>
           <textarea rows={2} maxLength={500} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="One or two lines on what this Voyage set out to do, and where it landed (optional)" />
           <div className="vmap-row">
-            <button className="btn pri" disabled={busy} onClick={publish}>{map.status === 'published' ? 'Update the map' : build.visibility === 'public' ? 'Publish the map' : 'Publish to your team'}</button>
-            {map.status === 'published' && <button className="btn" disabled={busy} onClick={unpublish}>Take it down</button>}
+            <button className="btn pri" disabled={busy} onClick={publish} data-key="p">{map.status === 'published' ? 'Update the map' : build.visibility === 'public' ? 'Publish the map' : 'Publish to your team'} <kbd>P</kbd></button>
+            {map.status === 'published' && <button className="btn" disabled={busy} onClick={unpublish} data-key="t">Take it down <kbd>T</kbd></button>}
             <span className="lbl">{build.visibility === 'public' ? 'Public Voyage: a published map is open to anyone with the link.' : 'Private Voyage: the map stays inside your Harbor.'}</span>
           </div>
         </section>
@@ -235,9 +243,9 @@ export default function VoyageMap({ id }: { id: string }) {
             {flagged.has(selP.id) && <span className="pill">⚑ flagged</span>}
             <span style={{ flex: 1 }} />
             {editing && selP.text !== null && (
-              <button className={`btn sm ${hidden.has(selP.id) ? 'on' : ''}`} onClick={() => flip(selP.id)}>{hidden.has(selP.id) ? 'Put it back on the map' : 'Leave off the map'}</button>
+              <button className={`btn sm ${hidden.has(selP.id) ? 'on' : ''}`} onClick={() => flip(selP.id)} data-key="h">{hidden.has(selP.id) ? 'Put it back on the map' : 'Leave off the map'} <kbd>H</kbd></button>
             )}
-            <button className="btn sm" onClick={() => setSel(null)}>Close</button>
+            <button className="btn sm" onClick={() => setSel(null)}>Close <kbd>Esc</kbd></button>
           </div>
           {selP.text === null ? <p className="note">The Captain left this prompt off the map.</p> : (
             <>
@@ -247,12 +255,13 @@ export default function VoyageMap({ id }: { id: string }) {
             </>
           )}
         </section>
-      ) : <p className="note" style={{ margin: '-12px 0 0' }}>Click any waypoint to read the prompt that steered the Voyage there.</p>}
+      ) : <p className="note" style={{ margin: '-12px 0 0' }}>Click any waypoint, or press <kbd>→</kbd>, to read the prompt that steered the Voyage there.</p>}
 
       <div className="vmap-cols">
         <section>
           <h2 className="band-h">The log</h2>
           <dl className="vmap-log">
+            <div className="wide"><dt>Rate of travel</dt><dd><Rate value={pph(prompts.length, [...helmTime.values()].reduce((x, h) => x + h.ms, 0))} label="prompts per hour at the helm" /></dd></div>
             <div><dt>Time at sea</dt><dd>{hours(new Date(last).getTime() - new Date(first).getTime())}</dd></div>
             <div><dt>Legs</dt><dd>{doc.voyages.length}</dd></div>
             <div><dt>Prompts</dt><dd>{prompts.length}</dd></div>
@@ -268,9 +277,9 @@ export default function VoyageMap({ id }: { id: string }) {
           <ul className="vmap-crew">
             <li><Avatar p={build.captain} size={34} /><span><b>{build.captain.name}</b><span className="lbl">Captain</span></span></li>
             {helmsmen.filter(([uid]) => uid !== build.captain.id).map(([uid, h]) => (
-              <li key={uid}><Avatar p={h.p} size={34} /><span><b>{h.p.name}</b><span className="lbl">at the helm {hours(h.ms)} · {h.prompts} prompts</span></span></li>
+              <li key={uid}><Avatar p={h.p} size={34} /><span><b>{h.p.name}</b><span className="lbl">at the helm {hours(h.ms)} · {h.prompts} prompts · {Math.round(pph(h.prompts, h.ms))} PPH</span></span></li>
             ))}
-            {helmTime.get(build.captain.id) && <li className="lbl">The Captain held the helm {hours(helmTime.get(build.captain.id)!.ms)} · {helmTime.get(build.captain.id)!.prompts} prompts</li>}
+            {helmTime.get(build.captain.id) && <li className="lbl">The Captain held the helm {hours(helmTime.get(build.captain.id)!.ms)} · {helmTime.get(build.captain.id)!.prompts} prompts · {Math.round(pph(helmTime.get(build.captain.id)!.prompts, helmTime.get(build.captain.id)!.ms))} PPH</li>}
             {doc.passengers.length > 0 && (
               <li className="vmap-pass"><span className="lbl">Passengers</span>{doc.passengers.map((p, i) => <span key={i} title={p.name}><Avatar p={p} size={26} /></span>)}</li>
             )}
@@ -315,7 +324,7 @@ export default function VoyageMap({ id }: { id: string }) {
             <b>Small crews, ambitious journeys.</b>
             <p className="note" style={{ margin: '4px 0 0' }}>Tugboat lets your team watch each other build with Claude, live, suggest the next prompt, and take the helm.</p>
           </div>
-          {me ? <Link className="btn pri" href={`/v/${build.id}?fork=1`}>⑂ Fork this Voyage</Link> : <Link className="btn pri" href={`/login?next=${encodeURIComponent(`/map/${build.id}`)}`}>Come aboard</Link>}
+          {me ? <Link className="btn pri" href={`/v/${build.id}?fork=1`}>⑂ Fork this Voyage <kbd>X</kbd></Link> : <Link className="btn pri" href={`/login?next=${encodeURIComponent(`/map/${build.id}`)}`} data-key="a">Come aboard <kbd>A</kbd></Link>}
         </section>
       )}
     </main>
@@ -354,7 +363,7 @@ function layout(doc: MapDoc) {
     if (i < 0) i = Math.max(0, ps.findIndex((p) => p.at > a.at) - 1);
     const p = pts[i] ?? pts[pts.length - 1];
     if (!p) return null;
-    const lines = a.link ? 0 : a.lines, size = [26, 32, 38, 44, 52, 60][Math.max(0, ['dinghy', 'sailboat', 'tug', 'ferry', 'cargo', 'liner'].indexOf(shipFor(lines || null).file))];
+    const lines = a.link ? 0 : a.lines, size = [44, 54, 64, 76, 90, 104][Math.max(0, ['dinghy', 'sailboat', 'tug', 'ferry', 'cargo', 'liner'].indexOf(shipFor(lines || null).file))];
     return { id: a.id, lines, size, x: p.x + 30 + (k % 3) * 10, y: p.y - 14 - (k % 2) * 8 };
   }).filter(Boolean) as { id: string; lines: number; size: number; x: number; y: number }[];
   const lastPt = pts[pts.length - 1];

@@ -161,3 +161,29 @@ grant execute on function public.recent_voyage_maps(int) to anon, authenticated;
 revoke all on function public.publish_voyage_map(uuid, uuid[], text) from anon;
 revoke all on function public.unpublish_voyage_map(uuid) from anon;
 grant execute on function public.publish_voyage_map(uuid, uuid[], text), public.unpublish_voyage_map(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Rate of travel: prompts per hour at the helm. For one Voyage, a whole Harbor, or one builder, over recent days.
+-- Runs as the person asking, so it only counts legs they're allowed to see.
+-- ---------------------------------------------------------------------------
+create or replace function public.rate_of_travel(p_build uuid default null, p_swarm uuid default null, p_user uuid default null, p_days int default 30)
+returns table (prompts bigint, helm_seconds double precision, last_hour bigint)
+language sql
+stable
+set search_path = public
+as $$
+  with legs as (
+    select s.id, s.started_at,
+      coalesce(s.ended_at, case when s.live then now() else greatest(s.updated_at, s.started_at) end) as ended
+    from public.sessions s left join public.builds b on b.id = s.build_id
+    where s.started_at > now() - make_interval(days => greatest(1, least(p_days, 3650)))
+      and (p_build is null or s.build_id = p_build)
+      and (p_swarm is null or b.swarm_id = p_swarm)
+      and (p_user is null or s.builder_id = p_user)
+  )
+  select
+    (select count(*) from public.prompts q where q.session_id in (select id from legs)),
+    (select coalesce(sum(extract(epoch from (ended - started_at))), 0)::double precision from legs),
+    (select count(*) from public.prompts q where q.session_id in (select id from legs) and q.created_at > now() - interval '1 hour');
+$$;
+grant execute on function public.rate_of_travel(uuid, uuid, uuid, int) to authenticated;

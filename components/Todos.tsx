@@ -54,11 +54,11 @@ export default function Todos({ buildId, todos, crew, canEdit, compact }: { buil
       {canEdit && (
         <form className="todo-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <input className="field" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Add a to-do (“@ben wire up the cron”)" />
-          <button className="btn">Add</button>
+          <button className="btn">Add <kbd>⏎</kbd></button>
         </form>
       )}
       {done.length > 0 && (
-        <button className="btn sm ghost" onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide' : 'Show'} {done.length} done</button>
+        <button className="btn sm ghost" onClick={() => setShowDone(!showDone)} data-key="'">{showDone ? 'Hide' : 'Show'} {done.length} done <kbd>&apos;</kbd></button>
       )}
       {showDone && (
         <ul className="todo-list done">

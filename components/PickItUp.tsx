@@ -80,15 +80,15 @@ export function PickItUp({ build, crew, prompts, artifacts, sessions, why = 'pac
           : 'Everything needed to work on it in your own Claude: the note on where it stands, the latest prompts, and the current files.'}
       </p>
       <div className="stabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')}>Claude app or claude.ai</button>
-        <button role="tab" aria-selected={tab === 'code'} onClick={() => setTab('code')}>Claude Code</button>
+        <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')} data-key="a">Claude app or claude.ai <kbd>A</kbd></button>
+        <button role="tab" aria-selected={tab === 'code'} onClick={() => setTab('code')} data-key="c">Claude Code <kbd>C</kbd></button>
       </div>
       {tab === 'app' ? (
         <>
           <p style={{ margin: 0 }}>Copy the starter pack, open a new chat in Claude, and paste it. Claude reads it and tells you where things stand.</p>
           <pre className="cmd pack">{pack.slice(0, 1800)}{pack.length > 1800 ? '\n…' : ''}</pre>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button className="btn pri" onClick={() => copy(pack, 'Copied. Paste it into a new Claude chat.')}>Copy starter pack</button>
+            <button className="btn pri" onClick={() => copy(pack, 'Copied. Paste it into a new Claude chat.')} data-key="Enter" autoFocus>Copy starter pack <kbd>⏎</kbd></button>
             <span className="lbl">{Math.round(pack.length / 1000)}k characters · {files.length} files</span>
           </div>
         </>
@@ -96,7 +96,7 @@ export function PickItUp({ build, crew, prompts, artifacts, sessions, why = 'pac
         <>
           <p style={{ margin: 0 }}>In your terminal, go to an empty folder and run this. It writes the current files there plus a <code className="mono">TUGBOAT_BRIEF.md</code>, then start Claude Code and say “read TUGBOAT_BRIEF.md”.</p>
           <pre className="cmd">{cmd}</pre>
-          <div><button className="btn pri" onClick={() => copy(cmd, 'Copied. Run it in an empty folder.')}>Copy command</button></div>
+          <div><button className="btn pri" onClick={() => copy(cmd, 'Copied. Run it in an empty folder.')} data-key="Enter" autoFocus>Copy command <kbd>⏎</kbd></button></div>
           <p className="note" style={{ margin: 0 }}>Haven’t connected Claude Code yet? Get the setup command on the Build page (3).</p>
         </>
       )}

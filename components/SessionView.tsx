@@ -120,7 +120,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
               {m.is_suggestion ? (
                 <div className="sl">
                   <span>{m.pinned && !m.used ? '📌 Pinned suggestion' : 'Suggested prompt'}</span>
-                  {m.used ? <span className="used">Used ✓</span> : canUse ? <button className="btn sm" onClick={() => use(m)}>Use prompt</button> : null}
+                  {m.used ? <span className="used">Used ✓</span> : canUse ? <button className="btn sm" onClick={() => use(m)} title="U uses the newest one">Use prompt <kbd>U</kbd></button> : null}
                   {pinBtn}
                 </div>
               ) : m.pinned ? <div className="sl"><span>📌 Pinned</span>{pinBtn}</div> : null}
@@ -153,7 +153,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
             }}
           />
-          <button className="btn" type="submit">Send</button>
+          <button className="btn" type="submit">Send <kbd>⏎</kbd></button>
         </div>
       </form>
     </aside>

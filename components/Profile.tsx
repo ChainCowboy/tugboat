@@ -6,7 +6,7 @@ import Artifacts from './Artifacts';
 import type { Artifact } from './data';
 import { ArtifactCard, type PublishedRow } from './Explore';
 import { PublishForm } from './Publish';
-import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
+import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
 
 type Prof = { id: string; display_name: string; handle: string; bio: string | null; website: string | null; avatar_url: string | null; created_at: string };
 type Stats = {
@@ -22,24 +22,32 @@ type SessionRow = { id: string; title: string; started_at: string; prompt_count:
 // ---------------------------------------------------------------------------
 type Badge = { id: string; name: string; how: string; icon: string; color: string; earned: (s: Stats) => boolean };
 const BADGES: Badge[] = [
-  { id: 'first-light', name: 'First Light', how: 'Launched your first artifact', icon: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6', color: 'var(--gold)', earned: (s) => s.published >= 1 },
-  { id: 'marquee', name: 'Marquee', how: 'An artifact with 3+ stars', icon: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z', color: 'var(--acc)', earned: (s) => s.top_artifact_stars >= 3 },
-  { id: 'headliner', name: 'Headliner', how: '25 stars in all', icon: 'M4 20h16M6 20V9l6-5 6 5v11M10 20v-6h4v6', color: 'var(--acc)', earned: (s) => s.stars_received >= 25 },
-  { id: 'wingman', name: 'Wingman', how: 'The helmsman used your suggestion', icon: 'M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z', color: 'var(--gold)', earned: (s) => s.assists_given >= 1 },
-  { id: 'playmaker', name: 'Playmaker', how: '10 suggestions used', icon: 'M5 12h14M13 6l6 6-6 6', color: 'var(--blue)', earned: (s) => s.assists_given >= 10 },
-  { id: 'good-ears', name: 'Good Ears', how: 'Used 5 teammates’ suggestions', icon: 'M3 12a9 9 0 0 1 18 0v4a2 2 0 0 1-2 2h-1v-6h3M3 12v4a2 2 0 0 0 2 2h1v-6H3', color: 'var(--blue)', earned: (s) => s.suggestions_used >= 5 },
-  { id: 'hot-streak', name: 'Hot Streak', how: 'Launched 5 days in a row', icon: 'M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z', color: 'var(--acc)', earned: (s) => s.longest_streak >= 5 },
-  { id: 'fast-hands', name: 'Fast Hands', how: 'Measured 90+ words per minute', icon: 'M13 2L4 14h7l-1 8 9-12h-7z', color: 'var(--gold)', earned: (s) => s.wpm_measured && (s.wpm ?? 0) >= 90 },
-  { id: 'regular', name: 'Regular', how: '10 legs', icon: 'M4 4h16v12H4zM8 20h8M12 16v4', color: 'var(--blue)', earned: (s) => s.sessions >= 10 },
-  { id: 'founder', name: 'Founder', how: 'Started a Harbor', icon: 'M12 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM5 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM6 20c0-3 3-5 6-5s6 2 6 5M1 19c0-2 2-4 4-4M23 19c0-2-2-4-4-4', color: 'var(--gold)', earned: (s) => s.swarms_founded >= 1 },
+  { id: 'first-light', name: 'First Light', how: 'Launched your first artifact', icon: 'M10 21l1-12h2l1 12z M9 9h6 M10.5 9V7h3v2 M12 7V5.5 M3.5 5.5l4.5 2.5 M20.5 5.5L16 8 M3.5 11.5L8 10.5 M20.5 11.5L16 10.5 M7 21h10', color: 'var(--gold)', earned: (s) => s.published >= 1 },
+  { id: 'marquee', name: 'Marquee', how: 'An artifact with 3+ stars', icon: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z M12 3v13.5 M3.3 9.3l8.7 4.2 M20.7 9.3L12 13.5', color: 'var(--acc)', earned: (s) => s.top_artifact_stars >= 3 },
+  { id: 'headliner', name: 'Headliner', how: '25 stars in all', icon: 'M8.5 6L9 3.5l1.6 1.3L12 2.8l1.4 2 1.6-1.3.5 2.5z M12 7.8a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z M12 11.2V21 M8 13.5h8 M5 16.5c1.4 2.8 4 4.5 7 4.5s5.6-1.7 7-4.5 M3.5 17.5l1.5-1 1 1.6 M20.5 17.5l-1.5-1-1 1.6', color: 'var(--acc)', earned: (s) => s.stars_received >= 25 },
+  { id: 'wingman', name: 'Wingman', how: 'The helmsman used your suggestion', icon: 'M10 2h4v3l2 3v12a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8l2-3z M10.5 11h3v6h-3z M9.5 11.5h1 M13.5 16.5h1', color: 'var(--gold)', earned: (s) => s.assists_given >= 1 },
+  { id: 'playmaker', name: 'Playmaker', how: '10 suggestions used', icon: 'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M12 2.5v19 M2.5 12h19 M5.3 5.3l13.4 13.4 M18.7 5.3L5.3 18.7 M12 10.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z', color: 'var(--blue)', earned: (s) => s.assists_given >= 10 },
+  { id: 'good-ears', name: 'Good Ears', how: 'Used 5 teammates’ suggestions', icon: 'M7.5 15V9a4.5 4.5 0 0 1 9 0v6l1.5 2h-12z M10.5 4.6V3h3v1.6 M12 17v2.5 M10.5 20.5h3 M4 8c-1 1.2-1 3 0 4.2 M20 8c1 1.2 1 3 0 4.2', color: 'var(--blue)', earned: (s) => s.suggestions_used >= 5 },
+  { id: 'hot-streak', name: 'Hot Streak', how: 'Launched 5 days in a row', icon: 'M10 3h4 M9 5h6 M8.5 5h7v13h-7z M8 18h8 M12 8.5c1.6 2 1.6 3.6 0 5.2-1.6-1.6-1.6-3.2 0-5.2z M10 21h4 M8.5 8h7', color: 'var(--acc)', earned: (s) => s.longest_streak >= 5 },
+  { id: 'fast-hands', name: 'Fast Hands', how: 'Measured 90+ words per minute', icon: 'M4 12c0-3.5 5-3.5 8 0s8 3.5 8 0-5-3.5-8 0-8 3.5-8 0z M2 7.5L4.5 10 M22 16.5L19.5 14', color: 'var(--gold)', earned: (s) => s.wpm_measured && (s.wpm ?? 0) >= 90 },
+  { id: 'regular', name: 'Regular', how: '10 legs', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 6.5l2 5.5-2 5.5-2-5.5z M12 1.5v2 M12 20.5v2 M1.5 12h2 M20.5 12h2', color: 'var(--blue)', earned: (s) => s.sessions >= 10 },
+  { id: 'founder', name: 'Founder', how: 'Started a Harbor', icon: 'M3 16h18 M5 16v-3h14v3 M8 13V8.5 M16 13V8.5 M6.5 8.5h3 M14.5 8.5h3 M12 13V4 M12 4l4 1.5-4 1.5 M2.5 20c2 0 2-1.2 4-1.2s2 1.2 4 1.2 2-1.2 4-1.2 2 1.2 4 1.2 2-1.2 3-1.2', color: 'var(--gold)', earned: (s) => s.swarms_founded >= 1 },
 ];
 
+// Each achievement is a signal pennant on a brass rod, with its own piece of ship's gear stitched on:
+// a lighthouse, a nautical star, a crowned anchor, a message in a bottle, the wheel, the bell, a lantern, a knot,
+// a compass, a pier. Not yet earned: an empty pennant, outlined.
 function Medal({ b, on }: { b: Badge; on: boolean }) {
   return (
     <div className={`medal ${on ? 'on' : ''}`} title={`${b.name}: ${b.how}${on ? '' : ' (not yet)'}`}>
-      <span className="medal-ring" style={{ ['--c' as string]: b.color }}>
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={b.icon} /></svg>
-      </span>
+      <svg className="medal-flag" viewBox="0 0 64 84" aria-hidden="true" style={{ ['--c' as string]: b.color }}>
+        <rect x="5" y="4" width="54" height="5" rx="2.5" className="mf-rod" />
+        <circle cx="5" cy="6.5" r="3.5" className="mf-rod" /><circle cx="59" cy="6.5" r="3.5" className="mf-rod" />
+        <path d="M18 9v4 M46 9v4" className="mf-cord" />
+        <path d="M10 12H54V72L32 61L10 72Z" className="mf-cloth" />
+        <path d="M14.5 16.5H49.5V64.5L32 55.8L14.5 64.5Z" className="mf-stitch" />
+        <g transform="translate(18.8 21) scale(1.1)"><path d={b.icon} className="mf-icon" /></g>
+      </svg>
       <span className="medal-name">{b.name}</span>
     </div>
   );
@@ -143,6 +151,7 @@ export default function Profile({ handle }: { handle: string }) {
     const x = arts.find((y) => y.id === a.id);
     modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={x?.sessions.visibility === 'private'} />);
   };
+  const rate = useRate({ user: prof?.id ?? null, days: 3650 });
   useKeys({ f: toggleFollow, e: () => isMe && edit(), a: () => setTab((t) => (t === 'all' ? 'published' : 'all')) }, [following, prof, isMe]);
 
   if (!configured) return <NotConfigured />;
@@ -160,10 +169,11 @@ export default function Profile({ handle }: { handle: string }) {
         {isMe ? <button className="btn" style={{ width: '100%', justifyContent: 'center' }} onClick={edit}>Edit profile <kbd>E</kbd></button>
           : <button className={`btn ${following ? '' : 'pri'}`} style={{ width: '100%', justifyContent: 'center' }} onClick={toggleFollow}>{following ? 'Following' : 'Follow'} <kbd>F</kbd></button>}
         {prof.bio && <p className="prof-bio">{prof.bio}</p>}
+        {rate && rate.prompts > 0 && <Rate value={rate.avg} label="at the helm" />}
         <div className="lbl">
-          <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="followers" />)}><b className="mono">{stats?.followers ?? 0}</b> followers</button>
+          <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="followers" />)} data-key="r"><b className="mono">{stats?.followers ?? 0}</b> followers <kbd>R</kbd></button>
           {' · '}
-          <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="following" />)}><b className="mono">{stats?.following ?? 0}</b> following</button>
+          <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="following" />)} data-key="g"><b className="mono">{stats?.following ?? 0}</b> following <kbd>G</kbd></button>
         </div>
         {prof.website && <a className="rt-link" href={prof.website} target="_blank" rel="noopener noreferrer">{prof.website.replace(/^https:\/\//, '')}</a>}
 
@@ -188,13 +198,13 @@ export default function Profile({ handle }: { handle: string }) {
         <div className="band-row">
           <h2 className="band-h">Artifacts</h2>
           <div className="stabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Launched {pubs.length}</button>
+            <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Launched {pubs.length} <kbd>A</kbd></button>
             <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>Everything Claude made {arts.length} <kbd>A</kbd></button>
           </div>
         </div>
         {tab === 'published' ? (
           pubs.length ? <div className="art-grid">{pubs.map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div>
-            : <p className="note">{isMe ? <>Nothing launched yet. Open <button className="btn sm" onClick={() => setTab('all')}>Everything Claude made</button>, pick a file and press Launch.</> : 'Nothing published yet.'}</p>
+            : <p className="note">{isMe ? <>Nothing launched yet. Open <button className="btn sm" onClick={() => setTab('all')}>Everything Claude made <kbd>A</kbd></button>, pick a file and press Launch.</> : 'Nothing published yet.'}</p>
         ) : (
           <div className="prof-arts">
             <Artifacts
@@ -246,7 +256,7 @@ function EditProfile({ prof, done }: { prof: Prof; done: () => void }) {
       <label>Handle<input className="field" autoFocus maxLength={24} value={handle} onChange={(e) => setHandle(e.target.value)} /></label>
       <label>Bio <span className="note">up to 200 characters</span><input className="field" maxLength={200} value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Builds fun things with Claude." /></label>
       <label>Website <span className="note">optional, https</span><input className="field" maxLength={200} value={site} onChange={(e) => setSite(e.target.value)} /></label>
-      <div><button className="btn pri">Save</button></div>
+      <div><button className="btn pri">Save <kbd>⏎</kbd></button></div>
     </form>
   );
 }

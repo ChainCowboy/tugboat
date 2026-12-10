@@ -53,7 +53,7 @@ export function PublishForm({ file, sessionId, defaultPrivate }: { file?: Artifa
       <label>What is it? <span className="note">optional</span><input className="field" maxLength={500} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="A countdown timer for our standups" /></label>
       <label className="opt"><input type="checkbox" checked={priv} onChange={(e) => setPriv(e.target.checked)} /><span>Only people invited to this session can see it</span></label>
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn pri" disabled={busy}>{busy ? 'Launching…' : 'Launch'}</button>
+        <button className="btn pri" disabled={busy}>{busy ? 'Launching…' : 'Launch'} <kbd>⏎</kbd></button>
         <button type="button" className="btn" onClick={() => modal(null)}>Cancel <kbd>Esc</kbd></button>
       </div>
     </form>

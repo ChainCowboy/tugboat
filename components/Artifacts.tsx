@@ -125,7 +125,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
       <div className="alist" role="listbox" aria-label="Files">
         {items.map((a) => (
           <button key={a.id} role="option" aria-selected={a.id === cur?.id} onClick={() => setSel(a.id)}>
-            <span className="arow"><Ship a={a} size={44} /><span className={`path ${isFresh(a.id) ? 'fresh' : ''}`}>{artName(a)}</span></span>
+            <span className="arow"><Ship a={a} size={112} /><span className={`path ${isFresh(a.id) ? 'fresh' : ''}`}>{artName(a)}</span></span>
             {sub && <span className="lbl asub">{sub(a)}</span>}
             {flagged?.(a) && <span className="lbl aflag">⚑ {flagged(a)}</span>}
             <span className="lbl">{a.edits > 1 ? `${a.edits} edits` : 'new'} · {ago(a.updated_at)}{a.last_prompt_n ? ` · after #${String(a.last_prompt_n).padStart(2, '0')}` : ''}</span>
@@ -147,7 +147,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
               {isHtml && (
                 <button className="btn sm" onClick={() => setPreview((v) => !v)}>{preview ? 'Show code' : kind === 'md' ? 'Show formatted' : 'Show page'} <kbd>P</kbd></button>
               )}
-              {onFlag && <button className="btn sm" onClick={() => onFlag(cur)}>{flagged?.(cur) ? 'Clear flag' : '⚑ Flag'}</button>}
+              {onFlag && <button className="btn sm" onClick={() => onFlag(cur)} data-key="q">{flagged?.(cur) ? 'Clear flag' : '⚑ Flag'} <kbd>Q</kbd></button>}
               {onPublish && <button className="btn sm pri" onClick={() => onPublish(cur)}>Launch <kbd>L</kbd></button>}
             </span>
           </div>
@@ -158,7 +158,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
               <h2>{artName(cur)}</h2>
               <p>Made in the Claude app. Its contents live on claude.ai, so open it there to see it in full.
                 If it isn’t shared yet, only its maker can open it.</p>
-              <a className="btn pri" href={cur.link} target="_blank" rel="noopener noreferrer">Open on claude.ai ↗</a>
+              <a className="btn pri" href={cur.link} target="_blank" rel="noopener noreferrer" data-key="Enter">Open on claude.ai ↗ <kbd>⏎</kbd></a>
               <span className="lbl">{ago(cur.updated_at)}{cur.last_prompt_n ? ` · after #${String(cur.last_prompt_n).padStart(2, '0')}` : ''}</span>
             </div>
           ) : preview && kind === 'html' ? (
