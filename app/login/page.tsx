@@ -1,5 +1,6 @@
 'use client';
 
+import PixelHeadline from '@/components/PixelHeadline';
 import { useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import { Brand } from '@/components/Shell';
@@ -40,7 +41,7 @@ export default function Login() {
     <main className="empty" style={{ minHeight: '100vh' }}>
       <span className="flourish">Welcome aboard</span>
       <div className="brand" style={{ fontSize: 'clamp(40px, 8vw, 72px)', gap: 16 }}><Brand />Tugboat</div>
-      <p className="hero-h" style={{ fontSize: 'clamp(24px, 3.4vw, 34px)', margin: 0 }}>Small boats move <em>big ships.</em></p>
+      <PixelHeadline as="p" lines={[[{ text: 'Small crews, ' }, { text: 'ambitious voyages.', accent: true }]]} size={14} className="login-tag" />
       <p style={{ maxWidth: 460, margin: 0 }}>Watch your teammates build with Claude, live. Climb aboard as a Passenger, suggest the next prompt, or join the crew and take the helm.</p>
       <button className="btn pri" onClick={go} disabled={busy} data-key="g">{busy ? 'One moment…' : 'Sign in with Google'} <kbd>G</kbd></button>
       <span className="lbl">or, with any email</span>

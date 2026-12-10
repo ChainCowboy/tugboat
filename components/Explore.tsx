@@ -3,6 +3,9 @@
  * Explore: live streams as a centered, swipeable carousel. ← → browse, Enter drops you into the stream.
  * Below: top Captains, launched artifacts (popular or recent), and the leaderboard.
  */
+import PixelHeadline from './PixelHeadline';
+import { DriftingSky, HeroScene } from './HeroScene';
+import { TAGLINE } from './tagline';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -155,16 +158,17 @@ export default function Explore() {
   return (
     <main className="explore">
       <section className="hero">
+        <DriftingSky />
         <div>
           <p className="kicker">{list.length ? <><span className="live" /> {list.length} {list.length === 1 ? 'Voyage' : 'Voyages'} out on the water</> : 'The harbor is quiet'}</p>
-          <h1 className="hero-h">Small boats move <em>big ships.</em></h1>
+          <PixelHeadline lines={TAGLINE} />
           <p className="hero-sub">Watch your teammates build with Claude, live. Climb aboard as a Passenger, suggest the next prompt, or join the crew and take the helm.</p>
           <div className="hero-actions">
             {list.length > 0 && <button className="btn pri" onClick={() => router.push(href(list[idx]))}>Watch <kbd>Enter</kbd></button>}
             <Link className="btn" href="/build">New Voyage <kbd>3</kbd></Link>
           </div>
         </div>
-        <div className="hero-art" role="img" aria-label="A tugboat towing a container ship" />
+        <HeroScene />
       </section>
       <section className="carousel" aria-label="Who’s on deck">
         {!live ? <div className="empty"><p>Tuning in…</p></div> : list.length === 0 ? (
