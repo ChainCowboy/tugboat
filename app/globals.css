@@ -1120,3 +1120,14 @@ button.medal:hover, button.medal:focus-visible { background: var(--s2); outline:
   mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent), linear-gradient(transparent, #000 18%, #000 85%, transparent); mask-composite: intersect; }
 .vmap-sea { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important;
   -webkit-mask-image: radial-gradient(130% 120% at 50% 50%, #000 62%, transparent 82%); mask-image: radial-gradient(130% 120% at 50% 50%, #000 62%, transparent 82%); }
+
+/* Each kind of section flies its own signal flag */
+.band-h[data-flag="builders"]::before { background-image: url(/art/flags/builders.svg); }
+.band-h[data-flag="assists"]::before { background-image: url(/art/flags/assists.svg); }
+.band-h[data-flag="live"]::before { background-image: url(/art/flags/live.svg); }
+.band-h[data-flag="vessels"]::before { background-image: url(/art/flags/vessels.svg); }
+.band-h[data-flag="maps"]::before { background-image: url(/art/flags/maps.svg); }
+.band-h[data-flag="crew"]::before { background-image: url(/art/flags/crew.svg); }
+.band-h[data-flag="follow"]::before { background-image: url(/art/flags/follow.svg); }
+.band-h[data-flag="log"]::before { background-image: url(/art/flags/log.svg); }
+.band-h[data-flag="voyages"]::before { background-image: url(/art/flags/voyages.svg); }

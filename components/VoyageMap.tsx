@@ -292,7 +292,7 @@ export default function VoyageMap({ id }: { id: string }) {
 
       <div className="vmap-cols">
         <section>
-          <h2 className="band-h">The log</h2>
+          <h2 className="band-h" data-flag="log">The log</h2>
           <dl className="vmap-log">
             <div className="wide"><dt>Rate of travel</dt><dd><Rate value={pph(prompts.length, [...helmTime.values()].reduce((x, h) => x + h.ms, 0))} label="prompts per hour at the helm" /></dd></div>
             <div><dt>Time at sea</dt><dd>{hours(new Date(last).getTime() - new Date(first).getTime())}</dd></div>
@@ -306,7 +306,7 @@ export default function VoyageMap({ id }: { id: string }) {
           </dl>
         </section>
         <section>
-          <h2 className="band-h">The crew</h2>
+          <h2 className="band-h" data-flag="crew">The crew</h2>
           <ul className="vmap-crew">
             <li><Avatar p={build.captain} size={34} /><span><b>{build.captain.name}</b><span className="lbl">Captain</span></span></li>
             {helmsmen.filter(([uid]) => uid !== build.captain.id).map(([uid, h]) => (
@@ -329,7 +329,7 @@ export default function VoyageMap({ id }: { id: string }) {
       </div>
 
       <section className="band" style={{ padding: 0 }}>
-        <h2 className="band-h">Vessels built on this Voyage</h2>
+        <h2 className="band-h" data-flag="vessels">Vessels built on this Voyage</h2>
         {doc.launched.length === 0 && doc.artifacts.length === 0 && <p className="note">No Vessels yet.</p>}
         <div className="vmap-fleet">
           {doc.launched.map((l) => (

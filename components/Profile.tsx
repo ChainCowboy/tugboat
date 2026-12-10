@@ -238,7 +238,7 @@ export default function Profile({ handle }: { handle: string }) {
 
         <VesselHighlight ready={pubs.length} />
         <div className="band-row" id="vessels">
-          <h2 className="band-h">Vessels</h2>
+          <h2 className="band-h" data-flag="vessels">Vessels</h2>
           <div className="stabs" role="tablist">
             <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Launched - {pubs.length} <kbd>A</kbd></button>
             <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>Everything Claude made - {arts.length} <kbd>A</kbd></button>
@@ -262,7 +262,7 @@ export default function Profile({ handle }: { handle: string }) {
 
         <Calendar days={days} />
 
-        <h2 className="band-h">Recent legs</h2>
+        <h2 className="band-h" data-flag="voyages">Recent legs</h2>
         <ol className="timeline">
           {sessions.map((s) => (
             <li key={s.id}>

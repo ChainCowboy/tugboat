@@ -138,7 +138,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
         hands={members.map((m) => ({ id: m.user_id, owner: m.role === 'owner', live: live.some((l) => l.builder_id === m.user_id) }))}
         voyages={fleet.map((b) => ({ ...b, onDeck: live.filter((l) => l.build_id === b.id).length }))} />
 
-      <h2 className="band-h">On deck now</h2>
+      <h2 className="band-h" data-flag="live">On deck now</h2>
       {live.length === 0 ? <p className="note">Nobody in {sw.name} is on deck.</p> : (
         <ol className="timeline">
           {live.map((l, k) => (
@@ -155,14 +155,14 @@ export default function SwarmPage({ slug }: { slug: string }) {
 
       <section className="boards">
         <div className="board">
-          <h2 className="band-h">Builders</h2>
+          <h2 className="band-h" data-flag="builders">Builders</h2>
           {builders.length ? (
             <table><thead><tr><th>#</th><th>Builder</th><th className="n">★</th><th className="n">Launched</th></tr></thead>
               <tbody>{builders.map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`}>{r.display_name}</Link></td><td className="n">{r.stars}</td><td className="n">{r.published}</td></tr>)}</tbody></table>
           ) : <p className="note">No rankings yet.</p>}
         </div>
         <div className="board">
-          <h2 className="band-h">Assists</h2>
+          <h2 className="band-h" data-flag="assists">Assists</h2>
           {assisters.length ? (
             <table><thead><tr><th>#</th><th>Viewer</th><th className="n">Assists</th><th className="n">Points</th></tr></thead>
               <tbody>{assisters.map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`}>{r.display_name}</Link></td><td className="n">{r.assists}</td><td className="n">{r.points}</td></tr>)}</tbody></table>

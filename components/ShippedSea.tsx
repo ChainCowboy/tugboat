@@ -18,7 +18,7 @@ export default function ShippedSea({ arts, who, title = 'Just shipped', blurb }:
   return (
     <section className="band">
       <div className="band-row">
-        <h2 className="band-h">{title}</h2>
+        <h2 className="band-h" data-flag="vessels">{title}</h2>
         <span className="lbl">{blurb ?? <>Every ship is a Vessel someone launched. The bigger the artifact, the bigger the ship. <kbd>Tab</kbd> to sail through, <kbd>⏎</kbd> to visit the builder’s Vessels.</>}</span>
       </div>
       <div className="sea" role="list" aria-label="Recently launched Vessels">

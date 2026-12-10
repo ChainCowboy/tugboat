@@ -196,7 +196,7 @@ export default function Explore() {
 
       {follows.length > 0 && (
         <section className="band">
-          <h2 className="band-h">Builders you follow</h2>
+          <h2 className="band-h" data-flag="follow">Builders you follow</h2>
           <div className="faces">
             {[...follows].sort((x, y) => Number(list.some((s) => s.builder_id === y)) - Number(list.some((s) => s.builder_id === x))).map((uid) => {
               const s = list.find((x) => x.builder_id === uid);
@@ -214,7 +214,7 @@ export default function Explore() {
       )}
 
       <section className="band">
-        <h2 className="band-h">Voyages you can watch</h2>
+        <h2 className="band-h" data-flag="voyages">Voyages you can watch</h2>
         {builds && builds.length === 0 && <p className="note">No Voyages yet. Start a New Voyage from Build (3) and your crew can come aboard and build it with you.</p>}
         <div className="art-grid">
           {(builds ?? []).map((b) => {
@@ -232,7 +232,7 @@ export default function Explore() {
       </section>
 
       <section className="band">
-        <h2 className="band-h">Top Builders</h2>
+        <h2 className="band-h" data-flag="builders">Top Builders</h2>
         {builders && builders.length === 0 && <p className="note">Nothing launched yet. The first one gets the marquee.</p>}
         <div className="faces">
           {(builders ?? []).slice(0, 10).map((b, k) => (
@@ -247,7 +247,7 @@ export default function Explore() {
 
       {maps.length > 0 && (
         <section className="band">
-          <h2 className="band-h">Voyage Maps</h2>
+          <h2 className="band-h" data-flag="maps">Voyage Maps</h2>
           <p className="note" style={{ margin: '-8px 0 0' }}>How other crews built it: every prompt, every hand on the helm.</p>
           <div className="vmap-fleet">
             {maps.map((m) => (
@@ -262,7 +262,7 @@ export default function Explore() {
 
       <section className="band">
         <div className="band-row">
-          <h2 className="band-h">Launched Vessels</h2>
+          <h2 className="band-h" data-flag="vessels">Launched Vessels</h2>
           <div className="stabs" role="tablist">
             <button role="tab" aria-selected={sort === 'popular'} onClick={() => setSort('popular')}>Popular <kbd>P</kbd></button>
             <button role="tab" aria-selected={sort === 'recent'} onClick={() => setSort('recent')}>Recent <kbd>R</kbd></button>
@@ -276,7 +276,7 @@ export default function Explore() {
 
       <section className="band boards">
         <div className="board">
-          <h2 className="band-h">Builders</h2>
+          <h2 className="band-h" data-flag="builders">Builders</h2>
           <p>Ranked by stars on what they launch. Stars only count from people who watched it being built.</p>
           {builders?.length ? (
             <table><thead><tr><th>#</th><th>Builder</th><th className="n">★</th><th className="n">Launched</th></tr></thead>
@@ -284,7 +284,7 @@ export default function Explore() {
           ) : <p className="note">No rankings yet.</p>}
         </div>
         <div className="board">
-          <h2 className="band-h">Assists</h2>
+          <h2 className="band-h" data-flag="assists">Assists</h2>
           <p>Counted when whoever’s at the helm uses your suggestion: 1 point, 3 if that leg launches something afterward.</p>
           {assisters?.length ? (
             <table><thead><tr><th>#</th><th>Viewer</th><th className="n">Assists</th><th className="n">Points</th></tr></thead>
