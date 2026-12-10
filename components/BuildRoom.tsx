@@ -1,6 +1,6 @@
 'use client';
 /**
- * A Vessel: one project, its crew and everyone aboard watching. Faces light up when they're here, the Captain
+ * A Voyage: one project, its crew and everyone aboard watching. Faces light up when they're here, the Captain
  * is marked, everyone on deck lands in one feed, and you see each of them typing or Claude working for them.
  */
 import Link from 'next/link';
@@ -49,7 +49,7 @@ function Lane({ s, who, tone, mine, prompts }: { s: Session; who: Person; tone: 
 
 function GoLiveHere({ build, chapter, done }: { build: Build; chapter: number; done: () => void }) {
   const { toast, modal } = useUI();
-  const [title, setTitle] = useState(`${build.title}: voyage ${chapter}`);
+  const [title, setTitle] = useState(`${build.title}: leg ${chapter}`);
   const go = async () => {
     const { error } = await sb().rpc('go_live', { p_title: title.trim() || build.title, p_build: build.id });
     if (error) return toast(/helm/.test(error.message) ? error.message : 'Couldn’t take the helm');
@@ -61,7 +61,7 @@ function GoLiveHere({ build, chapter, done }: { build: Build; chapter: number; d
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); go(); }}>
       <h3 style={{ margin: 0 }}>Take the helm: {build.title}</h3>
-      <p className="note" style={{ margin: 0 }}>Your prompts and Claude’s replies become this Vessel’s feed. The crew watches and suggests; pass the helm (H) when someone else should steer. Stop streaming here (E) or from the tug menu (⌃⌥L).</p>
+      <p className="note" style={{ margin: 0 }}>Your prompts and Claude’s replies become this Voyage’s feed. The crew watches and suggests; pass the helm (H) when someone else should steer. Stop streaming here (E) or from the tug menu (⌃⌥L).</p>
       <label>What are you working on?<input className="field" autoFocus maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <div><button className="btn pri">Take the helm <kbd>Enter</kbd></button></div>
     </form>
@@ -145,11 +145,11 @@ function ForkForm({ build, onDone }: { build: Build; onDone: (id: string, next: 
     const { data, error } = await sb().rpc('fork_build', { p_build: build.id, p_title: title.trim() || build.title, p_visibility: vis });
     if (error || !data) { setBusy(false); return toast(error?.message ?? 'Could not fork it'); }
     const nid = data as string;
-    // Straight to the helm of your new Vessel if your Mac is connected; otherwise, the steps to get there.
+    // Straight to the helm of your new Voyage if your Mac is connected; otherwise, the steps to get there.
     const { count } = await sb().from('builder_keys').select('id', { count: 'exact', head: true }).is('revoked_at', null);
     let live = false;
     if (count) {
-      const { error: le } = await sb().rpc('go_live', { p_title: `${title.trim() || build.title}: voyage 1`, p_build: nid });
+      const { error: le } = await sb().rpc('go_live', { p_title: `${title.trim() || build.title}: leg 1`, p_build: nid });
       live = !le;
     }
     setBusy(false);
@@ -159,7 +159,7 @@ function ForkForm({ build, onDone }: { build: Build; onDone: (id: string, next: 
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); go(); }}>
       <h3 style={{ margin: 0 }}>⑂ Fork {build.title}</h3>
-      <p className="note" style={{ margin: 0 }}>Build your own version: a sister ship in your Fleet that starts with this Vessel’s note and latest files. Your work goes there; this one stays as it is, and shows it has a fork.</p>
+      <p className="note" style={{ margin: 0 }}>Build your own version: a sister ship in your Fleet that starts with this Voyage’s note and latest files. Your work goes there; this one stays as it is, and shows it has a fork.</p>
       <label>Name it<input className="field" autoFocus maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       {build.visibility === 'public' ? (
         <fieldset className="chips">
@@ -299,7 +299,7 @@ export default function BuildRoom({ id }: { id: string }) {
     })();
   }, [build?.id, build?.forked_from]); // eslint-disable-line react-hooks/exhaustive-deps
   const fork = () => build && modal(<ForkForm build={build} onDone={(nid, next) => router.push(`/v/${nid}?catchup=${next}`)} />);
-  // Just forked: hand over the catch-up pack once the new Vessel opens.
+  // Just forked: hand over the catch-up pack once the new Voyage opens.
   useEffect(() => {
     if (!loaded || !build || typeof window === 'undefined') return;
     const next = new URLSearchParams(window.location.search).get('catchup');
@@ -307,8 +307,26 @@ export default function BuildRoom({ id }: { id: string }) {
       catchUp(next);
       window.history.replaceState(null, '', `/v/${id}`);
     }
+    // Came from a Voyage Map's "Fork this Voyage".
+    if (new URLSearchParams(window.location.search).get('fork') === '1') {
+      window.history.replaceState(null, '', `/v/${id}`);
+      fork();
+    }
   }, [loaded, build?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const stopStreaming = useStopStreaming();
+  const stopStreamingRaw = useStopStreaming();
+  // When the Captain comes off the helm, the Voyage Map is waiting as a draft: offer to review and publish it.
+  const stopStreaming = (sid: string) => stopStreamingRaw(sid, () => {
+    if (build && me && build.created_by === me.id) modal(
+      <>
+        <h3>Your Voyage Map is drafted</h3>
+        <p className="note" style={{ margin: 0 }}>A chart of this Voyage, prompt by prompt, with the crew, the log and the Vessels. Nothing leaves your team until you publish it, and you can leave any prompt off first.</p>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Link className="btn pri" href={`/map/${id}`} onClick={() => modal(null)}>Review the map</Link>
+          <button className="btn" onClick={() => modal(null)}>Later</button>
+        </div>
+      </>,
+    );
+  });
   const goLive = () => {
     if (!build) return;
     if (myLive) return toast('You’re already at the helm');
@@ -363,7 +381,7 @@ export default function BuildRoom({ id }: { id: string }) {
 
   if (!configured) return <NotConfigured />;
   if (!loaded) return <div className="wrap"><section className="stage"><div className="empty"><p>Opening the room…</p></div></section></div>;
-  if (!build) return <div className="wrap"><section className="stage"><div className="empty"><h2>This Vessel isn&apos;t in view</h2><p>It may be private to a crew you&apos;re not part of.</p></div></section></div>;
+  if (!build) return <div className="wrap"><section className="stage"><div className="empty"><h2>This Voyage isn&apos;t in view</h2><p>It may be private to a crew you&apos;re not part of.</p></div></section></div>;
 
   const hereIds = new Set(here.map((h) => h.user_id));
   const liveIds = new Set(live.map((s) => s.builder_id));
@@ -377,9 +395,9 @@ export default function BuildRoom({ id }: { id: string }) {
         <div className="room-head">
           <div style={{ flex: 1, minWidth: 240 }}>
             <span className="kicker">
-              {atHelm ? <><span className="live" /> {atHelm.builder_id === me?.id ? 'You’re at the helm' : `${people(atHelm.builder_id).name} at the helm`}</> : `Vessel · last out ${ago(build.updated_at)}`}
+              {atHelm ? <><span className="live" /> {atHelm.builder_id === me?.id ? 'You’re at the helm' : `${people(atHelm.builder_id).name} at the helm`}</> : `Voyage · last out ${ago(build.updated_at)}`}
               <span className="pill">{build.visibility === 'private' ? 'Private' : 'Public'}</span>
-              {forks.count > 0 && <span className="pill" title="Sister ships forked from this Vessel">⑂ {forks.count} fork{forks.count === 1 ? '' : 's'}</span>}
+              {forks.count > 0 && <span className="pill" title="Sister ships forked from this Voyage">⑂ {forks.count} fork{forks.count === 1 ? '' : 's'}</span>}
               {build.status === 'done' && <span className="pill">Done</span>}
             </span>
             <h1>{build.title}</h1>
@@ -395,13 +413,14 @@ export default function BuildRoom({ id }: { id: string }) {
                 <MusicSwitch userId={myLive.builder_id} playing={myLive.now_playing ? `${myLive.now_playing.name} · ${myLive.now_playing.artist}` : null} />
               </>
             ) : atHelm || (heldFor && heldFor !== me?.id) ? null
-              : isCrew ? <button className="btn pri" onClick={goLive} title="Stream your Claude into this Vessel">⚓ Take the helm <kbd>G</kbd></button>
+              : isCrew ? <button className="btn pri" onClick={goLive} title="Stream your Claude into this Voyage">⚓ Take the helm <kbd>G</kbd></button>
               : null}
             {!isCrew && <button className={`btn ${atHelm ? '' : 'pri'}`} onClick={join}>Join the crew <kbd>J</kbd></button>}
             <button className={`btn ${isSpotter ? 'on' : ''}`} onClick={toggleSpotter} aria-pressed={isSpotter}>{isSpotter ? '🔭 Spotting' : '🔭 Spotter seat'} <kbd>O</kbd></button>
             {canSpot && <button className="btn" onClick={nudge}>⚑ Nudge <kbd>Y</kbd></button>}
             <button className="btn" onClick={fork} title="Build your own version: a sister ship in your Fleet">⑂ Fork it <kbd>X</kbd></button>
             <Link className="btn" href={`/v/${id}/replay`}>Replay <kbd>R</kbd></Link>
+            <Link className="btn" href={`/map/${id}`} title="The shareable chart of this Voyage">🗺 Voyage Map</Link>
             <button className="btn" onClick={copyLink}>Copy link</button>
           </div>
         </div>
@@ -450,7 +469,7 @@ export default function BuildRoom({ id }: { id: string }) {
               <button role="tab" aria-selected={tab === 'arts'} onClick={() => setTab('arts')}>Artifacts {files.length} <kbd>A</kbd></button>
               <button role="tab" aria-selected={tab === 'note'} onClick={() => setTab('note')}>Log {todos.filter((t) => !t.done).length ? `· ${todos.filter((t) => !t.done).length} to do` : ''} <kbd>W</kbd></button>
             </div>
-            <span className="lbl">{sessions.length} {sessions.length === 1 ? 'voyage' : 'voyages'} · {crew.length} crew</span>
+            <span className="lbl">{sessions.length} {sessions.length === 1 ? 'leg' : 'legs'} · {crew.length} crew</span>
           </div>
           {live.some((s) => prompts.some((p) => p.session_id === s.id && p.status === 'working')) && <div className="run" />}
 
@@ -508,7 +527,7 @@ export default function BuildRoom({ id }: { id: string }) {
               sub={(a) => people(bySession.get(a.session_id)?.builder_id).name}
               onPublish={isCrew ? (a) => modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={build.visibility === 'private'} />) : undefined}
               onPublishLink={isCrew ? () => modal(<PublishForm sessionId={myLive?.id ?? null} defaultPrivate={build.visibility === 'private'} />) : undefined}
-              empty="Files Claude writes on any voyage of this Vessel show up here."
+              empty="Files Claude writes on any leg of this Voyage show up here."
               onFlag={canSpot ? flagFile : undefined}
               flagged={(a) => { const f = openFlags.find((x) => x.artifact_id === a.id); return f ? (f.note || 'look here') : null; }}
             />

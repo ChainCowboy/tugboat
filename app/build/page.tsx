@@ -137,7 +137,7 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
   );
 }
 
-/** Your Fleet: every Vessel you captain or crew, newest first. */
+/** Your Fleet: every Voyage you captain or crew, newest first. */
 function FleetList() {
   const me = useMe();
   const [rows, setRows] = useState<{ role: string; builds: { id: string; title: string; visibility: string; updated_at: string; status: string } | null }[] | null>(null);
@@ -206,7 +206,7 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
       const { data, error } = await sb().rpc('create_build', {
         p_title: title, p_visibility: vis, p_swarm: vis === 'private' ? swarm?.id ?? null : null, p_members: vis === 'private' ? invited.map((x) => x.id) : [],
       });
-      if (error || !data) { setBusy(false); return toast('Couldn’t start the Vessel'); }
+      if (error || !data) { setBusy(false); return toast('Couldn’t start the Voyage'); }
       buildId = data as string;
     }
     const { data, error } = await sb().rpc('go_live', { p_title: title, p_build: buildId });
@@ -221,9 +221,9 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
       <form className="form" onSubmit={submit}>
         {mine.length > 0 && (
           <fieldset>
-            <legend>Take the helm of one of your Vessels, or start a New Vessel</legend>
+            <legend>Take the helm of one of your Voyages, or start a New Voyage</legend>
             <div className="chips">
-              <button type="button" className="chip" aria-pressed={!pick} onClick={() => setPick(null)}>+ New Vessel</button>
+              <button type="button" className="chip" aria-pressed={!pick} onClick={() => setPick(null)}>+ New Voyage</button>
               {mine.map((b) => <button type="button" key={b.id} className="chip" aria-pressed={pick?.id === b.id} onClick={() => setPick(b)}>{b.title}{b.visibility === 'private' ? ' · private' : ''}</button>)}
             </div>
           </fieldset>
@@ -232,14 +232,14 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
           <input className="field" name="title" required maxLength={120} key={pick?.id ?? 'new'} defaultValue={pick ? '' : undefined} placeholder={pick ? 'Adding a snooze button' : 'A Slack bot that summarizes our standups'} />
         </label>
         {pick ? (
-          <p className="note" style={{ margin: 0 }}>You’ll be on deck with anyone else working on it. Who can watch follows the Vessel ({pick.visibility}).</p>
+          <p className="note" style={{ margin: 0 }}>You’ll be on deck with anyone else working on it. Who can watch follows the Voyage ({pick.visibility}).</p>
         ) : (
           <fieldset>
             <legend>Who can watch and join</legend>
             <label className="opt"><input type="radio" name="vis" checked={vis === 'public'} onChange={() => setVis('public')} />
-              <span>Public Vessel<br /><span className="note">On Explore. Anyone signed in can watch, suggest prompts, and join the crew.</span></span></label>
+              <span>Public Voyage<br /><span className="note">On Explore. Anyone signed in can watch, suggest prompts, and join the crew.</span></span></label>
             <label className="opt"><input type="radio" name="vis" checked={vis === 'private'} onChange={() => setVis('private')} />
-              <span>Private Vessel<br /><span className="note">Only the people you invite, or a whole Harbor. Locked by the database, not just hidden.</span></span></label>
+              <span>Private Voyage<br /><span className="note">Only the people you invite, or a whole Harbor. Locked by the database, not just hidden.</span></span></label>
             {vis === 'private' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {swarms.length > 0 && (
@@ -254,7 +254,7 @@ function GoLive({ onLive }: { onLive: (id: string, buildId: string | null) => vo
             )}
           </fieldset>
         )}
-        <div><button className="btn pri" disabled={busy}>{busy ? 'Heading out…' : pick ? 'Take the helm' : 'Start New Vessel'} <kbd>⏎</kbd></button></div>
+        <div><button className="btn pri" disabled={busy}>{busy ? 'Heading out…' : pick ? 'Take the helm' : 'Start New Voyage'} <kbd>⏎</kbd></button></div>
       </form>
     </section>
   );
@@ -291,7 +291,7 @@ export default function Build() {
   if (!configured) return <NotConfigured />;
   if (!me || liveId === undefined) return <div className="empty"><p>Loading…</p></div>;
 
-  // Older voyages that aren't part of a Vessel still get their own live view here.
+  // Older legs that aren't part of a Voyage still get their own live view here.
   if (liveId && !liveBuild) {
     return (
       <SessionView
@@ -315,9 +315,9 @@ export default function Build() {
       </div>
       {liveId && liveBuild && (
         <div className="ondeck-banner">
-          <span><span className="live" /> You&apos;re on deck. Your Vessel&apos;s page is where it all happens.</span>
+          <span><span className="live" /> You&apos;re on deck. Your Voyage&apos;s page is where it all happens.</span>
           <span style={{ display: 'flex', gap: 8 }}>
-            <Link className="btn pri" href={`/v/${liveBuild}`}>Go to your Vessel <kbd>B</kbd></Link>
+            <Link className="btn pri" href={`/v/${liveBuild}`}>Go to your Voyage <kbd>B</kbd></Link>
             <button className="btn" onClick={end}>Stop streaming <kbd>E</kbd></button>
           </span>
         </div>

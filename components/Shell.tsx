@@ -15,9 +15,9 @@ const NAV = [
 
 const HINTS: Record<string, [string, string][]> = {
   explore: [['← →', 'browse voyages'], ['Enter', 'watch'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
-  watch: [['N', 'next vessel'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
+  watch: [['N', 'next voyage'], ['F', 'feed'], ['A', 'artifacts'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
   build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to launch'], ['E', 'stop streaming'], ['F', 'feed'], ['?', 'all shortcuts']],
-  vessel: [['G', 'take the helm'], ['H', 'pass the helm'], ['E', 'stop streaming'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['W', 'log & to-dos'], ['X', 'fork it'], ['R', 'replay'], ['K', 'crow’s nest']],
+  voyage: [['G', 'take the helm'], ['H', 'pass the helm'], ['E', 'stop streaming'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['W', 'log & to-dos'], ['X', 'fork it'], ['R', 'replay'], ['K', 'crow’s nest']],
   swarm: [['a–z', 'open a Harbor'], ['N', 'start a Harbor'], ['?', 'all shortcuts']],
   other: [['1', 'explore'], ['2', 'crews'], ['3', 'build'], ['4', 'you'], ['K', 'crow’s nest'], ['?', 'all shortcuts']],
 };
@@ -25,15 +25,15 @@ const HINTS: Record<string, [string, string][]> = {
 export const SHORTCUTS: [string, string][] = [
   ['1 2 3 4', 'Explore, Harbors, Build, your profile'],
   ['← → / Enter', 'Explore: browse who’s on deck, watch one'],
-  ['G / H / J / X / R', 'On a Vessel: take the helm, pass it, join the crew, fork it, replay'],
-  ['N or →', 'Watching a voyage: next Vessel on the water'],
+  ['G / H / J / X / R', 'On a Voyage: take the helm, pass it, join the crew, fork it, replay'],
+  ['N or →', 'Watching a leg: next Voyage on the water'],
   ['F / A', 'Feed or Artifacts'],
   ['[ / ]', 'Previous or next file'],
   ['P', 'Preview an HTML artifact'],
-  ['L', 'Launch the open file (Artifacts tab, your voyage)'],
+  ['L', 'Launch the open file (Artifacts tab, your leg)'],
   ['J', 'Launch a claude.ai artifact by link (Artifacts tab)'],
   ['/', 'Jump to chat'],
-  ['S', 'Suggest a prompt (watching a voyage) · Star (on an artifact)'],
+  ['S', 'Suggest a prompt (watching a leg) · Star (on an artifact)'],
   ['F', 'Follow (on a profile)'],
   ['a–z / N', 'Harbors: open one, or start a new one'],
   ['I', 'Invite someone (on a Harbor)'],
@@ -42,7 +42,7 @@ export const SHORTCUTS: [string, string][] = [
   ['U', 'Use newest suggestion (while you’re at the helm)'],
   ['E', 'Stop streaming (Build)'],
   ['K or ⌘K', 'Crow’s Nest: the lookout (H horizon, C Captain’s chart)'],
-  ['O / Y', 'On a Vessel: take the spotter seat / nudge whoever’s at the helm'],
+  ['O / Y', 'On a Voyage: take the spotter seat / nudge whoever’s at the helm'],
   ['M', 'Sound on or off'],
   ['H', 'Listen along: play the helmsman’s Spotify song in yours (needs the Mac helper)'],
   ['⌃⌥L / ⌃⌥D', 'Mac helper: take the helm or stop streaming / go dark'],
@@ -95,7 +95,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   );
 
   if (bare) return <>{children}</>;
-  const area = path === '/' ? 'explore' : path.startsWith('/s/') ? 'watch' : path.startsWith('/build') ? 'build' : path.startsWith('/v/') ? 'vessel' : path.startsWith('/harbors') ? 'swarm' : 'other';
+  const area = path === '/' ? 'explore' : path.startsWith('/s/') ? 'watch' : path.startsWith('/build') ? 'build' : path.startsWith('/v/') ? 'voyage' : path.startsWith('/harbors') ? 'swarm' : 'other';
   const current = (href: string) => (href === '/' ? path === '/' || path.startsWith('/s/') || path.startsWith('/a/') : path.startsWith(href));
   const mine = !!me?.handle && path === `/u/${me.handle}`;
 

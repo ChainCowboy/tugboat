@@ -8,7 +8,7 @@ import { useMe, useUI } from './ui';
 
 /**
  * Publish an artifact: a frozen copy of a file Claude wrote, or a link to a shared Claude artifact.
- * Launched artifacts are what Captains are ranked by, and they show on your profile.
+ * Launched Vessels are what Captains are ranked by, and they show on your profile.
  */
 export function PublishForm({ file, sessionId, defaultPrivate }: { file?: Artifact; sessionId?: string | null; defaultPrivate?: boolean }) {
   const me = useMe();

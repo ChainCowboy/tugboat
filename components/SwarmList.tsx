@@ -65,7 +65,7 @@ export default function SwarmList() {
         </div>
         <button className="btn pri" onClick={create}>New Harbor <kbd>N</kbd></button>
       </div>
-      <p className="mute" style={{ marginTop: 4 }}>A Harbor is your team’s home port: you see each other’s private Vessels, your Fleet moors here together, and you get your own leaderboard. Anyone can start one and invite anyone.</p>
+      <p className="mute" style={{ marginTop: 4 }}>A Harbor is your team’s home port: you see each other’s private Voyages, your Fleet moors here together, and you get your own leaderboard. Anyone can start one and invite anyone.</p>
 
       {invites.length > 0 && (
         <div className="invites">

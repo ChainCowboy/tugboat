@@ -1,6 +1,6 @@
 'use client';
 /**
- * Replays: game film of a session or a whole Vessel. Each prompt is typed out, Claude works, the answer streams
+ * Replays: game film of a session or a whole Voyage. Each prompt is typed out, Claude works, the answer streams
  * back, and files land when they were written. Long waits are squeezed out so a build plays in minutes.
  */
 import Link from 'next/link';
@@ -139,7 +139,7 @@ export default function Replay({ buildId, sessionId }: { buildId?: string; sessi
   const latest = new Map<string, { a: Artifact; at: number }>();
   for (const f of files) latest.set(f.a.path, f);
   const mmss = (x: number) => `${Math.floor(x / 60)}:${pad2(Math.floor(x % 60))}`;
-  const span = sessions.length ? `${new Date(sessions[0].started_at).toLocaleDateString()} · ${segs.length} prompts · ${sessions.length} ${sessions.length === 1 ? 'voyage' : 'voyages'}` : '';
+  const span = sessions.length ? `${new Date(sessions[0].started_at).toLocaleDateString()} · ${segs.length} prompts · ${sessions.length} ${sessions.length === 1 ? 'leg' : 'legs'}` : '';
 
   return (
     <div className="wrap replay">

@@ -62,7 +62,7 @@ type ChatTarget = { session_id: string } | { build_id: string };
 
 /**
  * Chat with prompt suggestions. In a session, the builder uses suggestions and everyone else suggests.
- * On a Vessel, anyone aboard can suggest, and anyone on deck can use one.
+ * On a Voyage, anyone aboard can suggest, and anyone on deck can use one.
  */
 export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, title = 'Chat' }: { target: ChatTarget; chat: Chat[]; canUse: boolean; canSuggest: boolean; canPin?: boolean; title?: string }) {
   const me = useMe();
@@ -79,7 +79,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
     try { await navigator.clipboard.writeText(m.body); } catch { /* clipboard may be blocked */ }
     const { error } = await sb().rpc('use_suggestion', { p_message_id: m.id });
     poke();
-    toast(error ? (/go live|on deck|helm/i.test(error.message) ? 'Take the helm on this Vessel to use suggestions' : `Couldn’t mark it used: ${error.message}`) : `Copied. Paste it into Claude. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist once you send it.'}`);
+    toast(error ? (/go live|on deck|helm/i.test(error.message) ? 'Take the helm on this Voyage to use suggestions' : `Couldn’t mark it used: ${error.message}`) : `Copied. Paste it into Claude. ${m.user_id === me?.id ? '' : name(m.user_id) + ' gets the assist once you send it.'}`);
   };
   useKeys(
     {

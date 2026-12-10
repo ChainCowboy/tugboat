@@ -1,6 +1,6 @@
 'use client';
 /**
- * The First Mate: Claude keeps each Vessel's log. It rewrites "where it stands" as the crew works and adds a line
+ * The First Mate: Claude keeps each Voyage's log. It rewrites "where it stands" as the crew works and adds a line
  * to the ship's log after each stretch of work. This shows it, plus "while you were away" when you come back aboard.
  */
 import { useEffect, useState } from 'react';
@@ -9,7 +9,7 @@ import type { Build, MateEntry } from './data';
 import RichText from './RichText';
 import { ago, useUI } from './ui';
 
-/** When you were last aboard this Vessel (this browser), so we can say what happened since. */
+/** When you were last aboard this Voyage (this browser), so we can say what happened since. */
 export function useLastAboard(buildId: string) {
   const key = `tug_aboard_${buildId}`;
   const [last] = useState<number>(() => {

@@ -2,7 +2,7 @@
 /**
  * The Crow's Nest: the lookout at the top of the mast. Press K from anywhere.
  *   Horizon: who's on deck across your Crews, what's waiting for you, nudges, flags, what just launched.
- *   Chart:   the Captain's view of every Vessel you lead: who's on deck, the to-do list, open flags, ideas waiting.
+ *   Chart:   the Captain's view of every Voyage you lead: who's on deck, the to-do list, open flags, ideas waiting.
  * Also: nudges from a spotter pop up here on the site (and in the Mac menu bar).
  */
 import Link from 'next/link';
@@ -18,7 +18,7 @@ import RichText from './RichText';
 const firstLine = (s: string) => s.split('\n').map((l) => l.replace(/^[-*•\s]+/, '').trim()).find(Boolean)?.slice(0, 140) ?? '';
 import { ago, Avatar, useMe, usePeople } from './ui';
 
-type Vessel = { id: string; title: string; visibility: string; updated_at: string; note: string | null; created_by: string; mate_standing?: string | null; mate_at?: string | null };
+type Voyage = { id: string; title: string; visibility: string; updated_at: string; note: string | null; created_by: string; mate_standing?: string | null; mate_at?: string | null };
 type OnDeck = { id: string; title: string; builder_id: string; build_id: string | null; started_at: string };
 type Sug = { id: string; body: string; user_id: string; build_id: string | null; session_id: string | null; pinned: boolean; created_at: string };
 type Pub = { id: string; title: string; builder_id: string; created_at: string };
@@ -27,7 +27,7 @@ type Pub = { id: string; title: string; builder_id: string; created_at: string }
 export function NudgeInbox() {
   const me = useMe();
   const people = usePeople([]);
-  const [shown, setShown] = useState<(Nudge & { from: string; vessel: string })[]>([]);
+  const [shown, setShown] = useState<(Nudge & { from: string; voyage: string })[]>([]);
   useEffect(() => {
     if (!me || !configured) return;
     const db = sb();
@@ -38,7 +38,7 @@ export function NudgeInbox() {
         if (n.from_user === me.id) return;
         if (n.to_user && n.to_user !== me.id) return;
         if (!n.to_user) {
-          // "Everyone on deck": only if I'm on deck on that Vessel.
+          // "Everyone on deck": only if I'm on deck on that Voyage.
           const { data } = await db.from('sessions').select('id').eq('builder_id', me.id).eq('live', true).eq('build_id', n.build_id).maybeSingle();
           if (!data) return;
         }
@@ -47,7 +47,7 @@ export function NudgeInbox() {
           db.from('builds').select('title').eq('id', n.build_id).maybeSingle(),
         ]);
         sound.star();
-        setShown((l) => [...l, { ...n, from: f?.display_name ?? 'A spotter', vessel: b?.title ?? '' }]);
+        setShown((l) => [...l, { ...n, from: f?.display_name ?? 'A spotter', voyage: b?.title ?? '' }]);
         setTimeout(() => setShown((l) => l.filter((x) => x.id !== n.id)), 12_000);
         db.from('nudge_seen').insert({ nudge_id: n.id, user_id: me.id }).then(() => {});
       })
@@ -60,7 +60,7 @@ export function NudgeInbox() {
     <div className="nudges" role="status" aria-live="polite">
       {shown.map((n) => (
         <Link key={n.id} href={`/v/${n.build_id}`} className="nudge" onClick={() => setShown((l) => l.filter((x) => x.id !== n.id))}>
-          <span className="lbl">⚑ {n.from} · {n.vessel}</span>
+          <span className="lbl">⚑ {n.from} · {n.voyage}</span>
           <span className="nudge-text">{n.text}</span>
         </Link>
       ))}
@@ -73,13 +73,13 @@ export default function CrowsNest({ close }: { close: () => void }) {
   const router = useRouter();
   const [lens, setLens] = useState<'horizon' | 'chart'>('horizon');
   const [onDeck, setOnDeck] = useState<OnDeck[]>([]);
-  const [vessels, setVessels] = useState<Record<string, Vessel>>({});
+  const [voyages, setVoyages] = useState<Record<string, Voyage>>({});
   const [sugs, setSugs] = useState<Sug[]>([]);
   const [mine, setMine] = useState<Todo[]>([]);
   const [flags, setFlags] = useState<Flag[]>([]);
   const [nudges, setNudges] = useState<Nudge[]>([]);
   const [pubs, setPubs] = useState<Pub[]>([]);
-  const [captained, setCaptained] = useState<Vessel[]>([]);
+  const [captained, setCaptained] = useState<Voyage[]>([]);
   const [chart, setChart] = useState<Record<string, { crew: Crew[]; todos: Todo[]; flags: Flag[]; sugs: number }>>({});
   const [loaded, setLoaded] = useState(false);
   const people = usePeople([
@@ -97,9 +97,9 @@ export default function CrowsNest({ close }: { close: () => void }) {
       db.from('nudges').select('*').or(`to_user.eq.${me.id},to_user.is.null`).neq('from_user', me.id).gte('created_at', new Date(Date.now() - 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(10),
       db.from('published').select('id, title, builder_id, created_at').order('created_at', { ascending: false }).limit(5),
     ]);
-    type Row = { build_id: string; role: string; builds: (Vessel & { status: string }) | null };
+    type Row = { build_id: string; role: string; builds: (Voyage & { status: string }) | null };
     const rows = ((crewRows.data as unknown as Row[]) ?? []).filter((r) => r.builds && r.builds.status === 'open');
-    const v: Record<string, Vessel> = {};
+    const v: Record<string, Voyage> = {};
     rows.forEach((r) => { v[r.build_id] = r.builds!; });
     const myVessels = Object.keys(v);
     const [sg, fl, lv] = await Promise.all([
@@ -107,7 +107,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
         ? db.from('chat_messages').select('id, body, user_id, build_id, session_id, pinned, created_at').in('build_id', myVessels).eq('is_suggestion', true).eq('used', false).neq('user_id', me.id).order('created_at', { ascending: false }).limit(20)
         : Promise.resolve({ data: [] }),
       myVessels.length ? db.from('flags').select('*').in('build_id', myVessels).eq('resolved', false).order('created_at', { ascending: false }).limit(30) : Promise.resolve({ data: [] }),
-      // Titles for Vessels people are on deck in, that I'm not crew of.
+      // Titles for Voyages people are on deck in, that I'm not crew of.
       Promise.resolve(null),
     ]);
     void lv;
@@ -115,18 +115,18 @@ export default function CrowsNest({ close }: { close: () => void }) {
     const others = [...new Set(liveRows.map((s) => s.build_id).filter((b): b is string => !!b && !v[b]))];
     if (others.length) {
       const { data } = await db.from('builds').select('id, title, visibility, updated_at, note, created_by, mate_standing, mate_at').in('id', others);
-      ((data as Vessel[]) ?? []).forEach((b) => { v[b.id] = b; });
+      ((data as Voyage[]) ?? []).forEach((b) => { v[b.id] = b; });
     }
     setOnDeck(liveRows);
-    setVessels(v);
+    setVoyages(v);
     setSugs((sg.data as Sug[]) ?? []);
     setFlags((fl.data as Flag[]) ?? []);
     setMine((todosMine.data as Todo[]) ?? []);
     setNudges((nd.data as Nudge[]) ?? []);
     setPubs((pb.data as Pub[]) ?? []);
 
-    // The Captain's chart: every Vessel I lead.
-    const cap = rows.filter((r) => r.role === 'owner').map((r) => r.builds!) as Vessel[];
+    // The Captain's chart: every Voyage I lead.
+    const cap = rows.filter((r) => r.role === 'owner').map((r) => r.builds!) as Voyage[];
     setCaptained(cap);
     if (cap.length) {
       const capIds = cap.map((c) => c.id);
@@ -194,7 +194,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
               <h3 className="nest-h">On deck now</h3>
               {deckByVessel.size === 0 && <p className="note">Calm seas. Nobody’s on deck.</p>}
               {[...deckByVessel.entries()].map(([k, list]) => {
-                const v = k.startsWith('s:') ? null : vessels[k];
+                const v = k.startsWith('s:') ? null : voyages[k];
                 const href = v ? `/v/${v.id}` : `/s/${list[0].id}`;
                 return (
                   <button key={k} className="nest-row" onClick={() => go(href)}>
@@ -222,32 +222,32 @@ export default function CrowsNest({ close }: { close: () => void }) {
               {nudges.map((n) => (
                 <button key={n.id} className="nest-row nudged" onClick={() => go(`/v/${n.build_id}`)}>
                   <span aria-hidden="true">⚑</span>
-                  <span className="nest-main"><b>{n.text}</b><span className="lbl">nudge from {people(n.from_user).name} · {vessels[n.build_id]?.title ?? ''} · {ago(n.created_at)}</span></span>
+                  <span className="nest-main"><b>{n.text}</b><span className="lbl">nudge from {people(n.from_user).name} · {voyages[n.build_id]?.title ?? ''} · {ago(n.created_at)}</span></span>
                 </button>
               ))}
               {mine.map((t) => (
                 <button key={t.id} className="nest-row" onClick={() => go(`/v/${t.build_id}`)}>
                   <span aria-hidden="true">☐</span>
-                  <span className="nest-main"><b>{t.text}</b><span className="lbl">your to-do · {vessels[t.build_id]?.title ?? ''}</span></span>
+                  <span className="nest-main"><b>{t.text}</b><span className="lbl">your to-do · {voyages[t.build_id]?.title ?? ''}</span></span>
                 </button>
               ))}
               {flags.map((f) => (
                 <button key={f.id} className="nest-row flagged" onClick={() => go(`/v/${f.build_id}`)}>
                   <span aria-hidden="true">⚑</span>
-                  <span className="nest-main"><b>{f.note || 'Look here'}</b><span className="lbl">flagged by {people(f.created_by).name} · {vessels[f.build_id]?.title ?? ''} · {ago(f.created_at)}</span></span>
+                  <span className="nest-main"><b>{f.note || 'Look here'}</b><span className="lbl">flagged by {people(f.created_by).name} · {voyages[f.build_id]?.title ?? ''} · {ago(f.created_at)}</span></span>
                 </button>
               ))}
               {sugs.map((x) => (
                 <button key={x.id} className="nest-row" onClick={() => go(`/v/${x.build_id}`)}>
                   <span aria-hidden="true">{x.pinned ? '📌' : '💡'}</span>
-                  <span className="nest-main"><b>{x.body}</b><span className="lbl">idea from {people(x.user_id).name} · {x.build_id ? vessels[x.build_id]?.title ?? '' : ''}</span></span>
+                  <span className="nest-main"><b>{x.body}</b><span className="lbl">idea from {people(x.user_id).name} · {x.build_id ? voyages[x.build_id]?.title ?? '' : ''}</span></span>
                 </button>
               ))}
             </div>
           </div>
         ) : (
           <div className="nest-chart">
-            {captained.length === 0 && <p className="note">You aren’t Captain of a Vessel yet. Start a New Vessel from Build (3) and its chart shows up here.</p>}
+            {captained.length === 0 && <p className="note">You aren’t Captain of a Voyage yet. Start a New Voyage from Build (3) and its chart shows up here.</p>}
             {captained.map((v) => {
               const c = chart[v.id];
               const deck = onDeck.filter((s) => s.build_id === v.id);

@@ -1,4 +1,4 @@
-// The First Mate: Claude keeps each Vessel's log. After the crew's exchanges with Claude (and when someone leaves
+// The First Mate: Claude keeps each Voyage's log. After the crew's exchanges with Claude (and when someone leaves
 // the deck), it rewrites a short "where it stands" and adds one line to the ship's log about what just happened.
 // Everything it reads has already been through the privacy filter; held (private) prompts are never sent.
 // Needs the Supabase secret ANTHROPIC_API_KEY. Without it, the First Mate simply stays ashore.
@@ -13,7 +13,7 @@ export function mateReady() {
   return !!Deno.env.get('ANTHROPIC_API_KEY');
 }
 
-/** Run the First Mate for one Vessel. gapMinutes: skip if it wrote more recently than this (0 = force). */
+/** Run the First Mate for one Voyage. gapMinutes: skip if it wrote more recently than this (0 = force). */
 export async function runMate(db: SupabaseClient, buildId: string, gapMinutes: number): Promise<{ ok: boolean; reason?: string }> {
   const key = Deno.env.get('ANTHROPIC_API_KEY');
   if (!key) return { ok: false, reason: 'no ANTHROPIC_API_KEY secret' };
@@ -21,10 +21,10 @@ export async function runMate(db: SupabaseClient, buildId: string, gapMinutes: n
   if (!claimed) return { ok: false, reason: 'ran recently' };
   try {
     const { data: b } = await db.from('builds').select('id, title, description, note, mate_standing, mate_at').eq('id', buildId).single();
-    if (!b) return { ok: false, reason: 'no such Vessel' };
+    if (!b) return { ok: false, reason: 'no such Voyage' };
     const { data: ss } = await db.from('sessions').select('id, builder_id, title, live, profiles(display_name)').eq('build_id', buildId);
     const sids = (ss ?? []).map((s) => s.id as string);
-    if (!sids.length) return { ok: false, reason: 'no voyages yet' };
+    if (!sids.length) return { ok: false, reason: 'no legs yet' };
     const who = new Map((ss ?? []).map((s) => [s.id as string, ((s as unknown as { profiles: { display_name: string } | null }).profiles?.display_name) ?? 'Someone']));
     const since = b.mate_at ?? '1970-01-01';
     const [{ data: fresh }, { data: todos }, { data: flags }, { data: files }] = await Promise.all([
@@ -43,15 +43,15 @@ export async function runMate(db: SupabaseClient, buildId: string, gapMinutes: n
     }).join('\n\n---\n\n');
 
     const context = [
-      `Vessel (project): ${b.title}${b.description ? ` — ${b.description}` : ''}`,
+      `Voyage (project): ${b.title}${b.description ? ` — ${b.description}` : ''}`,
       b.note ? `The crew's own note on where it stands:\n${b.note}` : '',
-      b.mate_standing ? `Your previous "where it stands":\n${b.mate_standing}` : '(This is your first log entry for this Vessel.)',
+      b.mate_standing ? `Your previous "where it stands":\n${b.mate_standing}` : '(This is your first log entry for this Voyage.)',
       todos?.length ? `To-do list:\n${todos.map((t) => `- [${t.done ? 'x' : ' '}] ${t.text}`).join('\n')}` : '',
       flags?.length ? `Open flags from spotters:\n${flags.map((f) => `- ${f.note ?? 'look here'}`).join('\n')}` : '',
       files?.length ? `Files written since last time: ${files.map((f) => f.path).join(', ')}` : '',
     ].filter(Boolean).join('\n\n');
 
-    const system = `You are the First Mate aboard a Tugboat Vessel: a small team building something together with Claude.
+    const system = `You are the First Mate aboard a Tugboat Voyage: a small team building something together with Claude.
 You keep the ship's log so anyone can catch up in ten seconds. Be concrete and plain; name people; no fluff, no emoji, no praise.
 Reply with ONLY a JSON object: {"standing": string, "entry": string}
 - "standing": where the project stands now, as 3-6 short markdown bullets, each starting with one of "Works:", "Next:", "Open question:", or "Watch out:". Carry forward what's still true from the previous standing; drop what's done or stale.

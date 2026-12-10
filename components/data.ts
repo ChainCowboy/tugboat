@@ -222,7 +222,7 @@ export type Build = {
   id: string; title: string; description: string | null; note: string | null; created_by: string;
   visibility: 'public' | 'private'; swarm_id: string | null; status: 'open' | 'done'; created_at: string; updated_at: string;
   mate_standing?: string | null; mate_at?: string | null; mate_claim?: string | null;
-  /** The Vessel this one was forked from, if any. */
+  /** The Voyage this one was forked from, if any. */
   forked_from?: string | null;
   /** A helm hand-off in progress: held for this person until then. */
   helm_held_for?: string | null; helm_held_until?: string | null;
@@ -326,7 +326,7 @@ export function useBuild(id: string | null) {
         else setChat((l) => upsert(l, e.new as Chat, byChat).slice(-200));
       })
       .subscribe((status, err) => {
-        if (status !== 'SUBSCRIBED') console.warn(`[tugboat] live updates for this Vessel: ${status}`, err?.message ?? '');
+        if (status !== 'SUBSCRIBED') console.warn(`[tugboat] live updates for this Voyage: ${status}`, err?.message ?? '');
       });
     // The Crow's Nest extras on their own connection: if one of these is missing, chat and the feed still flow.
     const ch2 = db
@@ -343,12 +343,12 @@ export function useBuild(id: string | null) {
         else setFlags((l) => upsert(l, e.new as Flag, (a, b) => b.created_at.localeCompare(a.created_at)));
       })
       .subscribe((status, err) => {
-        if (status !== 'SUBSCRIBED') console.warn(`[tugboat] live updates for this Vessel's log, to-dos and flags: ${status}`, err?.message ?? '');
+        if (status !== 'SUBSCRIBED') console.warn(`[tugboat] live updates for this Voyage's log, to-dos and flags: ${status}`, err?.message ?? '');
       });
-    // Safety net: check the voyages on deck every few seconds, in case live updates are interrupted.
+    // Safety net: check the legs on deck every few seconds, in case live updates are interrupted.
     const check = async () => {
       if (!alive || document.hidden) return;
-      // Chat (with pins and used suggestions), the crew, to-dos, flags and the Vessel itself.
+      // Chat (with pins and used suggestions), the crew, to-dos, flags and the Voyage itself.
       const [c, m, td, fl, b] = await Promise.all([
         db.from('chat_messages').select('*').eq('build_id', id).order('created_at', { ascending: false }).limit(60),
         db.from('build_members').select('*').eq('build_id', id).order('joined_at'),

@@ -9,7 +9,7 @@ import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './
 type Swarm = { id: string; slug: string; name: string; description: string | null; created_by: string };
 type Member = { user_id: string; role: 'owner' | 'member' };
 type Live = { id: string; title: string; builder_id: string; started_at: string; visibility: string; prompt_count: number; build_id: string | null };
-type Vessel = { id: string; title: string; visibility: string; updated_at: string; created_by: string };
+type Voyage = { id: string; title: string; visibility: string; updated_at: string; created_by: string };
 type Builder = { user_id: string; display_name: string; handle: string; published: number; stars: number };
 type Assister = { user_id: string; display_name: string; handle: string; assists: number; points: number };
 
@@ -23,7 +23,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
   const [pubs, setPubs] = useState<PublishedRow[]>([]);
   const [builders, setBuilders] = useState<Builder[]>([]);
   const [assisters, setAssisters] = useState<Assister[]>([]);
-  const [fleet, setFleet] = useState<Vessel[]>([]);
+  const [fleet, setFleet] = useState<Voyage[]>([]);
   // People asking to join (members see them all; you see your own).
   const [asks, setAsks] = useState<{ user_id: string; message: string | null; created_at: string }[]>([]);
   const people = usePeople([...members.map((m) => m.user_id), ...live.map((l) => l.builder_id), ...fleet.map((b) => b.created_by), ...asks.map((a) => a.user_id)]);
@@ -43,9 +43,9 @@ export default function SwarmPage({ slug }: { slug: string }) {
       db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').in('builder_id', ids).order('created_at', { ascending: false }).limit(12),
       db.rpc('leaderboard_builders', { p_swarm: s.id }),
       db.rpc('leaderboard_assists', { p_swarm: s.id }),
-      // The Harbor's Fleet: Vessels private to this Harbor, and open Vessels captained by its members.
+      // The Harbor's Fleet: Voyages private to this Harbor, and open Voyages captained by its members.
       db.from('builds').select('id, title, visibility, updated_at, created_by').or(`swarm_id.eq.${s.id},created_by.in.(${ids.join(',') || '00000000-0000-0000-0000-000000000000'})`).eq('status', 'open').order('updated_at', { ascending: false }).limit(12)
-        .then((r) => setFleet((r.data as Vessel[]) ?? [])),
+        .then((r) => setFleet((r.data as Voyage[]) ?? [])),
     ]);
     setLive((l.data as Live[]) ?? []);
     setPubs((p.data as unknown as PublishedRow[]) ?? []);
@@ -145,13 +145,13 @@ export default function SwarmPage({ slug }: { slug: string }) {
       </div>
 
       <h2 className="band-h">{sw.name}’s Fleet</h2>
-      {fleet.length === 0 ? <p className="note">No Vessels yet. Start a New Vessel from Build (3) and make it private to {sw.name}.</p> : (
+      {fleet.length === 0 ? <p className="note">No Voyages yet. Start a New Voyage from Build (3) and make it private to {sw.name}.</p> : (
         <div className="art-grid">
           {fleet.map((b) => {
             const onDeck = live.filter((l) => l.build_id === b.id).length;
             return (
               <Link key={b.id} href={`/v/${b.id}`} className="acard bcard">
-                <span className="acard-kind">{onDeck ? <><span className="live" /> {onDeck} on deck</> : `Vessel · ${ago(b.updated_at)}`}{b.visibility === 'private' ? ' · private' : ''}</span>
+                <span className="acard-kind">{onDeck ? <><span className="live" /> {onDeck} on deck</> : `Voyage · ${ago(b.updated_at)}`}{b.visibility === 'private' ? ' · private' : ''}</span>
                 <span className="acard-title">{b.title}</span>
                 <span className="acard-foot"><Avatar p={people(b.created_by)} size={20} /><span className="lbl">Captain {people(b.created_by).name}</span></span>
               </Link>

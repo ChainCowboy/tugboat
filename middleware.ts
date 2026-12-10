@@ -18,7 +18,8 @@ export async function middleware(req: NextRequest) {
     },
   });
   const { data } = await supabase.auth.getUser();
-  const open = req.nextUrl.pathname.startsWith('/login') || req.nextUrl.pathname.startsWith('/auth');
+  // Voyage Maps are the public face of a Voyage: open to anyone (the database decides what each person may see).
+  const open = req.nextUrl.pathname.startsWith('/login') || req.nextUrl.pathname.startsWith('/auth') || req.nextUrl.pathname.startsWith('/map/');
   if (!data.user && !open) {
     const to = req.nextUrl.clone();
     to.pathname = '/login';

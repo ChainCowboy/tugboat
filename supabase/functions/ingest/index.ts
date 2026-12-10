@@ -163,7 +163,7 @@ async function handle(req: Request): Promise<Response> {
     const bid = typeof body.build === 'string' && /^[0-9a-f-]{36}$/.test(body.build) ? body.build : '';
     if (!u?.user || !bid) return json(401, { error: 'sign in first' });
     const { data: can } = await db.rpc('user_can_view_build', { p_build: bid, p_user: u.user.id });
-    if (!can) return json(403, { error: 'you can’t see that Vessel' });
+    if (!can) return json(403, { error: 'you can’t see that Voyage' });
     if (!mateReady()) return json(503, { error: 'The First Mate isn’t aboard yet: add the ANTHROPIC_API_KEY secret in Supabase.' });
     const r = await runMate(db, bid, 1);
     return json(200, r.ok ? { ok: true } : { ok: false, reason: r.reason });
@@ -233,9 +233,9 @@ async function handle(req: Request): Promise<Response> {
     if (buildId) {
       // Continue a Build (joins its crew). Who can watch follows the Build.
       const { data: vis } = await db.rpc('join_build_as', { p_build: buildId, p_user: keyRow.user_id });
-      if (!vis) return json(403, { error: 'you can’t see that Vessel' });
+      if (!vis) return json(403, { error: 'you can’t see that Voyage' });
       visibility = vis as 'public' | 'private';
-      // One helm per Vessel: someone else streaming here (or taking the helm) means not now.
+      // One helm per Voyage: someone else streaming here (or taking the helm) means not now.
       const { data: blocked } = await db.rpc('helm_blocked', { p_build: buildId, p_user: keyRow.user_id });
       if (blocked) return json(409, { error: String(blocked) });
       await db.from('builds').update({ helm_held_for: null, helm_held_until: null }).eq('id', buildId);
@@ -250,7 +250,7 @@ async function handle(req: Request): Promise<Response> {
         swarmId = s.id;
       }
       const { data: b, error: be } = await db.from('builds').insert({ title, created_by: keyRow.user_id, visibility, swarm_id: swarmId }).select('id').single();
-      if (be || !b) return json(500, { error: 'could not launch the Vessel' });
+      if (be || !b) return json(500, { error: 'could not launch the Voyage' });
       buildId = b.id;
       await db.from('build_members').insert({ build_id: buildId, user_id: keyRow.user_id, role: 'owner' });
     }
@@ -265,7 +265,7 @@ async function handle(req: Request): Promise<Response> {
   if (body.event === 'pull') {
     const bid = typeof body.build === 'string' && /^[0-9a-f-]{36}$/.test(body.build) ? body.build : '';
     const { data: vis } = await db.rpc('join_build_as', { p_build: bid, p_user: keyRow.user_id });
-    if (!vis) return json(404, { error: 'no Vessel with that id that you can see' });
+    if (!vis) return json(404, { error: 'no Voyage with that id that you can see' });
     const { data: b } = await db.from('builds').select('id, title, description, note').eq('id', bid).single();
     const { data: ss } = await db.from('sessions').select('id, builder_id, title, profiles(display_name)').eq('build_id', bid).order('started_at');
     const sids = (ss ?? []).map((x) => x.id as string);

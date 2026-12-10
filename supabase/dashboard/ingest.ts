@@ -613,10 +613,10 @@ async function runMate(db, buildId, gapMinutes) {
   if (!claimed) return { ok: false, reason: "ran recently" };
   try {
     const { data: b } = await db.from("builds").select("id, title, description, note, mate_standing, mate_at").eq("id", buildId).single();
-    if (!b) return { ok: false, reason: "no such Vessel" };
+    if (!b) return { ok: false, reason: "no such Voyage" };
     const { data: ss } = await db.from("sessions").select("id, builder_id, title, live, profiles(display_name)").eq("build_id", buildId);
     const sids = (ss ?? []).map((s) => s.id);
-    if (!sids.length) return { ok: false, reason: "no voyages yet" };
+    if (!sids.length) return { ok: false, reason: "no legs yet" };
     const who = new Map((ss ?? []).map((s) => [s.id, s.profiles?.display_name ?? "Someone"]));
     const since = b.mate_at ?? "1970-01-01";
     const [{ data: fresh }, { data: todos }, { data: flags }, { data: files }] = await Promise.all([
@@ -634,18 +634,18 @@ async function runMate(db, buildId, gapMinutes) {
 CLAUDE: ${a}`;
     }).join("\n\n---\n\n");
     const context = [
-      `Vessel (project): ${b.title}${b.description ? ` \u2014 ${b.description}` : ""}`,
+      `Voyage (project): ${b.title}${b.description ? ` \u2014 ${b.description}` : ""}`,
       b.note ? `The crew's own note on where it stands:
 ${b.note}` : "",
       b.mate_standing ? `Your previous "where it stands":
-${b.mate_standing}` : "(This is your first log entry for this Vessel.)",
+${b.mate_standing}` : "(This is your first log entry for this Voyage.)",
       todos?.length ? `To-do list:
 ${todos.map((t) => `- [${t.done ? "x" : " "}] ${t.text}`).join("\n")}` : "",
       flags?.length ? `Open flags from spotters:
 ${flags.map((f) => `- ${f.note ?? "look here"}`).join("\n")}` : "",
       files?.length ? `Files written since last time: ${files.map((f) => f.path).join(", ")}` : ""
     ].filter(Boolean).join("\n\n");
-    const system = `You are the First Mate aboard a Tugboat Vessel: a small team building something together with Claude.
+    const system = `You are the First Mate aboard a Tugboat Voyage: a small team building something together with Claude.
 You keep the ship's log so anyone can catch up in ten seconds. Be concrete and plain; name people; no fluff, no emoji, no praise.
 Reply with ONLY a JSON object: {"standing": string, "entry": string}
 - "standing": where the project stands now, as 3-6 short markdown bullets, each starting with one of "Works:", "Next:", "Open question:", or "Watch out:". Carry forward what's still true from the previous standing; drop what's done or stale.
@@ -807,7 +807,7 @@ async function handle(req) {
     const bid = typeof body.build === "string" && /^[0-9a-f-]{36}$/.test(body.build) ? body.build : "";
     if (!u?.user || !bid) return json(401, { error: "sign in first" });
     const { data: can } = await db.rpc("user_can_view_build", { p_build: bid, p_user: u.user.id });
-    if (!can) return json(403, { error: "you can\u2019t see that Vessel" });
+    if (!can) return json(403, { error: "you can\u2019t see that Voyage" });
     if (!mateReady()) return json(503, { error: "The First Mate isn\u2019t aboard yet: add the ANTHROPIC_API_KEY secret in Supabase." });
     const r = await runMate(db, bid, 1);
     return json(200, r.ok ? { ok: true } : { ok: false, reason: r.reason });
@@ -860,7 +860,7 @@ async function handle(req) {
     let visibility = body.visibility === "private" ? "private" : "public";
     if (buildId) {
       const { data: vis } = await db.rpc("join_build_as", { p_build: buildId, p_user: keyRow.user_id });
-      if (!vis) return json(403, { error: "you can\u2019t see that Vessel" });
+      if (!vis) return json(403, { error: "you can\u2019t see that Voyage" });
       visibility = vis;
       const { data: blocked } = await db.rpc("helm_blocked", { p_build: buildId, p_user: keyRow.user_id });
       if (blocked) return json(409, { error: String(blocked) });
@@ -875,7 +875,7 @@ async function handle(req) {
         swarmId = s.id;
       }
       const { data: b, error: be } = await db.from("builds").insert({ title, created_by: keyRow.user_id, visibility, swarm_id: swarmId }).select("id").single();
-      if (be || !b) return json(500, { error: "could not launch the Vessel" });
+      if (be || !b) return json(500, { error: "could not launch the Voyage" });
       buildId = b.id;
       await db.from("build_members").insert({ build_id: buildId, user_id: keyRow.user_id, role: "owner" });
     }
@@ -888,7 +888,7 @@ async function handle(req) {
   if (body.event === "pull") {
     const bid = typeof body.build === "string" && /^[0-9a-f-]{36}$/.test(body.build) ? body.build : "";
     const { data: vis } = await db.rpc("join_build_as", { p_build: bid, p_user: keyRow.user_id });
-    if (!vis) return json(404, { error: "no Vessel with that id that you can see" });
+    if (!vis) return json(404, { error: "no Voyage with that id that you can see" });
     const { data: b } = await db.from("builds").select("id, title, description, note").eq("id", bid).single();
     const { data: ss } = await db.from("sessions").select("id, builder_id, title, profiles(display_name)").eq("build_id", bid).order("started_at");
     const sids = (ss ?? []).map((x) => x.id);

@@ -30,7 +30,7 @@ const BADGES: Badge[] = [
   { id: 'good-ears', name: 'Good Ears', how: 'Used 5 teammates’ suggestions', icon: 'M3 12a9 9 0 0 1 18 0v4a2 2 0 0 1-2 2h-1v-6h3M3 12v4a2 2 0 0 0 2 2h1v-6H3', color: 'var(--blue)', earned: (s) => s.suggestions_used >= 5 },
   { id: 'hot-streak', name: 'Hot Streak', how: 'Launched 5 days in a row', icon: 'M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z', color: 'var(--acc)', earned: (s) => s.longest_streak >= 5 },
   { id: 'fast-hands', name: 'Fast Hands', how: 'Measured 90+ words per minute', icon: 'M13 2L4 14h7l-1 8 9-12h-7z', color: 'var(--gold)', earned: (s) => s.wpm_measured && (s.wpm ?? 0) >= 90 },
-  { id: 'regular', name: 'Regular', how: '10 voyages', icon: 'M4 4h16v12H4zM8 20h8M12 16v4', color: 'var(--blue)', earned: (s) => s.sessions >= 10 },
+  { id: 'regular', name: 'Regular', how: '10 legs', icon: 'M4 4h16v12H4zM8 20h8M12 16v4', color: 'var(--blue)', earned: (s) => s.sessions >= 10 },
   { id: 'founder', name: 'Founder', how: 'Started a Harbor', icon: 'M12 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM5 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM6 20c0-3 3-5 6-5s6 2 6 5M1 19c0-2 2-4 4-4M23 19c0-2-2-4-4-4', color: 'var(--gold)', earned: (s) => s.swarms_founded >= 1 },
 ];
 
@@ -203,14 +203,14 @@ export default function Profile({ handle }: { handle: string }) {
               sub={(a) => arts.find((x) => x.id === a.id)?.sessions.title ?? ''}
               onPublish={isMe ? publishFile : undefined}
               onPublishLink={isMe ? () => modal(<PublishForm />) : undefined}
-              empty={isMe ? 'Files Claude writes while you’re live on Tugboat land here, from every voyage.' : 'Nothing here yet.'}
+              empty={isMe ? 'Files Claude writes while you’re live on Tugboat land here, from every leg.' : 'Nothing here yet.'}
             />
           </div>
         )}
 
         <Calendar days={days} />
 
-        <h2 className="band-h">Recent voyages</h2>
+        <h2 className="band-h">Recent legs</h2>
         <ol className="timeline">
           {sessions.map((s) => (
             <li key={s.id}>
@@ -218,7 +218,7 @@ export default function Profile({ handle }: { handle: string }) {
               <span className="lbl"> · {s.prompt_count} prompts · {s.live ? <span style={{ color: 'var(--acc)' }}>live now</span> : ago(s.started_at)}{s.visibility === 'private' ? ' · private' : ''}</span>
             </li>
           ))}
-          {sessions.length === 0 && <li className="note">No voyages yet.</li>}
+          {sessions.length === 0 && <li className="note">No legs yet.</li>}
         </ol>
       </section>
     </main>

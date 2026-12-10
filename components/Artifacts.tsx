@@ -115,7 +115,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
     return (
       <div className="empty">
         <h2>No artifacts yet</h2>
-        <p>{empty ?? 'Files Claude writes or edits on this voyage show up here as it works.'}</p>
+        <p>{empty ?? 'Files Claude writes or edits on this leg show up here as it works.'}</p>
         {onPublishLink && <button className="btn" onClick={onPublishLink}>Launch a claude.ai artifact by link <kbd>J</kbd></button>}
       </div>
     );
