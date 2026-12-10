@@ -323,8 +323,11 @@ async function handle(req: Request): Promise<Response> {
           duration: Math.max(0, Math.min(Number(m.duration) || 0, 36000)),
         }
       : null; // nothing playing, or something that can't be shared (a local file)
-    await db.from('sessions').update({ now_playing, now_playing_at: new Date().toISOString() }).eq('id', session.id);
-    return json(200, { ok: true });
+    // Music switched off on the website: show nothing, and tell the helper.
+    const { data: prof } = await db.from('profiles').select('share_music').eq('id', keyRow.user_id).maybeSingle();
+    const shared = (prof as { share_music?: boolean } | null)?.share_music !== false;
+    await db.from('sessions').update({ now_playing: shared ? now_playing : null, now_playing_at: new Date().toISOString() }).eq('id', session.id);
+    return json(200, { ok: true, shared });
   }
 
   if (body.event === 'dark') {

@@ -705,6 +705,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   let share = MusicShare()
   let follow = MusicFollow()
   var shareMusic = UserDefaults.standard.object(forKey: "shareMusic") as? Bool ?? true
+  var musicOffOnSite = false
   var musicLine: String? = nil
   var musicBeat = 0
   let updater = Updater()
@@ -1189,8 +1190,16 @@ final class Helper: NSObject, NSApplicationDelegate {
     var line: String? = nil
     if live {
       follow.stop()
-      if shareMusic && !paused, let body = share.update() { sender.post(body, lane: "music") }
-      if shareMusic, Spotify.running { line = Spotify.denied ? "♪ Allow Spotify under Automation to share music" : "♪ Sharing your Spotify with viewers" }
+      if shareMusic && !paused, let body = share.update() {
+        sender.post(body, lane: "music") { [weak self] r in
+          // Switched off on the Tugboat website.
+          if let r = r, (r["shared"] as? Bool) == false { self?.musicOffOnSite = true } else if r != nil { self?.musicOffOnSite = false }
+        }
+      }
+      if shareMusic, Spotify.running {
+        line = Spotify.denied ? "♪ Allow Spotify under Automation to share music"
+          : musicOffOnSite ? "♪ Music is off (switched off on Tugboat)" : "♪ Sharing your Spotify with viewers"
+      }
     } else {
       share.reset()
       // Check every 2s while following someone; every 6s otherwise.

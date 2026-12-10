@@ -68,7 +68,74 @@ function GoLiveHere({ build, chapter, done }: { build: Build; chapter: number; d
   );
 }
 
-function ForkForm({ build, onDone }: { build: Build; onDone: (id: string) => void }) {
+/** Music on/off for whoever's at the helm. The helper shares Spotify; this decides whether Tugboat shows it. */
+function MusicSwitch({ userId, playing }: { userId: string; playing: string | null }) {
+  const { toast } = useUI();
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    sb().from('profiles').select('share_music').eq('id', userId).maybeSingle()
+      .then(({ data }) => setOn((data as { share_music?: boolean } | null)?.share_music !== false));
+  }, [userId]);
+  if (on === null) return null;
+  const flip = async () => {
+    const next = !on;
+    setOn(next);
+    const { error } = await sb().from('profiles').update({ share_music: next }).eq('id', userId);
+    if (error) { setOn(!next); return toast(/share_music/.test(error.message) ? 'Run the music migration in Supabase first' : `Couldn’t change it: ${error.message}`); }
+    toast(next ? 'Music on: the crew hears what you play in Spotify' : 'Music off: your Spotify stays private');
+  };
+  return (
+    <button className={`btn ${on ? 'on' : ''}`} onClick={flip} aria-pressed={on}
+      title={on ? (playing ? `Sharing: ${playing}` : 'Sharing your Spotify when it plays') : 'Not sharing your music'}>
+      {on ? '🎵 Music on' : '🔇 Music off'}
+    </button>
+  );
+}
+
+/**
+ * Spotting: highlight words in any reply to flag them or pin them to the crew chat. A small toolbar
+ * appears over the selection.
+ */
+function SpotterTools({ buildId, box, flag }: { buildId: string; box: React.RefObject<HTMLDivElement | null>; flag: (promptId: string, quote: string) => void }) {
+  const me = useMe();
+  const { toast } = useUI();
+  const [sel, setSel] = useState<{ text: string; promptId: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const check = () => setTimeout(() => {
+      const s = window.getSelection();
+      const text = s?.toString().trim() ?? '';
+      if (!s || !text || s.rangeCount === 0) return setSel(null);
+      const node = s.anchorNode instanceof Element ? s.anchorNode : s.anchorNode?.parentElement;
+      const entry = node?.closest<HTMLElement>('[data-prompt]');
+      if (!entry || !el.contains(entry)) return setSel(null);
+      const r = s.getRangeAt(0).getBoundingClientRect();
+      setSel({ text: text.slice(0, 500), promptId: entry.dataset.prompt!, x: r.left + r.width / 2, y: r.top });
+    }, 0);
+    el.addEventListener('mouseup', check);
+    el.addEventListener('keyup', check);
+    const clear = () => setSel(null);
+    el.addEventListener('scroll', clear, { passive: true });
+    return () => { el.removeEventListener('mouseup', check); el.removeEventListener('keyup', check); el.removeEventListener('scroll', clear); };
+  }, [box]);
+  if (!sel) return null;
+  const pinToChat = async () => {
+    if (!me) return;
+    const { data, error } = await sb().from('chat_messages').insert({ build_id: buildId, user_id: me.id, body: `“${sel.text}”` }).select('id').single();
+    if (error || !data) return toast(`Couldn’t post it: ${error?.message ?? 'unknown error'}`);
+    await sb().rpc('pin_message', { p_message: (data as { id: string }).id, p_on: true });
+    poke(); toast('Pinned to the crew chat'); setSel(null); window.getSelection()?.removeAllRanges();
+  };
+  return (
+    <div className="spot-pop" style={{ left: sel.x, top: sel.y }} onMouseDown={(e) => e.preventDefault()}>
+      <button className="btn sm" onClick={() => { flag(sel.promptId, sel.text); setSel(null); }}>⚑ Flag this</button>
+      <button className="btn sm" onClick={pinToChat}>📌 Pin to chat</button>
+    </div>
+  );
+}
+
+function ForkForm({ build, onDone }: { build: Build; onDone: (id: string, next: 'fork-live' | 'fork-setup') => void }) {
   const { toast, modal } = useUI();
   const [title, setTitle] = useState(`${build.title} (my version)`);
   const [vis, setVis] = useState<'public' | 'private'>(build.visibility);
@@ -76,10 +143,18 @@ function ForkForm({ build, onDone }: { build: Build; onDone: (id: string) => voi
   const go = async () => {
     setBusy(true);
     const { data, error } = await sb().rpc('fork_build', { p_build: build.id, p_title: title.trim() || build.title, p_visibility: vis });
+    if (error || !data) { setBusy(false); return toast(error?.message ?? 'Could not fork it'); }
+    const nid = data as string;
+    // Straight to the helm of your new Vessel if your Mac is connected; otherwise, the steps to get there.
+    const { count } = await sb().from('builder_keys').select('id', { count: 'exact', head: true }).is('revoked_at', null);
+    let live = false;
+    if (count) {
+      const { error: le } = await sb().rpc('go_live', { p_title: `${title.trim() || build.title}: voyage 1`, p_build: nid });
+      live = !le;
+    }
     setBusy(false);
-    if (error || !data) return toast(error?.message ?? 'Could not fork it');
     modal(null); sound.star();
-    onDone(data as string);
+    onDone(nid, live ? 'fork-live' : 'fork-setup');
   };
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); go(); }}>
@@ -153,7 +228,7 @@ export default function BuildRoom({ id }: { id: string }) {
   useEffect(() => { if (loaded) sound.horn(); }, [loaded]);
   useFeedScroll(log, [prompts.length, prompts.at(-1)?.response, tab], [tab, id]);
 
-  const catchUp = (why: 'join' | 'helm' | 'fork' | 'pack' = 'pack') =>
+  const catchUp = (why: 'join' | 'helm' | 'fork-live' | 'fork-setup' | 'pack' = 'pack') =>
     build && modal(<PickItUp build={build} crew={crew} prompts={prompts} artifacts={artifacts} sessions={sessions} why={why} />);
   const join = async () => {
     if (!me || isCrew) return;
@@ -223,12 +298,13 @@ export default function BuildRoom({ id }: { id: string }) {
       setForks({ count: count ?? 0, from: (from.data as { id: string; title: string } | null) ?? null });
     })();
   }, [build?.id, build?.forked_from]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fork = () => build && modal(<ForkForm build={build} onDone={(nid) => router.push(`/v/${nid}?catchup=fork`)} />);
+  const fork = () => build && modal(<ForkForm build={build} onDone={(nid, next) => router.push(`/v/${nid}?catchup=${next}`)} />);
   // Just forked: hand over the catch-up pack once the new Vessel opens.
   useEffect(() => {
     if (!loaded || !build || typeof window === 'undefined') return;
-    if (new URLSearchParams(window.location.search).get('catchup') === 'fork') {
-      catchUp('fork');
+    const next = new URLSearchParams(window.location.search).get('catchup');
+    if (next === 'fork-live' || next === 'fork-setup') {
+      catchUp(next);
       window.history.replaceState(null, '', `/v/${id}`);
     }
   }, [loaded, build?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -255,6 +331,7 @@ export default function BuildRoom({ id }: { id: string }) {
     if (f) { sb().from('flags').update({ resolved: true }).eq('id', f.id).then(() => {}); return; }
     modal(<FlagForm buildId={id} target={{ prompt_id: p.id }} what="this reply" />);
   };
+  const flagQuote = (promptId: string, quote: string) => modal(<FlagForm buildId={id} target={{ prompt_id: promptId }} what="this passage" quote={quote} />);
   const flagFile = (a: Artifact) => {
     const f = openFlags.find((x) => x.artifact_id === a.id);
     if (f) { sb().from('flags').update({ resolved: true }).eq('id', f.id).then(() => {}); return; }
@@ -295,7 +372,7 @@ export default function BuildRoom({ id }: { id: string }) {
   const myTone = me ? tones(me.id) : 0;
 
   return (
-    <div className="wrap room">
+    <div className={`wrap room ${isSpotter ? 'spotting' : ''}`}>
       <section className="stage">
         <div className="room-head">
           <div style={{ flex: 1, minWidth: 240 }}>
@@ -315,6 +392,7 @@ export default function BuildRoom({ id }: { id: string }) {
                 <button className="btn pri" onClick={() => stopStreaming(myLive.id)} title="Stop sharing what you do in Claude">
                   <span className="live" /> Stop streaming <kbd>E</kbd></button>
                 <button className="btn" onClick={passHelm} title="Hand control to a crewmate">⚓ Pass the helm <kbd>H</kbd></button>
+                <MusicSwitch userId={myLive.builder_id} playing={myLive.now_playing ? `${myLive.now_playing.name} · ${myLive.now_playing.artist}` : null} />
               </>
             ) : atHelm || (heldFor && heldFor !== me?.id) ? null
               : isCrew ? <button className="btn pri" onClick={goLive} title="Stream your Claude into this Vessel">⚓ Take the helm <kbd>G</kbd></button>
@@ -376,6 +454,22 @@ export default function BuildRoom({ id }: { id: string }) {
           </div>
           {live.some((s) => prompts.some((p) => p.session_id === s.id && p.status === 'working')) && <div className="run" />}
 
+          {tab === 'feed' && isSpotter && (
+            <div className="spot-strip" role="region" aria-label="Spotter's deck">
+              <span><b>🔭 You’re spotting.</b> Highlight any words in a reply to flag them or pin them to the crew chat. Nudge whoever’s at the helm with <kbd>Y</kbd>.</span>
+              {openFlags.length ? (
+                <span className="spot-flags">
+                  {openFlags.slice(0, 6).map((f) => (
+                    <button key={f.id} className="chip" onClick={() => {
+                      const el = f.prompt_id ? log.current?.querySelector(`[data-prompt="${f.prompt_id}"]`) : null;
+                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else if (f.artifact_id) setTab('arts');
+                    }}>⚑ {f.quote ? `“${f.quote.slice(0, 32)}${f.quote.length > 32 ? '…' : ''}”` : f.note ? f.note.slice(0, 36) : 'Flagged reply'}</button>
+                  ))}
+                </span>
+              ) : <span className="lbl">No open flags</span>}
+            </div>
+          )}
+          {tab === 'feed' && canSpot && <SpotterTools buildId={id} box={log} flag={flagQuote} />}
           {tab === 'feed' && (
             <div className="log" ref={log}>
               <WhileAway entries={mate} lastAboard={lastAboard} onOpen={() => setTab('note')} />
@@ -398,7 +492,7 @@ export default function BuildRoom({ id }: { id: string }) {
                     )}
                     <Entry p={p} tone={tones(s?.builder_id ?? '')}
                       arts={artsByPrompt.get(`${p.session_id}:${p.n}`)} onOpenArt={openArt}
-                      flag={(() => { const f = openFlags.find((x) => x.prompt_id === p.id); return f ? { note: f.note, by: people(f.created_by).name } : null; })()}
+                      flag={(() => { const f = openFlags.find((x) => x.prompt_id === p.id); return f ? { note: f.note, by: people(f.created_by).name, quote: f.quote } : null; })()}
                       onFlag={canSpot ? () => flagPrompt(p) : undefined}
                       by={fresh ? <><Avatar p={who} size={20} /> <b>{s?.builder_id === me?.id ? 'You' : who.name}</b></> : undefined} />
                   </Fragment>
@@ -506,19 +600,20 @@ function NudgeForm({ buildId, onDeck }: { buildId: string; onDeck: string[] }) {
 }
 
 /** Flag a reply or a file so the crew looks at it. */
-function FlagForm({ buildId, target, what }: { buildId: string; target: { prompt_id: string } | { artifact_id: string }; what: string }) {
+function FlagForm({ buildId, target, what, quote }: { buildId: string; target: { prompt_id: string } | { artifact_id: string }; what: string; quote?: string }) {
   const me = useMe();
   const { modal, toast } = useUI();
   const [note, setNote] = useState('');
   const save = async () => {
     if (!me) return;
-    const { error } = await sb().from('flags').insert({ build_id: buildId, ...target, note: note.trim() || null, created_by: me.id });
-    if (error) return toast('Only the Captain or a spotter can flag');
-    modal(null);
+    const { error } = await sb().from('flags').insert({ build_id: buildId, ...target, note: note.trim() || null, created_by: me.id, ...(quote ? { quote: quote.slice(0, 500) } : {}) });
+    if (error) return toast(/quote/.test(error.message) ? 'Run the latest Tugboat migration in Supabase to flag highlighted text' : /policy|permission|row-level/i.test(error.message) ? 'Only the Captain or a spotter can flag' : `Couldn’t flag it: ${error.message}`);
+    poke(); modal(null); toast('Flagged for the crew');
   };
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <h3 style={{ margin: 0 }}>⚑ Flag {what}</h3>
+      {quote && <blockquote className="flagquote">“{quote.length > 280 ? quote.slice(0, 280) + '…' : quote}”</blockquote>}
       <label>What should the crew look at? <span className="note">optional</span>
         <input className="field" autoFocus maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="This deletes the old rows without a backup" />
       </label>

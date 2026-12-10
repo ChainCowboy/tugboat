@@ -937,8 +937,10 @@ async function handle(req) {
       position: Math.max(0, Math.min(Number(m.position) || 0, 36e3)),
       duration: Math.max(0, Math.min(Number(m.duration) || 0, 36e3))
     } : null;
-    await db.from("sessions").update({ now_playing, now_playing_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", session.id);
-    return json(200, { ok: true });
+    const { data: prof } = await db.from("profiles").select("share_music").eq("id", keyRow.user_id).maybeSingle();
+    const shared = prof?.share_music !== false;
+    await db.from("sessions").update({ now_playing: shared ? now_playing : null, now_playing_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", session.id);
+    return json(200, { ok: true, shared });
   }
   if (body.event === "dark") {
     const dark = !!body.dark;

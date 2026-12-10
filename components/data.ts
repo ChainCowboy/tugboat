@@ -230,7 +230,7 @@ export type Build = {
 export type MateEntry = { id: string; build_id: string; text: string; prompts_covered: number; created_at: string };
 export type Crew = { build_id: string; user_id: string; role: 'owner' | 'crew'; joined_at: string; spotter?: boolean };
 export type Todo = { id: string; build_id: string; text: string; assignee: string | null; done: boolean; created_by: string; created_at: string; done_at: string | null; done_by: string | null };
-export type Flag = { id: string; build_id: string; prompt_id: string | null; artifact_id: string | null; note: string | null; created_by: string; created_at: string; resolved: boolean };
+export type Flag = { id: string; build_id: string; prompt_id: string | null; artifact_id: string | null; note: string | null; quote?: string | null; created_by: string; created_at: string; resolved: boolean };
 export type Nudge = { id: string; build_id: string; from_user: string; to_user: string | null; text: string; created_at: string };
 
 /** A Build with its crew, every session, every prompt and file, and its room chat, kept live. */

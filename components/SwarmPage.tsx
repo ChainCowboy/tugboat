@@ -24,7 +24,9 @@ export default function SwarmPage({ slug }: { slug: string }) {
   const [builders, setBuilders] = useState<Builder[]>([]);
   const [assisters, setAssisters] = useState<Assister[]>([]);
   const [fleet, setFleet] = useState<Vessel[]>([]);
-  const people = usePeople([...members.map((m) => m.user_id), ...live.map((l) => l.builder_id), ...fleet.map((b) => b.created_by)]);
+  // People asking to join (members see them all; you see your own).
+  const [asks, setAsks] = useState<{ user_id: string; message: string | null; created_at: string }[]>([]);
+  const people = usePeople([...members.map((m) => m.user_id), ...live.map((l) => l.builder_id), ...fleet.map((b) => b.created_by), ...asks.map((a) => a.user_id)]);
 
   const load = useCallback(async () => {
     const db = sb();
@@ -34,6 +36,8 @@ export default function SwarmPage({ slug }: { slug: string }) {
     const { data: m } = await db.from('swarm_members').select('user_id, role').eq('swarm_id', s.id).order('joined_at');
     const ids = ((m as Member[]) ?? []).map((x) => x.user_id);
     setMembers((m as Member[]) ?? []);
+    const { data: rq } = await db.from('swarm_join_requests').select('user_id, message, created_at').eq('swarm_id', s.id).order('created_at');
+    setAsks((rq as { user_id: string; message: string | null; created_at: string }[]) ?? []);
     const [l, p, b, a] = await Promise.all([
       db.from('sessions').select('id, title, builder_id, started_at, visibility, prompt_count, build_id').eq('live', true).in('builder_id', ids).order('started_at', { ascending: false }),
       db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').in('builder_id', ids).order('created_at', { ascending: false }).limit(12),
@@ -51,6 +55,29 @@ export default function SwarmPage({ slug }: { slug: string }) {
   useEffect(() => { if (configured) load(); }, [load]);
 
   const mine = !!me && members.some((m) => m.user_id === me.id);
+  const asked = !!me && asks.some((a) => a.user_id === me.id);
+  const requestJoin = async () => {
+    if (!me || !sw) return;
+    const { error } = await sb().from('swarm_join_requests').insert({ swarm_id: sw.id, user_id: me.id });
+    if (error && !/duplicate/i.test(error.message)) return toast(/swarm_join_requests/.test(error.message) ? 'Run the latest Tugboat migration in Supabase first' : `Couldn’t send the request: ${error.message}`);
+    toast(`Asked to join ${sw.name}. A member will let you in.`); load();
+  };
+  const withdraw = async () => {
+    if (!me || !sw) return;
+    await sb().from('swarm_join_requests').delete().eq('swarm_id', sw.id).eq('user_id', me.id);
+    load();
+  };
+  const approve = async (uid: string) => {
+    if (!sw) return;
+    const { error } = await sb().rpc('approve_join_request', { p_swarm: sw.id, p_user: uid });
+    if (error) return toast(`Couldn’t let them in: ${error.message}`);
+    toast(`${people(uid).name} is in ${sw.name}`); load();
+  };
+  const decline = async (uid: string) => {
+    if (!sw) return;
+    await sb().from('swarm_join_requests').delete().eq('swarm_id', sw.id).eq('user_id', uid);
+    load();
+  };
   const invite = () => sw && modal(<InviteForm swarm={sw} done={() => { modal(null); load(); }} />);
   const leave = async () => {
     if (!me || !sw || !confirm(`Leave ${sw.name}?`)) return;
@@ -72,13 +99,36 @@ export default function SwarmPage({ slug }: { slug: string }) {
           <h1 style={{ margin: 0 }}>{sw.name}</h1>
           {sw.description && <p className="mute" style={{ margin: '4px 0 0' }}>{sw.description}</p>}
         </div>
-        {mine && (
+        {mine ? (
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn pri" onClick={invite}>Invite <kbd>I</kbd></button>
             <button className="btn" onClick={leave}>Leave</button>
           </div>
+        ) : me && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {asked
+              ? <><span className="badge">Request sent ✓</span><button className="btn" onClick={withdraw}>Cancel request</button></>
+              : <button className="btn pri" onClick={requestJoin}>Request to join</button>}
+          </div>
         )}
       </div>
+
+      {mine && asks.length > 0 && (
+        <div className="join-asks">
+          <h3 style={{ margin: 0 }}>Asking to join</h3>
+          {asks.map((a) => {
+            const p = people(a.user_id);
+            return (
+              <div key={a.user_id} className="join-ask">
+                <Avatar p={p} size={32} />
+                <span style={{ flex: 1 }}><b>{p.name}</b> <span className="lbl">· {ago(a.created_at)}</span>{a.message ? <><br />{a.message}</> : null}</span>
+                <button className="btn pri sm" onClick={() => approve(a.user_id)}>Let them in</button>
+                <button className="btn sm" onClick={() => decline(a.user_id)}>Decline</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <div className="faces" style={{ marginTop: 8 }}>
         {members.map((m) => {

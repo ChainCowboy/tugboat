@@ -19,16 +19,21 @@ type Props = {
 
 export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt }: {
   p: Prompt; name?: (id?: string | null) => string; by?: ReactNode; tone?: number;
+  flag?: { note: string | null; by: string; quote?: string | null } | null;
   /** Artifacts made or changed by this prompt: big buttons under the answer that open them in the Artifacts tab. */
   arts?: Artifact[]; onOpenArt?: (a: Artifact) => void;
   /** A spotter's "look here" on this reply, and (for spotters) a way to add or clear one. */
-  flag?: { note: string | null; by: string } | null; onFlag?: () => void;
+  onFlag?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const long = (p.response?.length ?? 0) > 3200;
   return (
-    <div className={`entry ${tone !== undefined ? `tone t${tone % 4}` : ''} ${flag ? 'flagged' : ''}`}>
-      {flag && <div className="flagnote">⚑ Look here{flag.note ? `: ${flag.note}` : ''} <span className="lbl">· {flag.by}</span></div>}
+    <div className={`entry ${tone !== undefined ? `tone t${tone % 4}` : ''} ${flag ? 'flagged' : ''}`} data-prompt={p.id}>
+      {flag && (
+        <div className="flagnote">⚑ Look here{flag.note ? `: ${flag.note}` : ''} <span className="lbl">· {flag.by}</span>
+          {flag.quote && <blockquote className="flagquote">“{flag.quote}”</blockquote>}
+        </div>
+      )}
       {by && <div className="by">{by}</div>}
       <div className="p">
         <span className="p-n">#{pad2(p.n)}</span>

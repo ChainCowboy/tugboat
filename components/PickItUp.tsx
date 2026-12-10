@@ -47,7 +47,7 @@ export function starterPack(opts: {
 export function PickItUp({ build, crew, prompts, artifacts, sessions, why = 'pack' }: {
   build: Build; crew: Crew[]; prompts: Prompt[]; artifacts: Artifact[]; sessions: Session[];
   /** How you got here: just joined, just took the helm, just forked, or asked for the pack. */
-  why?: 'join' | 'helm' | 'fork' | 'pack';
+  why?: 'join' | 'helm' | 'fork-live' | 'fork-setup' | 'pack';
 }) {
   const me = useMe();
   const { toast, modal } = useUI();
@@ -71,10 +71,11 @@ export function PickItUp({ build, crew, prompts, artifacts, sessions, why = 'pac
 
   return (
     <div className="form pick">
-      <h3 style={{ margin: 0 }}>{why === 'helm' ? 'The helm is yours' : why === 'fork' ? 'Your sister ship is ready' : why === 'join' ? `Welcome aboard ${build.title}` : `Catch up on ${build.title}`}</h3>
+      <h3 style={{ margin: 0 }}>{why === 'helm' ? 'The helm is yours' : why === 'fork-live' ? 'You’re at the helm of your sister ship' : why === 'fork-setup' ? 'Your sister ship is ready' : why === 'join' ? `Welcome aboard ${build.title}` : `Catch up on ${build.title}`}</h3>
       <p className="note" style={{ margin: 0 }}>
         {why === 'helm' ? 'Bring the work into your own Claude below, then go on deck: press G here, or use the tug menu (⌃⌥L) and pick this Vessel. It’s held for you for 5 minutes.'
-          : why === 'fork' ? 'It starts with the original’s note and files. Bring them into your own Claude below, then go on deck (G) to start building your version.'
+          : why === 'fork-live' ? 'You’re streaming here now. Bring the original’s note and files into your own Claude below, then prompt Claude as usual: everything lands in this feed.'
+          : why === 'fork-setup' ? <>It starts with the original’s note and files. To stream your building here, connect your Mac once (about two minutes): open <a href="/build">Build</a>, follow <b>Connect your Mac</b>, then come back and press <b>Take the helm (G)</b>. Meanwhile, bring the files into your own Claude below.</>
           : why === 'join' ? 'You’re on the crew. Watch the feed, suggest prompts in the crew chat, and take the helm when it’s passed to you. To work on it in your own Claude too, take the catch-up pack below.'
           : 'Everything needed to work on it in your own Claude: the note on where it stands, the latest prompts, and the current files.'}
       </p>
