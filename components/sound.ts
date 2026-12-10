@@ -263,6 +263,26 @@ export const sound = {
     [1047, 880, 784, 659, 523].forEach((f, i) => bell(a, f, 0.6 + i * 0.16, 0.06, 1.6));
     noise(a, { at: 1.1, dur: 0.7, vol: 0.08, freq: 700, q: 0.4 });
   },
+  /** Someone's own horn (from their tug), when they attach their tug or launch. */
+  tugHorn(style: string) {
+    const a = ready();
+    if (!a) return;
+    const voice = (f: number, dur: number, type: OscillatorType, vol: number, lp: number, vib = 0, at = 0) => {
+      const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain(), f1 = a.createBiquadFilter();
+      o.type = type; o.frequency.setValueAtTime(f * 0.97, t); o.frequency.linearRampToValueAtTime(f, t + 0.08);
+      if (vib) { const l = a.createOscillator(), lg = a.createGain(); l.frequency.value = 7; lg.gain.value = vib; l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + dur + 0.05); }
+      f1.type = 'lowpass'; f1.frequency.value = lp;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.06); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(f1).connect(g).connect(master!); o.start(t); o.stop(t + dur + 0.05);
+    };
+    switch (style) {
+      case 'bell': bell(a, 988, 0, 0.1, 1.5); bell(a, 988, 0.3, 0.09, 1.8); break;
+      case 'whistle': voice(1180, 0.9, 'sine', 0.1, 4000, 12); voice(1480, 0.9, 'sine', 0.05, 4000, 12); noise(a, { dur: 0.9, vol: 0.05, freq: 2500, q: 0.8 }); break;
+      case 'foghorn': voice(62, 1.8, 'sawtooth', 0.2, 500); voice(93, 1.8, 'sawtooth', 0.08, 500); break;
+      case 'kazoo': voice(330, 0.35, 'square', 0.07, 2200, 18); voice(392, 0.45, 'square', 0.07, 2200, 18, 0.38); break;
+      default: sound.horn();
+    }
+  },
   /** The sea under the deck, on while you're in a Voyage (and not muted). */
   sea(on: boolean) {
     seaWanted = on;

@@ -8,6 +8,7 @@ import { ArtifactCard, type PublishedRow } from './Explore';
 import { PublishForm } from './Publish';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
 import { shipFor } from './ships';
+import { TugSprite, useTugs } from './TugSprite';
 
 type Prof = { id: string; display_name: string; handle: string; bio: string | null; website: string | null; avatar_url: string | null; created_at: string };
 export type Stats = {
@@ -156,6 +157,7 @@ export default function Profile({ handle }: { handle: string }) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [inspections, setInspections] = useState<Inspection[]>([]);
   const [arranging, setArranging] = useState(false);
+  const tugs = useTugs([prof?.id]);
   const [days, setDays] = useState<Day[]>([]);
   const [pubs, setPubs] = useState<PublishedRow[]>([]);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
@@ -239,6 +241,10 @@ export default function Profile({ handle }: { handle: string }) {
         </div>
         {prof.website && <a className="rt-link" href={prof.website} target="_blank" rel="noopener noreferrer">{prof.website.replace(/^https:\/\//, '')}</a>}
 
+        <div className="prof-tug">
+          <TugSprite tug={tugs(prof.id)} width={200} title={`${prof.display_name}’s tug`} bob />
+          {isMe && <Link className="btn sm" href="/tug" data-key="d">🎨 Deck out your tug <kbd>D</kbd></Link>}
+        </div>
         <h2 className="side-h">Achievements <Link className="side-more" href="/pennants" data-key="n">All pennants <kbd>N</kbd></Link></h2>
         <div className="medals">{BADGES.map((b) => <Medal key={b.id} b={b} on={!!stats && b.earned(stats)} onOpen={() => modal(<MedalCard b={b} on={!!stats && b.earned(stats)} stats={stats} close={() => modal(null)} />)} />)}</div>
 

@@ -6,6 +6,7 @@
  */
 import Link from 'next/link';
 import { shipFor } from './ships';
+import { Livery, useTugs } from './TugSprite';
 import type { PublishedRow } from './Explore';
 import type { Person } from './ui';
 
@@ -15,6 +16,7 @@ const WIDTH = { dinghy: 54, sailboat: 72, tug: 96, ferry: 128, cargo: 168, liner
 export default function ShippedSea({ arts, who, title = 'Just shipped', blurb }: { arts: PublishedRow[]; who: (id: string) => Person; title?: string; blurb?: string }) {
   const fleet = [...arts].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 10).reverse();
   const lane = 100 / Math.max(1, fleet.length);
+  const tugs = useTugs(fleet.map((a) => a.builder_id));
   return (
     <section className="band">
       <div className="band-row">
@@ -32,8 +34,10 @@ export default function ShippedSea({ arts, who, title = 'Just shipped', blurb }:
           return (
             <Link key={a.id} role="listitem" href={p.handle ? `/u/${p.handle}?vessel=${a.id}#vessels` : `/a/${a.id}`} className={`sea-ship r${row}`}
               style={{ left: `${left}%`, width: w, animationDelay: `${-HASH(a.id + 'b') * 3}s`, zIndex: 2 + row }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/art/fleet/${ship.file}.svg`} alt="" width={w} height={Math.round(w * 0.6)} />
+              <Livery tug={tugs(a.builder_id)} small>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/art/fleet/${ship.file}.svg`} alt="" width={w} height={Math.round(w * 0.6)} />
+              </Livery>
               <span className="sea-tag">
                 <b>{a.title}</b>
                 <span className="lbl">{p.name} · {ship.name}{a.lines ? ` · ${a.lines.toLocaleString()} lines` : ''}{stars ? ` · ★ ${stars}` : ''}</span>

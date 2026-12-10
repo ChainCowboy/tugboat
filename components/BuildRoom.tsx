@@ -18,6 +18,7 @@ import { ChatRail, Entry } from './SessionView';
 import { sound } from './sound';
 import { RoleCard, ShipsRoles, type RoleKey } from './Roles';
 import { InviteCard } from './Invite';
+import { TugSprite, useTugs } from './TugSprite';
 import { shipFor } from './ships';
 import { ago, Avatar, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
 
@@ -197,6 +198,14 @@ export default function BuildRoom({ id }: { id: string }) {
   const openFlags = flags.filter((f) => !f.resolved);
   const here = useRoom(id, me ? { id: me.id, name: me.name, avatar: me.avatar } : null, { live: !!myLive, tab });
   const people = usePeople([...crew.map((c) => c.user_id), ...sessions.map((s) => s.builder_id), ...here.map((h) => h.user_id)]);
+  // Tugs: whoever attaches sounds their own horn.
+  const tugs = useTugs([...crew.map((c) => c.user_id), ...sessions.map((s) => s.builder_id)]);
+  const lastTug = useRef<string | null | undefined>(undefined);
+  const onLine = sessions.find((s) => s.live)?.builder_id ?? null;
+  useEffect(() => {
+    if (lastTug.current !== undefined && onLine && onLine !== lastTug.current) sound.tugHorn(tugs(onLine).horn);
+    lastTug.current = onLine;
+  }, [onLine]); // eslint-disable-line react-hooks/exhaustive-deps
   // The deck is audible: the sea under the hull while you're here, two bells when someone comes aboard, a gull and a bell for a new crewmate.
   useEffect(() => { sound.sea(true); return () => sound.sea(false); }, []);
   const seenAboard = useRef<Set<string> | null>(null), seenCrew = useRef<Set<string> | null>(null);
@@ -521,6 +530,7 @@ export default function BuildRoom({ id }: { id: string }) {
       )}
       <section className="stage">
         <div className="room-head">
+          {atHelm && <Link href={people(atHelm.builder_id).handle ? `/u/${people(atHelm.builder_id).handle}` : '#'} className="room-tug" title={`${people(atHelm.builder_id).name}’s tug, on the line`}><TugSprite tug={tugs(atHelm.builder_id)} width={120} bob /></Link>}
           <div style={{ flex: 1, minWidth: 240 }}>
             <span className="kicker">
               {atHelm ? <><span className="live" /> {atHelm.builder_id === me?.id ? 'Your tug is attached' : `${people(atHelm.builder_id).name} on the line`}</> : `Voyage · last out ${ago(build.updated_at)}`}

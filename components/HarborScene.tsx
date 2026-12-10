@@ -9,6 +9,7 @@
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { Avatar, ago, type Person } from './ui';
+import { Livery, TugSprite, useTugs } from './TugSprite';
 
 const W = 320, H = 168;
 const SHORE = 74;  // where the water starts
@@ -86,6 +87,7 @@ export type HarborHand = { id: string; owner: boolean; live: boolean };
 
 export default function HarborScene({ name, hands, voyages, people }: { name: string; hands: HarborHand[]; voyages: HarborVoyage[]; people: (id: string) => Person }) {
   const cells = useMemo(() => draw(name), [name]);
+  const tugs = useTugs([...hands.map((h) => h.id), ...voyages.map((v) => v.created_by)]);
   // the crew stand along the pier, harbormaster first, anyone on deck next
   const crew = [...hands].sort((a, b) => Number(b.owner) - Number(a.owner) || Number(b.live) - Number(a.live));
   const shown = crew.slice(0, 11), more = crew.length - shown.length;
@@ -107,6 +109,7 @@ export default function HarborScene({ name, hands, voyages, people }: { name: st
           const p = people(h.id);
           return (
             <Link key={h.id} href={p.handle ? `/u/${p.handle}` : '#'} className={`hhand ${h.live ? 'aboard' : ''}`} title={p.name} style={{ animationDelay: `${-k * 0.41}s` }}>
+              <span className="hhand-tug"><TugSprite tug={tugs(h.id)} width={64} title={`${p.name}’s tug`} /></span>
               <span className="hhand-face"><Avatar p={p} size={54} />{h.owner && <span className="hhand-cap" aria-label="Harbormaster">⚓</span>}</span>
               <span className="hhand-name">{p.name.split(' ')[0]}</span>
               {h.live && <span className="hhand-live">on deck</span>}
@@ -121,8 +124,10 @@ export default function HarborScene({ name, hands, voyages, people }: { name: st
           const file = v.onDeck ? 'tug' : ['sailboat', 'ferry', 'tug', 'cargo', 'sailboat', 'dinghy'][Math.floor(HASH(v.id) * 6)];
           return (
             <Link key={v.id} href={`/v/${v.id}`} className={`hboat ${v.onDeck ? 'busy' : ''}`} style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${-k * 0.7}s` }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/art/fleet/${file}.svg`} alt="" />
+              <Livery tug={tugs(v.created_by)}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/art/fleet/${file}.svg`} alt="" />
+              </Livery>
               <span className="hboat-tag">
                 <b>{v.title}</b>
                 <span className="hboat-more">{v.onDeck ? `${v.onDeck} on deck` : `moored · ${ago(v.updated_at)}`} · Captain {people(v.created_by).name.split(' ')[0]}</span>

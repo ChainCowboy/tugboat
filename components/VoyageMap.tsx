@@ -7,6 +7,8 @@
  */
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { TugFlag, TugSprite, useTugs } from '@/components/TugSprite';
+import { wakeStyle } from '@/components/tug';
 import RichText from '@/components/RichText';
 import { sb, configured } from '@/lib/supabase';
 import { Avatar, ago, pph, Rate, useKeys, useMe, useUI, NotConfigured } from '@/components/ui';
@@ -66,6 +68,7 @@ export default function VoyageMap({ id }: { id: string }) {
   useEffect(() => { if (configured) load(); }, [id, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chart = useMemo(() => (doc ? layout(doc) : null), [doc]);
+  const tugs = useTugs(doc ? doc.voyages.map((v) => v.by.id) : []);
   // ← → walk the waypoints; Esc puts the chart down.
   const step = (d: number) => {
     const ps = doc?.prompts ?? [];
@@ -198,7 +201,7 @@ export default function VoyageMap({ id }: { id: string }) {
           {chart!.critters.map((c, i) => <Critter key={i} kind={c.kind} x={c.x} y={c.y} />)}
           {/* the route: a pale wake, then the dotted course in the colour of whoever had the helm */}
           {chart!.segs.map((s, i) => <path key={'w' + i} d={s.d} fill="none" stroke="#ffffff" strokeWidth="10" strokeLinecap="round" opacity=".55" />)}
-          {chart!.segs.map((s, i) => <path key={i} d={s.d} fill="none" stroke={colorOf(s.by)} strokeWidth="5.5" strokeLinecap="round" strokeDasharray="0.1 12" />)}
+          {chart!.segs.map((s, i) => { const wk = wakeStyle(tugs(s.by).wake); return <path key={i} d={s.d} fill="none" stroke={wk.color ?? colorOf(s.by)} strokeWidth={wk.width} strokeLinecap={wk.cap} strokeDasharray={wk.dash} />; })}
           {/* forks: dotted side routes to a sister ship */}
           {chart!.forks.map((f) => (
             <g key={f.id}>
@@ -225,6 +228,7 @@ export default function VoyageMap({ id }: { id: string }) {
               <line x1={sh.ax} y1={sh.ay} x2={sh.x} y2={sh.y - 4} stroke="#12476b" strokeWidth="1.2" strokeDasharray="2 3" opacity=".6" />
               <ellipse cx={sh.x} cy={sh.y - 2} rx={sh.w * 0.42} ry="4" fill="#12476b" opacity=".18" />
               <image href={`/art/fleet/${shipFor(sh.lines || null).file}.svg`} x={sh.x - sh.w / 2} y={sh.y - sh.w * 0.6} width={sh.w} height={sh.w * 0.6} style={{ imageRendering: 'pixelated' }} />
+              <g transform={`translate(${sh.x - 4} ${sh.y - sh.w * 0.6 - 4})`}><TugFlag tug={tugs(sh.by)} size={16} /></g>
               <text x={sh.x} y={sh.y + 14} textAnchor="middle" className="vmap-shiplbl">{sh.name.length > 16 ? sh.name.slice(0, 15) + '…' : sh.name}</text>
             </g>
           ))}
@@ -242,6 +246,10 @@ export default function VoyageMap({ id }: { id: string }) {
               </g>
             );
           })}
+          {/* the last tug on the line, at the head of the route */}
+          {chart!.pts.length > 0 && (() => { const last = chart!.pts[chart!.pts.length - 1]; return (
+            <g transform={`translate(${last.x - 70} ${last.y - 52})`} className="vmap-tug"><TugSprite tug={tugs(last.by)} width={64} title="The last tug on the line" /></g>
+          ); })()}
           {/* the X marks where it's got to, with a ribbon */}
           {chart!.x && (
             <g transform={`translate(${chart!.x[0]} ${chart!.x[1]})`}>
@@ -390,7 +398,7 @@ function layout(doc: MapDoc) {
       handoffs.push({ x: (pts[i - 1].x + p.x) / 2, y: (pts[i - 1].y + p.y) / 2 - 6, by: p.by, name: v?.by.name ?? 'Someone' });
     }
   });
-  type Ship = { id: string; name: string; lines: number; w: number; x: number; y: number; ax: number; ay: number };
+  type Ship = { id: string; name: string; lines: number; w: number; x: number; y: number; ax: number; ay: number; by: string };
   const ships: Ship[] = [];
   doc.artifacts.forEach((a, k) => {
     let i = ps.findIndex((p) => p.voyage === a.voyage && p.n === a.prompt_n);
@@ -404,7 +412,7 @@ function layout(doc: MapDoc) {
     for (const dx of [0, 70, -70, 140, -140, 210]) for (const dy of [-46, 66]) tries.push([p.x + dx, p.y + dy]);
     const spot = tries.find(([x, y]) => x > 190 + w / 2 && x < W - 20 - w / 2 && y > w * 0.6 + 14 && ships.every((o) => Math.abs(o.x - x) > Math.max((o.w + w) / 2 + 12, 118) || Math.abs(o.y - y) > 64)
       && pts.every((q) => Math.hypot(q.x - x, q.y - (y - w * 0.3)) > 36)) ?? [p.x + 40, p.y - 46];
-    ships.push({ id: a.id, name, lines, w, x: spot[0], y: spot[1], ax: p.x, ay: p.y + (spot[1] > p.y ? 14 : -14) });
+    ships.push({ id: a.id, name, lines, w, x: spot[0], y: spot[1], ax: p.x, ay: p.y + (spot[1] > p.y ? 14 : -14), by: p.by });
     void k;
   });
   const lastPt = pts[pts.length - 1];

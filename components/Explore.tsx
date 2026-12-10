@@ -14,6 +14,7 @@ import ShippedSea from './ShippedSea';
 import { useLiveSessions, useSession, useTyping, type Session } from './data';
 import RichText, { Inline } from './RichText';
 import { sound } from './sound';
+import { Livery, useTugs } from './TugSprite';
 import { ago, Avatar, dur, NotConfigured, pad2, prettyModel, useKeys, useMe, usePeople, useTick } from './ui';
 
 type BuildCard = { id: string; title: string; description: string | null; visibility: string; updated_at: string; build_members: { user_id: string }[] };
@@ -298,14 +299,17 @@ export default function Explore() {
 
 export function ArtifactCard({ a, who }: { a: PublishedRow; who: { name: string; handle: string | null; avatar: string | null } }) {
   const stars = a.stars?.[0]?.count ?? 0;
+  const tugs = useTugs([a.builder_id]);
   return (
     <Link href={`/a/${a.id}`} className="acard" id={`vessel-${a.id}`}>
       {(() => {
         const ship = shipFor(a.lines);
         return (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className={`acard-ship s-${ship.file}`} src={`/art/fleet/${ship.file}.svg`} alt="" width={160} height={96}
-            title={a.lines ? `${a.lines.toLocaleString()} lines: ${ship.name}` : ship.name} />
+          <Livery tug={tugs(a.builder_id)}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className={`acard-ship s-${ship.file}`} src={`/art/fleet/${ship.file}.svg`} alt="" width={160} height={96}
+              title={a.lines ? `${a.lines.toLocaleString()} lines: ${ship.name}` : ship.name} />
+          </Livery>
         );
       })()}
       <span className="acard-kind">{a.kind === 'link' ? 'Claude artifact' : (a.language && a.language !== 'plaintext' ? a.language : 'file')}{a.lines ? ` · ${a.lines.toLocaleString()} lines` : ''}</span>

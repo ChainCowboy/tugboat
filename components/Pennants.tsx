@@ -6,7 +6,8 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
-import { BADGES, LORE, Medal, MedalCard, type Stats } from './Profile';
+import { BADGES, LORE, Medal, MedalCard } from './Profile';
+import { useEarned } from './earned';
 import { NotConfigured, useMe, useUI } from './ui';
 
 const GROUPS: { title: string; blurb: string; ids: string[] }[] = [
@@ -19,7 +20,7 @@ const GROUPS: { title: string; blurb: string; ids: string[] }[] = [
 export default function Pennants() {
   const me = useMe();
   const { modal } = useUI();
-  const [stats, setStats] = useState<Stats | null>(null);
+  const { stats } = useEarned(me?.id);
   // How rare each pennant is: how many builders fly it
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   useEffect(() => { if (configured) sb().rpc('pennant_counts').then(({ data }) => setCounts((data as Record<string, number>) ?? null)); }, []);
@@ -30,14 +31,6 @@ export default function Pennants() {
     const label = n === 0 ? 'Nobody flies this yet' : `Flown by ${n} of ${counts._builders} builder${counts._builders === 1 ? '' : 's'}`;
     return { tier, label };
   };
-  useEffect(() => {
-    if (!configured || !me) return;
-    Promise.all([sb().rpc('profile_stats', { p_user: me.id }), sb().rpc('inspector_log', { p_user: me.id })]).then(([s, il]) => {
-      const st = ((s.data as Stats[]) ?? [])[0] ?? null;
-      const log = (il.data as { captain_stars: number }[]) ?? [];
-      setStats(st && { ...st, inspections: log.length, top_captain_stars: log.reduce((m, x) => Math.max(m, x.captain_stars), 0) });
-    });
-  }, [me]);
   if (!configured) return <NotConfigured />;
   const earned = stats ? BADGES.filter((b) => b.earned(stats)).length : 0;
   const open = (id: string) => { const b = BADGES.find((x) => x.id === id)!; modal(<MedalCard b={b} on={!!stats && b.earned(stats)} stats={stats} close={() => modal(null)} />); };
