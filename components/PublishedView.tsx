@@ -19,7 +19,8 @@ export default function PublishedView({ id }: { id: string }) {
   const [stars, setStars] = useState<string[]>([]);
   const [canStar, setCanStar] = useState(false);
   const [preview, setPreview] = useState(true);
-  const people = usePeople([p?.builder_id, ...stars]);
+  const [inspectors, setInspectors] = useState<{ user_id: string; note: string | null }[]>([]);
+  const people = usePeople([p?.builder_id, ...stars, ...inspectors.map((x) => x.user_id)]);
 
   const load = useCallback(async () => {
     const db = sb();
@@ -30,6 +31,7 @@ export default function PublishedView({ id }: { id: string }) {
     ]);
     setP((a.data as Pub) ?? null);
     setStars((s.data ?? []).map((x) => x.user_id));
+    db.from('inspections').select('user_id, note').eq('published_id', id).order('created_at').then(({ data }) => setInspectors(data ?? []));
     setCanStar(!!c.data);
   }, [id]);
   useEffect(() => { if (configured) load(); }, [load]);
@@ -75,6 +77,14 @@ export default function PublishedView({ id }: { id: string }) {
             {who.handle ? <Link href={`/u/${who.handle}`}>{who.name}</Link> : who.name}
             {p.session_id && <span className="lbl">· built live in <Link href={`/s/${p.session_id}`}>{p.sessions?.title ?? 'a session'}</Link></span>}
           </p>
+          {inspectors.length > 0 && (
+            <p className="pub-inspected">
+              <span className="lbl">Inspected and launched by</span>
+              {inspectors.map((x) => { const q = people(x.user_id); return (
+                <Link key={x.user_id} href={q.handle ? `/u/${q.handle}` : '#'} className="pub-insp" title={x.note ?? q.name}><Avatar p={q} size={22} /> {q.name.split(' ')[0]}</Link>
+              ); })}
+            </p>
+          )}
         </div>
         <button className={`btn ${starred ? 'pri' : ''} starbtn`} onClick={toggleStar} aria-pressed={starred}>
           ★ {starred ? 'Starred' : 'Star'} <span className="mono">{stars.length}</span> <kbd>S</kbd>

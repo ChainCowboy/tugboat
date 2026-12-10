@@ -7,14 +7,18 @@ import type { Artifact } from './data';
 import { ArtifactCard, type PublishedRow } from './Explore';
 import { PublishForm } from './Publish';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
+import { shipFor } from './ships';
 
 type Prof = { id: string; display_name: string; handle: string; bio: string | null; website: string | null; avatar_url: string | null; created_at: string };
 type Stats = {
   sessions: number; prompts: number; published: number; stars_received: number; assists_given: number; suggestions_used: number;
   wpm: number | null; wpm_measured: boolean; followers: number; following: number; longest_streak: number; current_streak: number;
   swarms_founded: number; top_artifact_stars: number;
+  /** From the inspector's log: launches you signed off, and the biggest Captain (by stars) you did it for. */
+  inspections?: number; top_captain_stars?: number;
 };
 type Day = { day: string; prompts: number; published: number };
+type Inspection = { published_id: string; title: string; kind: string; lines: number | null; captain_id: string; captain_name: string; captain_handle: string; captain_avatar: string | null; captain_stars: number; at: string };
 type SessionRow = { id: string; title: string; started_at: string; prompt_count: number; live: boolean; visibility: string };
 
 // ---------------------------------------------------------------------------
@@ -31,6 +35,9 @@ const BADGES: Badge[] = [
   { id: 'hot-streak', name: 'Hot Streak', how: 'Launched 5 days in a row', icon: 'M10 3h4 M9 5h6 M8.5 5h7v13h-7z M8 18h8 M12 8.5c1.6 2 1.6 3.6 0 5.2-1.6-1.6-1.6-3.2 0-5.2z M10 21h4 M8.5 8h7', color: 'var(--acc)', earned: (s) => s.longest_streak >= 5 },
   { id: 'fast-hands', name: 'Fast Hands', how: 'Measured 90+ words per minute', icon: 'M4 12c0-3.5 5-3.5 8 0s8 3.5 8 0-5-3.5-8 0-8 3.5-8 0z M2 7.5L4.5 10 M22 16.5L19.5 14', color: 'var(--gold)', earned: (s) => s.wpm_measured && (s.wpm ?? 0) >= 90 },
   { id: 'regular', name: 'Regular', how: '10 legs', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 6.5l2 5.5-2 5.5-2-5.5z M12 1.5v2 M12 20.5v2 M1.5 12h2 M20.5 12h2', color: 'var(--blue)', earned: (s) => s.sessions >= 10 },
+  { id: 'inspector', name: 'Inspector', how: 'Signed off a launch', icon: 'M3 14l10-5.5 2 3.6-10 5.5z M13 8.5l3-1.7 2 3.6-3 1.7 M6 16.5l-1.5 4.5 M8.5 15l2 5.5 M18.5 4.5l1-2 M20.5 7l2-.5', color: 'var(--blue)', earned: (s) => (s.inspections ?? 0) >= 1 },
+  { id: 'harbor-pilot', name: 'Harbor Pilot', how: 'Signed off 10 launches', icon: 'M12 3v18 M12 3h8v6h-8 M16 3v6 M5 21h14 M7 17l5-3 5 3', color: 'var(--acc)', earned: (s) => (s.inspections ?? 0) >= 10 },
+  { id: 'admirals-eye', name: 'Admiral’s Eye', how: 'Signed off for a Captain with 25+ stars', icon: 'M2.5 12c2.5-4 6-6 9.5-6s7 2 9.5 6c-2.5 4-6 6-9.5 6s-7-2-9.5-6z M12 9.2l.9 1.9 2 .2-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.2z', color: 'var(--gold)', earned: (s) => (s.top_captain_stars ?? 0) >= 25 },
   { id: 'founder', name: 'Founder', how: 'Started a Harbor', icon: 'M3 16h18 M5 16v-3h14v3 M8 13V8.5 M16 13V8.5 M6.5 8.5h3 M14.5 8.5h3 M12 13V4 M12 4l4 1.5-4 1.5 M2.5 20c2 0 2-1.2 4-1.2s2 1.2 4 1.2 2-1.2 4-1.2 2 1.2 4 1.2 2-1.2 3-1.2', color: 'var(--gold)', earned: (s) => s.swarms_founded >= 1 },
 ];
 
@@ -48,6 +55,9 @@ const LORE: Record<string, { gear: string; story: string; goal: (s: Stats) => [n
   'hot-streak': { gear: 'A lantern', story: 'A lantern kept burning five nights running: you launched something five days in a row.', goal: (s) => [s.longest_streak, 5] },
   'fast-hands': { gear: 'A knot', story: 'Speed at sea is measured in knots. Yours: 90 words a minute or more, measured from your keystrokes.', goal: (s) => [s.wpm_measured ? s.wpm ?? 0 : 0, 90] },
   regular: { gear: 'A compass', story: 'A compass you know by heart: ten legs at the helm.', goal: (s) => [s.sessions, 10] },
+  inspector: { gear: 'A spyglass', story: 'Before a ship leaves port, someone looks her over. You signed off on a launch: your name sails with that Vessel for good.', goal: (s) => [s.inspections ?? 0, 1] },
+  'harbor-pilot': { gear: 'The pilot’s flag', story: 'A harbor pilot brings ships safely out to sea. Ten launches have gone out with your sign-off.', goal: (s) => [s.inspections ?? 0, 10] },
+  'admirals-eye': { gear: 'The admiral’s eye', story: 'You inspected and launched a Vessel for a big-name Captain, one with 25 or more stars to their name.', goal: (s) => [s.top_captain_stars ?? 0, 25] },
   founder: { gear: 'A pier', story: 'Every harbor starts with one pier. You started a Harbor of your own.', goal: (s) => [s.swarms_founded, 1] },
 };
 
@@ -144,6 +154,7 @@ export default function Profile({ handle }: { handle: string }) {
   const { toast, modal } = useUI();
   const [prof, setProf] = useState<Prof | null | undefined>(undefined);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [inspections, setInspections] = useState<Inspection[]>([]);
   const [days, setDays] = useState<Day[]>([]);
   const [pubs, setPubs] = useState<PublishedRow[]>([]);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
@@ -158,7 +169,7 @@ export default function Profile({ handle }: { handle: string }) {
     const { data: p } = await db.from('profiles').select('id, display_name, handle, bio, website, avatar_url, created_at').eq('handle', handle).maybeSingle();
     setProf((p as Prof) ?? null);
     if (!p) return;
-    const [s, c, pb, se, sw, f, ar] = await Promise.all([
+    const [s, c, pb, se, sw, f, ar, il] = await Promise.all([
       db.rpc('profile_stats', { p_user: p.id }),
       db.rpc('profile_calendar', { p_user: p.id }),
       db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').eq('builder_id', p.id).order('created_at', { ascending: false }).limit(24),
@@ -168,9 +179,13 @@ export default function Profile({ handle }: { handle: string }) {
       // Every file Claude wrote in their sessions (only the sessions you're allowed to see).
       db.from('artifacts').select('id, session_id, path, language, content, bytes, edits, last_prompt_n, updated_at, sessions!inner(title, visibility, builder_id)')
         .eq('sessions.builder_id', p.id).order('updated_at', { ascending: false }).limit(100),
+      db.rpc('inspector_log', { p_user: p.id }),
     ]);
+    const log = (il.data as Inspection[]) ?? [];
+    setInspections(log);
     setArts((ar.data as unknown as (Artifact & { sessions: { title: string; visibility: string } })[]) ?? []);
-    setStats(((s.data as Stats[]) ?? [])[0] ?? null);
+    const st = ((s.data as Stats[]) ?? [])[0] ?? null;
+    setStats(st && { ...st, inspections: log.length, top_captain_stars: log.reduce((m, x) => Math.max(m, x.captain_stars), 0) });
     setDays((c.data as Day[]) ?? []);
     setPubs((pb.data as unknown as PublishedRow[]) ?? []);
     setSessions((se.data as SessionRow[]) ?? []);
@@ -263,6 +278,7 @@ export default function Profile({ handle }: { handle: string }) {
 
         <Calendar days={days} />
 
+        <InspectorLog log={inspections} name={prof.display_name.split(' ')[0]} isMe={isMe} />
         <h2 className="band-h" data-flag="voyages">Recent legs</h2>
         <ol className="timeline">
           {sessions.map((s) => (
@@ -378,5 +394,30 @@ function WaitingLaunches({ userId, isMe }: { userId: string; isMe: boolean }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Launches this person inspected and signed off: a badge of honour, biggest Captains first. */
+function InspectorLog({ log, name, isMe }: { log: Inspection[]; name: string; isMe: boolean }) {
+  if (!log.length) return null;
+  const top = log[0];
+  return (
+    <section className="ilog">
+      <div className="band-row">
+        <h2 className="band-h" data-flag="inspected">Inspector’s log</h2>
+        <span className="lbl">{log.length} launch{log.length === 1 ? '' : 'es'} {isMe ? 'you' : name} signed off{top.captain_stars ? ` · biggest Captain: ${top.captain_name} (★ ${top.captain_stars})` : ''}</span>
+      </div>
+      <div className="ilog-grid">
+        {log.slice(0, 12).map((x) => (
+          <Link key={x.published_id} href={`/a/${x.published_id}`} className={`ilog-card ${x.captain_stars >= 25 ? 'big' : ''}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/art/fleet/${shipFor(x.kind === 'link' ? null : x.lines).file}.svg`} alt="" />
+            <span className="ilog-t"><b>{x.title}</b>
+              <span className="ilog-cap"><Avatar p={{ name: x.captain_name, handle: x.captain_handle, avatar: x.captain_avatar }} size={20} /> Captain {x.captain_name.split(' ')[0]} <span className="ilog-stars">★ {x.captain_stars}</span></span>
+              <span className="lbl">signed off {ago(x.at)}</span></span>
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }
