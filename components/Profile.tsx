@@ -10,7 +10,7 @@ import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, use
 import { shipFor } from './ships';
 
 type Prof = { id: string; display_name: string; handle: string; bio: string | null; website: string | null; avatar_url: string | null; created_at: string };
-type Stats = {
+export type Stats = {
   sessions: number; prompts: number; published: number; stars_received: number; assists_given: number; suggestions_used: number;
   wpm: number | null; wpm_measured: boolean; followers: number; following: number; longest_streak: number; current_streak: number;
   swarms_founded: number; top_artifact_stars: number;
@@ -24,8 +24,8 @@ type SessionRow = { id: string; title: string; started_at: string; prompt_count:
 // ---------------------------------------------------------------------------
 // Achievements: earned by making and helping, never by watching.
 // ---------------------------------------------------------------------------
-type Badge = { id: string; name: string; how: string; icon: string; color: string; earned: (s: Stats) => boolean };
-const BADGES: Badge[] = [
+export type Badge = { id: string; name: string; how: string; icon: string; color: string; earned: (s: Stats) => boolean };
+export const BADGES: Badge[] = [
   { id: 'first-light', name: 'First Light', how: 'Launched your first artifact', icon: 'M10 21l1-12h2l1 12z M9 9h6 M10.5 9V7h3v2 M12 7V5.5 M3.5 5.5l4.5 2.5 M20.5 5.5L16 8 M3.5 11.5L8 10.5 M20.5 11.5L16 10.5 M7 21h10', color: 'var(--gold)', earned: (s) => s.published >= 1 },
   { id: 'marquee', name: 'Marquee', how: 'An artifact with 3+ stars', icon: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z M12 3v13.5 M3.3 9.3l8.7 4.2 M20.7 9.3L12 13.5', color: 'var(--acc)', earned: (s) => s.top_artifact_stars >= 3 },
   { id: 'headliner', name: 'Headliner', how: '25 stars in all', icon: 'M8.5 6L9 3.5l1.6 1.3L12 2.8l1.4 2 1.6-1.3.5 2.5z M12 7.8a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z M12 11.2V21 M8 13.5h8 M5 16.5c1.4 2.8 4 4.5 7 4.5s5.6-1.7 7-4.5 M3.5 17.5l1.5-1 1 1.6 M20.5 17.5l-1.5-1-1 1.6', color: 'var(--acc)', earned: (s) => s.stars_received >= 25 },
@@ -45,7 +45,7 @@ const BADGES: Badge[] = [
 // a lighthouse, a nautical star, a crowned anchor, a message in a bottle, the wheel, the bell, a lantern, a knot,
 // a compass, a pier. Not yet earned: an empty pennant, outlined.
 // What each pennant means, and how far along you are.
-const LORE: Record<string, { gear: string; story: string; goal: (s: Stats) => [number, number] }> = {
+export const LORE: Record<string, { gear: string; story: string; goal: (s: Stats) => [number, number] }> = {
   'first-light': { gear: 'A lighthouse', story: 'A lighthouse’s first lit night tells every ship the harbor is open. This is yours: your first Vessel launched.', goal: (s) => [s.published, 1] },
   marquee: { gear: 'A nautical star', story: 'Sailors steered by the stars. One of your Vessels has three stars from the crew who watched it being built.', goal: (s) => [s.top_artifact_stars, 3] },
   headliner: { gear: 'A crowned anchor', story: 'A crown on the anchor marks the flagship. Twenty-five stars across everything you’ve launched.', goal: (s) => [s.stars_received, 25] },
@@ -62,7 +62,7 @@ const LORE: Record<string, { gear: string; story: string; goal: (s: Stats) => [n
 };
 
 /** The pennant opened up: what it is, what it means, and how close you are. */
-function MedalCard({ b, on, stats, close }: { b: Badge; on: boolean; stats: Stats | null; close: () => void }) {
+export function MedalCard({ b, on, stats, close }: { b: Badge; on: boolean; stats: Stats | null; close: () => void }) {
   const lore = LORE[b.id];
   const [have, need] = stats && lore ? lore.goal(stats) : [0, 1];
   const pct = Math.max(0, Math.min(1, have / need));
@@ -86,7 +86,7 @@ function MedalCard({ b, on, stats, close }: { b: Badge; on: boolean; stats: Stat
   );
 }
 
-function Medal({ b, on, big, onOpen, open }: { b: Badge; on: boolean; big?: boolean; onOpen?: () => void; open?: boolean }) {
+export function Medal({ b, on, big, onOpen, open }: { b: Badge; on: boolean; big?: boolean; onOpen?: () => void; open?: boolean }) {
   const Tag = (onOpen ? 'button' : 'div') as 'button';
   return (
     <Tag className={`medal ${on ? 'on' : ''} ${big ? 'big' : ''} ${open ? 'open' : ''}`} title={`${b.name}: ${b.how}${on ? '' : ' (not yet)'}`}
@@ -233,7 +233,7 @@ export default function Profile({ handle }: { handle: string }) {
         </div>
         {prof.website && <a className="rt-link" href={prof.website} target="_blank" rel="noopener noreferrer">{prof.website.replace(/^https:\/\//, '')}</a>}
 
-        <h2 className="side-h">Achievements</h2>
+        <h2 className="side-h">Achievements <Link className="side-more" href="/pennants" data-key="n">All pennants <kbd>N</kbd></Link></h2>
         <div className="medals">{BADGES.map((b) => <Medal key={b.id} b={b} on={!!stats && b.earned(stats)} onOpen={() => modal(<MedalCard b={b} on={!!stats && b.earned(stats)} stats={stats} close={() => modal(null)} />)} />)}</div>
 
         <h2 className="side-h">Harbors</h2>

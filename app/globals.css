@@ -1164,3 +1164,15 @@ button.medal:hover, button.medal:focus-visible { background: var(--s2); outline:
 .ilog-cap { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink); }
 .ilog-stars { font-weight: 700; color: #b8860b; }
 .band-h[data-flag="inspected"]::before { background-image: url(/art/flags/inspected.svg); }
+
+/* The pennant locker */
+.pennants { display: flex; flex-direction: column; gap: 26px; }
+.pn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.pn-card { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 14px; align-items: flex-start; padding: 14px; border-radius: 16px; background: rgba(255,255,255,.55); transition: background .15s, transform .15s; }
+.pn-card:hover, .pn-card:focus-visible { background: #fff; transform: translateY(-2px); }
+.pn-card.on { background: rgba(255,255,255,.9); }
+.pn-card .medal { flex: none; }
+.pn-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.pn-txt b { font: 600 18px var(--display); color: var(--ink-strong); }
+.pn-how { font-size: 14px; color: var(--ink); }
+.side-more { float: right; font: 500 12px var(--sans); text-transform: none; letter-spacing: 0; }
