@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import { type PublishedRow } from './Explore';
 import ShippedSea from './ShippedSea';
+import HarborScene from './HarborScene';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
 
 type Swarm = { id: string; slug: string; name: string; description: string | null; created_by: string };
@@ -133,44 +134,9 @@ export default function SwarmPage({ slug }: { slug: string }) {
         </div>
       )}
 
-      {/* The Harbor itself: the crew standing on the quay, their Voyages moored in the slips below */}
-      <section className="harbor" aria-label={`${sw.name}: its crew and its Voyages`}>
-        <div className="quay">
-          <div className="quay-sign"><span className="lbl">Harbor of</span><b>{sw.name}</b><span className="lbl">{members.length} aboard · {live.length} on deck</span></div>
-          <div className="quay-crew">
-            {[...members].sort((a, b) => Number(live.some((l) => l.builder_id === b.user_id)) - Number(live.some((l) => l.builder_id === a.user_id)) || (a.role === 'owner' ? -1 : 1)).map((m, k) => {
-              const p = people(m.user_id);
-              const isLive = live.some((l) => l.builder_id === m.user_id);
-              return (
-                <Link key={m.user_id} href={p.handle ? `/u/${p.handle}` : '#'} className={`dockhand ${isLive ? 'aboard' : ''}`} style={{ animationDelay: `${-k * 0.37}s` }} title={p.name}>
-                  <span className="dockhand-face"><Avatar p={p} size={68} />{m.role === 'owner' && <span className="dockhand-cap" aria-label="Harbormaster">⚓</span>}</span>
-                  <span className="dockhand-name">{p.name.split(' ')[0]}</span>
-                  <span className="lbl">{isLive ? <span className="ondeck">on deck</span> : m.role === 'owner' ? 'harbormaster' : 'crew'}</span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-        <div className="slips">
-          {fleet.length === 0 ? <p className="slips-empty">The slips are empty. Start a New Voyage from Build (3) and moor it in {sw.name}.</p>
-            : fleet.map((b, k) => {
-              const onDeck = live.filter((l) => l.build_id === b.id).length;
-              const file = onDeck ? 'tug' : ['sailboat', 'ferry', 'tug', 'cargo', 'sailboat', 'dinghy'][(b.id.charCodeAt(0) + k) % 6];
-              return (
-                <Link key={b.id} href={`/v/${b.id}`} className={`slip ${onDeck ? 'busy' : ''}`}>
-                  <span className="slip-post l" /><span className="slip-post r" />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/art/fleet/${file}.svg`} alt="" className="slip-ship" style={{ animationDelay: `${-k * 0.6}s` }} />
-                  <span className="slip-tag">
-                    <b>{b.title}</b>
-                    <span className="lbl">{onDeck ? <><span className="live" /> {onDeck} on deck</> : `in port · ${ago(b.updated_at)}`}{b.visibility === 'private' ? ' · private' : ''}</span>
-                    <span className="slip-cap"><Avatar p={people(b.created_by)} size={18} /> Captain {people(b.created_by).name.split(' ')[0]}</span>
-                  </span>
-                </Link>
-              );
-            })}
-        </div>
-      </section>
+      <HarborScene name={sw.name} people={people}
+        hands={members.map((m) => ({ id: m.user_id, owner: m.role === 'owner', live: live.some((l) => l.builder_id === m.user_id) }))}
+        voyages={fleet.map((b) => ({ ...b, onDeck: live.filter((l) => l.build_id === b.id).length }))} />
 
       <h2 className="band-h">On deck now</h2>
       {live.length === 0 ? <p className="note">Nobody in {sw.name} is on deck.</p> : (

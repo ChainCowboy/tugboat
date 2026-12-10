@@ -1081,3 +1081,42 @@ button.medal:hover, button.medal:focus-visible { background: var(--s2); outline:
 .slip.busy .slip-tag { box-shadow: 0 0 0 2px var(--acc), 0 2px 8px rgba(13,39,64,.25); }
 @media (max-width: 640px) { .quay { padding-left: 20px; padding-top: 120px; } .quay-sign { left: 20px; width: auto; } .quay { background-position: right 16px bottom 0, 0 0, 0 0; } }
 @media (prefers-reduced-motion: reduce) { .slips::before, .slip-ship, .dockhand.aboard .dockhand-face { animation: none; } }
+
+/* ---------- The Harbor, drawn as a harbor town. No frame: it fades into the page ---------- */
+.hscene { position: relative; width: calc(100% + 48px); margin: -30px -24px 20px; aspect-ratio: 320 / 168; min-height: 520px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent), linear-gradient(transparent, #000 8%, #000 94%, transparent);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent), linear-gradient(transparent, #000 8%, #000 94%, transparent); mask-composite: intersect; }
+.hscene-art { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.hscene-sign { position: absolute; left: 3%; top: 15%; display: flex; flex-direction: column; align-items: center; padding: 6px 12px 8px; background: #6b4a22; color: #fbe8c2; border: 3px solid #4a3216; border-radius: 3px; box-shadow: 0 4px 0 rgba(0,0,0,.25); font: 600 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; z-index: 2; }
+.hscene-sign b { font: 600 18px/1.1 var(--display); letter-spacing: 0; text-transform: none; color: #fff7e6; max-width: 180px; text-align: center; }
+.hscene-pier { position: absolute; left: 3%; width: 63%; bottom: calc(100% - 46.4%); display: flex; gap: 2px; justify-content: space-evenly; align-items: flex-end; z-index: 3; }
+.hhand { display: flex; flex-direction: column; align-items: center; text-decoration: none; color: inherit; position: relative; margin-bottom: -26px; }
+.hhand-face { position: relative; display: grid; place-items: center; border-radius: 50%; padding: 3px; background: #fbf6ea; box-shadow: 0 3px 0 #4a3216; transition: transform .15s; font-weight: 700; }
+.hhand.more .hhand-face { width: 60px; height: 60px; color: #4a3216; }
+.hhand:hover .hhand-face, .hhand:focus-visible .hhand-face { transform: translateY(-5px); }
+.hhand.aboard .hhand-face { background: var(--acc); animation: hail 2.4s ease-in-out infinite; }
+.hhand-cap { position: absolute; right: -5px; top: -5px; width: 22px; height: 22px; border-radius: 50%; background: #fbf6ea; display: grid; place-items: center; font-size: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.hhand-name { margin-top: 4px; font: 700 12px var(--sans); color: #fff; background: rgba(42, 26, 8, .72); padding: 1px 7px; border-radius: 99px; }
+.hhand-live { font: 700 10px var(--sans); color: #fff; background: var(--acc); padding: 0 6px; border-radius: 99px; margin-top: 2px; }
+.hscene-bay { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.hscene-bay > * { pointer-events: auto; }
+.hscene-empty { position: absolute; left: 0; right: 0; top: 74%; text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 2px rgba(13,39,64,.6); }
+.hboat { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; text-decoration: none; color: inherit; animation: moored 3.2s steps(2) infinite; }
+.hboat img { width: 150px; height: auto; image-rendering: pixelated; filter: drop-shadow(0 4px 0 rgba(13,39,64,.25)); transition: transform .15s; }
+.hboat-buoy { position: absolute; left: 8px; bottom: 30px; width: 8px; height: 10px; background: #e0533f; border-radius: 3px 3px 1px 1px; box-shadow: inset 0 -3px 0 #fff; }
+.hboat-tag { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 10px; margin-top: -6px; border-radius: 10px; background: rgba(255,255,255,.92); box-shadow: 0 2px 6px rgba(13,39,64,.25); text-align: center; max-width: 180px; }
+.hboat-tag b { font: 600 13px var(--display); color: var(--ink-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+.hboat-more { display: none; font-size: 11px; color: var(--mute); white-space: nowrap; }
+.hboat:hover .hboat-more, .hboat:focus-visible .hboat-more, .hboat.busy .hboat-more { display: block; }
+.hboat:hover, .hboat:focus-visible { z-index: 5; }
+.hboat:hover img, .hboat:focus-visible img { transform: translateY(-5px); }
+.hboat:hover .hboat-tag, .hboat:focus-visible .hboat-tag, .hboat.busy .hboat-tag { box-shadow: 0 0 0 2px var(--acc), 0 2px 6px rgba(13,39,64,.25); }
+@media (max-width: 760px) { .hscene { min-height: 520px; } .hhand-face .avatar { width: 40px !important; height: 40px !important; } .hboat img { width: 80px; } .hscene-sign { top: 6%; } }
+@media (prefers-reduced-motion: reduce) { .hboat, .hhand.aboard .hhand-face { animation: none; } }
+
+/* ---------- Living on the page: no frames, edges that fade out ---------- */
+.sea { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; margin: 0 -24px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent), linear-gradient(transparent, #000 18%, #000 85%, transparent); -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent), linear-gradient(transparent, #000 18%, #000 85%, transparent); mask-composite: intersect; }
+.vmap-sea { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important;
+  -webkit-mask-image: radial-gradient(130% 120% at 50% 50%, #000 62%, transparent 82%); mask-image: radial-gradient(130% 120% at 50% 50%, #000 62%, transparent 82%); }

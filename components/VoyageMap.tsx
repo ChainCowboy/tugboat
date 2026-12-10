@@ -225,7 +225,7 @@ export default function VoyageMap({ id }: { id: string }) {
               <line x1={sh.ax} y1={sh.ay} x2={sh.x} y2={sh.y - 4} stroke="#12476b" strokeWidth="1.2" strokeDasharray="2 3" opacity=".6" />
               <ellipse cx={sh.x} cy={sh.y - 2} rx={sh.w * 0.42} ry="4" fill="#12476b" opacity=".18" />
               <image href={`/art/fleet/${shipFor(sh.lines || null).file}.svg`} x={sh.x - sh.w / 2} y={sh.y - sh.w * 0.6} width={sh.w} height={sh.w * 0.6} style={{ imageRendering: 'pixelated' }} />
-              <text x={sh.x} y={sh.y + 14} textAnchor="middle" className="vmap-shiplbl">{sh.name.length > 18 ? sh.name.slice(0, 17) + '…' : sh.name}</text>
+              <text x={sh.x} y={sh.y + 14} textAnchor="middle" className="vmap-shiplbl">{sh.name.length > 16 ? sh.name.slice(0, 15) + '…' : sh.name}</text>
             </g>
           ))}
           {/* the waypoints: buoys, numbered, in the helmsman's colour */}
@@ -260,8 +260,6 @@ export default function VoyageMap({ id }: { id: string }) {
             <text x="146" y="74" textAnchor="middle" className="vmap-cart-s">Captain {build.captain.name} · {new Date(first).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</text>
             <g transform="translate(86 84)"><rect width="30" height="5" fill="#14304a" /><rect x="30" width="30" height="5" fill="#fff" stroke="#14304a" strokeWidth=".8" /><rect x="60" width="30" height="5" fill="#14304a" /><rect x="90" width="30" height="5" fill="#fff" stroke="#14304a" strokeWidth=".8" /></g>
           </g>
-          {/* the chart's border: a navy-and-white scale all the way round */}
-          <ChartFrame w={W} h={chart!.h} />
         </svg>
         <div className="vmap-key">
           {helmsmen.map(([uid, h]) => <span key={uid}><i style={{ background: colorOf(uid) }} />{h.p.name}</span>)}
@@ -400,11 +398,11 @@ function layout(doc: MapDoc) {
     const p = pts[i] ?? pts[pts.length - 1];
     if (!p) return;
     const lines = a.link ? 0 : a.lines, w = [48, 62, 78, 96, 116, 136][Math.max(0, ['dinghy', 'sailboat', 'tug', 'ferry', 'cargo', 'liner'].indexOf(shipFor(lines || null).file))];
-    const name = a.link ? a.path : a.path.split('/').pop() || a.path;
+    const name = (a.path.split('/').pop() || a.path).replace(/^https?:\/\/[^/]+\/?/, '') || 'Claude artifact';
     // try above the route, then below, stepping along until there's clear water
     const tries: [number, number][] = [];
-    for (const dx of [0, 46, -46, 92, -92, 138]) for (const dy of [-46, 66]) tries.push([p.x + dx, p.y + dy]);
-    const spot = tries.find(([x, y]) => x > 190 + w / 2 && x < W - 20 - w / 2 && y > w * 0.6 + 14 && ships.every((o) => Math.abs(o.x - x) > (o.w + w) / 2 + 12 || Math.abs(o.y - y) > 64)
+    for (const dx of [0, 70, -70, 140, -140, 210]) for (const dy of [-46, 66]) tries.push([p.x + dx, p.y + dy]);
+    const spot = tries.find(([x, y]) => x > 190 + w / 2 && x < W - 20 - w / 2 && y > w * 0.6 + 14 && ships.every((o) => Math.abs(o.x - x) > Math.max((o.w + w) / 2 + 12, 118) || Math.abs(o.y - y) > 64)
       && pts.every((q) => Math.hypot(q.x - x, q.y - (y - w * 0.3)) > 36)) ?? [p.x + 40, p.y - 46];
     ships.push({ id: a.id, name, lines, w, x: spot[0], y: spot[1], ax: p.x, ay: p.y + (spot[1] > p.y ? 14 : -14) });
     void k;
@@ -568,20 +566,6 @@ function Rose({ x, y }: { x: number; y: number }) {
     </g>
   );
 }
-// The chart's neat line: a scale of navy and white blocks around the edge.
-function ChartFrame({ w, h }: { w: number; h: number }) {
-  const blocks: React.ReactElement[] = [];
-  for (let x = 8, k = 0; x < w - 8; x += 34, k++) { blocks.push(<rect key={'t' + k} x={x} y="2" width="34" height="5" fill={k % 2 ? '#fff' : '#14304a'} />, <rect key={'b' + k} x={x} y={h - 7} width="34" height="5" fill={k % 2 ? '#14304a' : '#fff'} />); }
-  for (let y = 8, k = 0; y < h - 8; y += 34, k++) { blocks.push(<rect key={'l' + k} x="2" y={y} width="5" height="34" fill={k % 2 ? '#fff' : '#14304a'} />, <rect key={'r' + k} x={w - 7} y={y} width="5" height="34" fill={k % 2 ? '#14304a' : '#fff'} />); }
-  return (
-    <g pointerEvents="none">
-      <rect x="1.5" y="1.5" width={w - 3} height={h - 3} fill="none" stroke="#14304a" strokeWidth="1.5" />
-      {blocks}
-      <rect x="7.5" y="7.5" width={w - 15} height={h - 15} fill="none" stroke="#14304a" strokeWidth="1" />
-    </g>
-  );
-}
-
 /** A Vessel opened from the map: the page itself, rendered, or its words or code. */
 function VesselView({ buildId, id, close }: { buildId: string; id: string; close: () => void }) {
   const [v, setV] = useState<{ title: string; path: string | null; language: string | null; content: string | null; link: string | null } | null | undefined>(undefined);
