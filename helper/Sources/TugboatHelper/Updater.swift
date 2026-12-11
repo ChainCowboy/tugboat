@@ -38,16 +38,21 @@ final class Updater {
     return SecCertificateCopySubjectSummary(first) as String?
   }
 
-  func check() {
+  /// `answered(found)`, if given, hears whether a newer build is waiting (nil when GitHub couldn't be reached).
+  func check(_ answered: ((Bool?) -> Void)? = nil) {
     var req = URLRequest(url: URL(string: RELEASE + "version.txt")!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
     req.httpMethod = "GET"
     URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
       guard let self = self, let s = data.flatMap({ String(data: $0, encoding: .utf8) }),
-            let n = Int(s.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+            let n = Int(s.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        DispatchQueue.main.async { answered?(nil) }
+        return
+      }
       DispatchQueue.main.async {
         let was = self.available
         self.available = n > self.current ? n : nil
         if was != self.available { self.onChange?() }
+        answered?(self.available != nil)
       }
     }.resume()
   }

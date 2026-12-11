@@ -58,6 +58,10 @@ function openHub(id: string): Hub {
   const hub: Hub = { state: { ...EMPTY }, subs: new Set(), stop: () => {} };
   const lastSeq: Record<string, number> = {};
   let ch: ReturnType<typeof db.channel> | null = null;
+  // what was last sent: a late or repeated typing frame with this same text is the sent prompt, not new typing
+  let sentText = '';
+  const squash = (t: string) => t.replace(/\s+/g, ' ').trim();
+  const wasSent = (t: string) => { const q = squash(t); return !!q && !!sentText && (sentText === q || (q.length >= 12 && sentText.startsWith(q))); };
   let alive = true, retry: ReturnType<typeof setTimeout> | null = null, stale: ReturnType<typeof setTimeout> | null = null;
   const set = (patch: Partial<LiveState>) => {
     hub.state = { ...hub.state, ...patch, heard: patch.link ? hub.state.heard : Date.now() };
@@ -79,6 +83,8 @@ function openHub(id: string): Hub {
       .on('broadcast', { event: 'draft' }, ({ payload }) => {
         const d = payload as Draft & { seq?: number; sent?: boolean };
         if (!fresh('draft', d)) return;
+        if (d.text && wasSent(d.text)) { if (hub.state.draft) set({ draft: null }); return; }
+        if (d.text) sentText = ''; // typing something new
         set({ draft: d.text || d.pasting ? d : null });
         if (stale) clearTimeout(stale);
         stale = setTimeout(() => set({ draft: null }), 300_000); // the builder walked away mid-sentence
@@ -93,10 +99,12 @@ function openHub(id: string): Hub {
       .on('broadcast', { event: 'sending' }, ({ payload }) => {
         const p = payload as { text: string; held: boolean; seq?: number };
         if (!fresh('sending', p)) return;
+        if (p.text) sentText = squash(p.text);
         set({ sending: { text: p.text, held: p.held, at: Date.now() }, draft: null });
       })
       .on('broadcast', { event: 'prompt' }, ({ payload }) => {
         const p = payload as { id: string; n: number; text: string; held: boolean };
+        if (p.text) sentText = squash(p.text);
         // a new prompt: Claude's steps start over (the previous answer stays, matched by its number)
         set({ landed: { ...p, at: Date.now() }, sending: null, steps: [], activity: '', draft: null });
       })

@@ -979,7 +979,8 @@ final class Helper: NSObject, NSApplicationDelegate {
     }
     guard let r = ready else {
       // Nothing new: every so often resend what's in the box, so someone who just arrived sees it.
-      if let last = lastSentDraft, !last.text.isEmpty || last.pasting, now.timeIntervalSince(lastDraftSentAt) >= DRAFT_HEARTBEAT {
+      // (Never once the box is empty: that would bring a just-sent prompt back into viewers' lanes.)
+      if !lastDraft.isEmpty, let last = lastSentDraft, !last.text.isEmpty || last.pasting, now.timeIntervalSince(lastDraftSentAt) >= DRAFT_HEARTBEAT {
         if sender.post(["event": "draft", "draft": ["text": last.text, "pasting": last.pasting]], lane: "draft") { lastDraftSentAt = now }
       }
       return
@@ -1272,7 +1273,13 @@ final class Helper: NSObject, NSApplicationDelegate {
     updater.install { [weak self] msg in if let m = msg { self?.alert("Couldn't update Tugboat Helper: \(m).") } }
   }
 
-  @objc func checkUpdates() { updater.check() }
+  @objc func checkUpdates() {
+    updater.check { [weak self] found in
+      guard let self = self, found != true else { return }
+      self.alert(found == nil ? "Couldn't reach GitHub to check for updates. Try again in a minute."
+                              : "You're up to date: Tugboat Helper build \(self.updater.current) is the newest.")
+    }
+  }
 
   /// For tuning: copies how the latest reply is laid out (roles, positions, the first few characters of each run)
   /// to the clipboard, so it can be pasted to Claude. Only when you choose it from the menu.
