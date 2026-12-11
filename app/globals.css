@@ -1242,3 +1242,6 @@ button.medal:hover, button.medal:focus-visible { background: var(--s2); outline:
 .lane.working .lane-wake { width: 120px; opacity: .9; animation: wakeflow .6s linear infinite; }
 @keyframes wakeflow { to { background-position: 11px 0; } }
 @media (prefers-reduced-motion: reduce) { .lane-tug .tug-sprite, .lane-wake { animation: none !important; } }
+
+/* Docked lanes: pinned to the bottom of the window whenever the screen's own bottom is out of view */
+.lanes.docked { position: fixed; bottom: 10px; z-index: 40; border-radius: 0 0 14px 14px; overflow: hidden; box-shadow: 0 -6px 24px rgba(13,39,64,.18), 0 8px 24px rgba(13,39,64,.18); border: 1px solid var(--line); }

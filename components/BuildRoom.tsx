@@ -458,6 +458,26 @@ export default function BuildRoom({ id }: { id: string }) {
     if (!build?.swarm_id) return setHarbor(null);
     sb().from('swarms').select('slug, name').eq('id', build.swarm_id).maybeSingle().then(({ data }) => setHarbor(data ?? null));
   }, [build?.swarm_id]);
+  // The typing lanes never leave the window: when the bottom of the screen is below the fold, the lanes dock to
+  // the bottom of the window (lined up with the screen) until you scroll it into view.
+  const lanesRef = useRef<HTMLDivElement>(null);
+  const [docked, setDocked] = useState(false);
+  const [dock, setDock] = useState({ left: 0, width: 0 });
+  useEffect(() => {
+    const check = () => {
+      const el = screen.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect(), vh = window.innerHeight;
+      const shouldDock = r.bottom > vh - 4 && r.top < vh - 120;   // the screen is on show but its bottom is cut off
+      setDocked(shouldDock);
+      if (shouldDock) setDock({ left: r.left, width: r.width });
+    };
+    check();
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    const t = setInterval(check, 1000);
+    return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check); clearInterval(t); };
+  }, [build?.id, tab]);
   // The screen fills the rest of the window, so the feed scrolls inside it and the typing lane never leaves view.
   const screen = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -706,7 +726,7 @@ export default function BuildRoom({ id }: { id: string }) {
           )}
 
           {tab === 'feed' && live.length > 0 && (
-            <div className="lanes">
+            <div className={`lanes ${docked ? 'docked' : ''}`} ref={lanesRef} style={docked ? { left: dock.left, width: dock.width } : undefined}>
               {live.map((s) => <Lane key={s.id} s={s} who={people(s.builder_id)} tone={tones(s.builder_id)} mine={s.builder_id === me?.id} prompts={prompts} tug={tugs(s.builder_id)} />)}
             </div>
           )}
