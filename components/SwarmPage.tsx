@@ -8,6 +8,7 @@ import ShippedSea from './ShippedSea';
 import HarborScene from './HarborScene';
 import { COURSES, etaLabel } from './Mission';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
+import { useDeleteVoyage } from './DeleteVoyage';
 
 type Swarm = { id: string; slug: string; name: string; description: string | null; created_by: string };
 type Member = { user_id: string; role: 'owner' | 'member' };
@@ -144,7 +145,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
         voyages={fleet.map((b) => ({ ...b, onDeck: live.filter((l) => l.build_id === b.id).length }))}
         launched={today} />
 
-      <VoyageBoard voyages={fleet} live={live} people={people} />
+      <VoyageBoard voyages={fleet} live={live} people={people} me={me?.id ?? null} onDeleted={load} />
 
       <h2 className="band-h" data-flag="live">On deck now</h2>
       {live.length === 0 ? <p className="note">Nobody in {sw.name} is on deck.</p> : (
@@ -236,8 +237,9 @@ function InviteForm({ swarm, done }: { swarm: Swarm; done: () => void }) {
 }
 
 /** The Harbor's chart room: every Voyage at a glance, like a project portfolio. Mission, course, ETA, progress. */
-function VoyageBoard({ voyages, live, people }: { voyages: (Voyage & { mission?: string | null; course?: string; eta?: string | null })[]; live: { build_id: string | null; builder_id: string }[]; people: (id: string) => { name: string; handle: string | null; avatar: string | null } }) {
+function VoyageBoard({ voyages, live, people, me, onDeleted }: { me: string | null; onDeleted: () => void; voyages: (Voyage & { mission?: string | null; course?: string; eta?: string | null })[]; live: { build_id: string | null; builder_id: string }[]; people: (id: string) => { name: string; handle: string | null; avatar: string | null } }) {
   const [work, setWork] = useState<Record<string, { done: number; doing: number; total: number; late: number }>>({});
+  const del = useDeleteVoyage();
   const ids = voyages.map((v) => v.id).join(',');
   useEffect(() => {
     if (!configured || !ids) return;
@@ -257,7 +259,7 @@ function VoyageBoard({ voyages, live, people }: { voyages: (Voyage & { mission?:
     <section className="vboard">
       <div className="band-row"><h2 className="band-h" data-flag="maps">The chart room</h2><span className="lbl">Every Voyage at a glance: its mission, course, ETA and how much of the work board is done</span></div>
       <div className="vboard-table" role="table">
-        <div className="vb-row vb-head" role="row"><span>Voyage</span><span>Course</span><span>ETA</span><span>Work board</span><span>Captain</span><span>On deck</span></div>
+        <div className="vb-row vb-head" role="row"><span>Voyage</span><span>Course</span><span>ETA</span><span>Work board</span><span>Captain</span><span>On deck</span><span /></div>
         {voyages.map((v) => {
           const c = COURSES.find((x) => x.id === (v.course ?? 'on_course'))!, e = etaLabel(v.eta), w = work[v.id], deck = live.filter((l) => l.build_id === v.id);
           return (
@@ -268,6 +270,8 @@ function VoyageBoard({ voyages, live, people }: { voyages: (Voyage & { mission?:
               <span className="vb-work">{w ? <><span className="mp-bar"><span className="mp-done" style={{ width: `${(w.done / w.total) * 100}%` }} /><span className="mp-doing" style={{ width: `${(w.doing / w.total) * 100}%` }} /></span><span className="lbl">{w.done}/{w.total} done{w.late ? ` · ${w.late} late` : ''}</span></> : <span className="lbl">no cards yet</span>}</span>
               <span className="vb-cap"><Avatar p={people(v.created_by)} size={22} /> {people(v.created_by).name.split(' ')[0]}</span>
               <span>{deck.length ? <span className="stack">{deck.map((d) => <Avatar key={d.builder_id} p={people(d.builder_id)} size={22} />)}</span> : <span className="lbl">{ago(v.updated_at)}</span>}</span>
+              <span>{v.created_by === me && <button className="vb-del" title={`Delete ${v.title}`} aria-label={`Delete ${v.title}`}
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); del({ id: v.id, title: v.title }, onDeleted); }}>🗑</button>}</span>
             </Link>
           );
         })}

@@ -634,6 +634,7 @@ export default function BuildRoom({ id }: { id: string }) {
             <Link className="btn" href={`/v/${id}/replay`}>Replay <kbd>R</kbd></Link>
             <Link className="btn" href={`/map/${id}`} title="The shareable chart of this Voyage" data-key="v">🗺 Voyage Map <kbd>V</kbd></Link>
             <button className="btn" onClick={copyLink} data-key="c">Copy link <kbd>C</kbd></button>
+            {build.created_by === me?.id && <button className="btn ghost danger-ghost" onClick={() => delVoyage({ id: build.id, title: build.title }, () => router.push('/build'))} title="Delete this Voyage for good">🗑 Delete</button>}
           </div>
         </div>
 
