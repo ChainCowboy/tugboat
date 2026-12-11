@@ -40,7 +40,7 @@ export const LOG: LogEntry[] = [
   {
     id: '2026-12-11-parade', date: '2026-12-11', tag: 'games', big: true,
     title: 'The launch parade',
-    blurb: 'Just launched now sails the last 24 hours of launches past you, one ship at a time. Each comes off the horizon, rolls on the swell and leaves a wake. Point at a ship to hold it; click to play.',
+    blurb: 'Just launched now sails the last 24 hours of launches past you, one ship at a time. Each comes in off the horizon and leaves a real wake of foam on the water behind it. Point at a ship to hold it; click to play.',
     bullets: ['A 24-hour line under the sea marks every launch; click a mark to send that ship out next', 'The more people play a game, the bigger its ship'],
     try: { label: 'Watch the parade', href: '/#launches' },
   },

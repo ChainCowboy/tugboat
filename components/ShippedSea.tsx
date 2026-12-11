@@ -5,7 +5,7 @@
  * card when you point at it or Tab to it.
  */
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ago } from './ui';
 import { shipFor, shipForPlayers } from './ships';
 import { Livery, useTugs } from './TugSprite';
@@ -58,7 +58,7 @@ export default function ShippedSea({ arts, who, title = 'Just shipped', blurb }:
 }
 
 const DAY = 24 * 3600_000;
-const CROSSING = 11; // seconds for one ship to sail across
+const CROSSING = 16; // seconds for one ship to sail across
 
 /**
  * The launch parade: the last 24 hours of launches, oldest first, sailing in from the left one at a time and out the
@@ -84,6 +84,59 @@ export function LaunchParade({ arts, who, title = 'Just launched' }: { arts: Sea
     const t = setTimeout(next, 5000); return () => clearTimeout(t);
   }, [lap, fleet.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The voyage itself: a steady course from the far left (small, near the horizon) to the near right, with the wake
+  // left behind on the water as foam that spreads into a V and fades, the way a real wake does.
+  const seaRef = useRef<HTMLDivElement>(null), shipRef = useRef<HTMLAnchorElement>(null), foamRef = useRef<HTMLCanvasElement>(null);
+  const held = useRef(false);
+  useEffect(() => {
+    const sea = seaRef.current, el = shipRef.current, cv = foamRef.current;
+    if (!sea || !el || !cv || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const ctx = cv.getContext('2d'); if (!ctx) return;
+    type Foam = { x: number; y: number; vx: number; vy: number; age: number; life: number; s: number };
+    const foam: Foam[] = [];
+    let t = 0, last = performance.now(), spawn = 0, raf = 0, done = false;
+    const W = () => sea.clientWidth, H = () => sea.clientHeight;
+    const size = () => { cv.width = W(); cv.height = H(); };
+    size();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (!held.current) t += dt / CROSSING;
+      const w = W(), h = H(), k = Math.min(1, t);
+      const scale = 0.8 + 0.3 * k;
+      const sw = el.offsetWidth * scale, sh = el.offsetHeight * scale;
+      const x = -sw + (w + sw * 1.2) * k;                    // left edge of the hull, off-screen to off-screen
+      const water = h * 0.47 + h * 0.3 * k;                   // where the hull sits: near the horizon, then nearer
+      const heave = Math.sin(now / 900) * 1.2, pitch = Math.sin(now / 1300) * 0.7;
+      el.style.transform = `translate(${x}px, ${water - sh + heave}px) scale(${scale}) rotate(${pitch}deg)`;
+      // wake: stern at the upper-left of the hull, bow at the lower right (the sprites point down-right)
+      const sternX = x + sw * 0.3, sternY = water - sh * 0.22, bowX = x + sw * 0.82, bowY = water - sh * 0.08;
+      if (!held.current && k > 0 && k < 1) {
+        spawn += dt;
+        while (spawn > 0.045) {
+          spawn -= 0.045;
+          for (const side of [-1, 1]) foam.push({ x: sternX + (Math.random() - 0.5) * 4, y: sternY + (Math.random() - 0.5) * 3, vx: -4 - Math.random() * 3, vy: side * (5 + Math.random() * 4), age: 0, life: 2.6 + Math.random() * 1.2, s: 3 });
+          foam.push({ x: sternX + (Math.random() - 0.5) * 6, y: sternY + (Math.random() - 0.5) * 4, vx: -2, vy: (Math.random() - 0.5) * 2, age: 0, life: 1.6 + Math.random(), s: 4 });
+          if (Math.random() < 0.6) foam.push({ x: bowX + Math.random() * 4, y: bowY + (Math.random() - 0.5) * 3, vx: -6, vy: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 4), age: 0, life: 0.9 + Math.random() * 0.5, s: 2 });
+        }
+      }
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      for (let i = foam.length - 1; i >= 0; i--) {
+        const f = foam[i];
+        if (!held.current) { f.age += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy *= 0.985; }
+        if (f.age > f.life) { foam.splice(i, 1); continue; }
+        const a = (1 - f.age / f.life) * 0.85;
+        ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+        const s = Math.round(f.s + f.age * 1.5);
+        ctx.fillRect(Math.round(f.x), Math.round(f.y), s, Math.max(2, Math.round(s * 0.6)));
+      }
+      if (k >= 1 && !done && foam.length < 40) { done = true; next(); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    window.addEventListener('resize', size);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', size); };
+  }, [lap, fleet.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const span = quiet && fleet.length ? Math.max(DAY, now - Date.parse(fleet[0].created_at)) : DAY;
   const at = (x: SeaLaunch) => Math.min(100, Math.max(0, 100 - ((now - Date.parse(x.created_at)) / span) * 100));
   const p = a ? who(a.builder_id) : null;
@@ -97,29 +150,29 @@ export function LaunchParade({ arts, who, title = 'Just launched' }: { arts: Sea
           ? <>A quiet day on the water: no launches in the last 24 hours, so here are the latest.</>
           : <>{fleet.length} {fleet.length === 1 ? 'game' : 'games'} launched in the last 24 hours, sailing past in order. Point at one to hold it; click to play.</>}</span>
       </div>
-      <div className="sea parade" aria-label="Launches in the last 24 hours">
+      <div className="sea parade" ref={seaRef} aria-label="Launches in the last 24 hours">
         <span className="sea-cloud c1" /><span className="sea-cloud c2" /><span className="sea-cloud c3" />
         <span className="sea-isle" />
+        <canvas className="parade-foam" ref={foamRef} aria-hidden />
         {!a && <p className="sea-empty">Nothing on the water yet. Launch a game from a Voyage and it sails in here.</p>}
         {a && p && ship && (
-          <Link key={`${a.id}:${lap}`} href={`/a/${a.id}`} className="parade-ship" onAnimationEnd={(e) => { if (e.animationName === 'parade-sail') next(); }}
-            style={{ width: w, animationDuration: `${CROSSING}s` }}>
-            <span className="parade-card">
+          <>
+            <Link href={`/a/${a.id}`} className="parade-now" onMouseEnter={() => (held.current = true)} onMouseLeave={() => (held.current = false)}>
+              <span className="lbl">Now sailing</span>
               <b>{a.title}</b>
               <span className="lbl">{p.name}{a.version && a.version > 1 ? ` · v${a.version}` : ''} · launched {ago(a.created_at)}{a.players ? ` · ${a.players} ${a.players === 1 ? 'player' : 'players'}` : ''}</span>
               <span className="parade-play">▶ Play</span>
-            </span>
-            <span className="parade-hull" style={{ animationDuration: `${CROSSING}s` }}>
+            </Link>
+            <Link key={`${a.id}:${lap}`} href={`/a/${a.id}`} className="parade-ship" ref={shipRef} aria-label={`Play ${a.title}`}
+              onMouseEnter={() => (held.current = true)} onMouseLeave={() => (held.current = false)} style={{ width: w }}>
               <span className="parade-rock">
-                <span className="parade-wake" aria-hidden><i /><i /><i /></span>
                 <Livery tug={tugs(a.builder_id)} small>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={`/art/fleet/${ship.file}.svg`} alt="" width={w} height={Math.round(w * 0.6)} />
                 </Livery>
-                <span className="parade-spray" aria-hidden><i /><i /><i /><i /></span>
               </span>
-            </span>
-          </Link>
+            </Link>
+          </>
         )}
       </div>
       {fleet.length > 0 && (
