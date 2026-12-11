@@ -32,9 +32,9 @@ function Ship({ a, size }: { a: Artifact; size: number }) {
 }
 
 /** The big button in the feed: the artifact's name and its ship. Opens it in the Artifacts tab. */
-export function ArtButton({ a, onOpen }: { a: Artifact; onOpen: (a: Artifact) => void }) {
+export function ArtButton({ a, onOpen, onPlay }: { a: Artifact; onOpen: (a: Artifact) => void; onPlay?: (a: Artifact) => void }) {
   const n = artLines(a);
-  return (
+  const btn = (
     <button className="artbtn" onClick={() => onOpen(a)}>
       <Ship a={a} size={120} />
       <span className="artbtn-txt">
@@ -43,6 +43,13 @@ export function ArtButton({ a, onOpen }: { a: Artifact; onOpen: (a: Artifact) =>
         <span className="artbtn-go">{a.edits > 1 ? `Updated ${a.edits} times · ` : ''}Open in Artifacts →</span>
       </span>
     </button>
+  );
+  if (!onPlay || a.link || !/\.html?$/i.test(a.path)) return btn;
+  return (
+    <div className="artbtn-wrap">
+      {btn}
+      <button className="btn play artbtn-play" onClick={() => onPlay(a)} title="Play this version now and tell the captain what you find">▶ Play it</button>
+    </div>
   );
 }
 
@@ -87,9 +94,11 @@ type Props = {
   /** Spotters: flag a file ("look here"). flagged() returns the flag's note line, if any. */
   onFlag?: (a: Artifact) => void;
   flagged?: (a: Artifact) => string | null;
+  /** Play a page as a game (sea trial). */
+  onPlay?: (a: Artifact) => void;
 };
 
-export default function Artifacts({ items, isFresh, onPublish, onPublishLink, sub, empty, onFlag, flagged, focus }: Props) {
+export default function Artifacts({ items, isFresh, onPublish, onPublishLink, sub, empty, onFlag, flagged, focus, onPlay }: Props) {
   const [sel, setSel] = useState<string | null>(null);
   const [showCode, setShowCode] = useState(false);
   const cur = items.find((a) => a.id === sel) ?? items[0];
@@ -147,6 +156,7 @@ export default function Artifacts({ items, isFresh, onPublish, onPublishLink, su
               {isHtml && (
                 <button className="btn sm" onClick={() => setPreview((v) => !v)}>{preview ? 'Show code' : kind === 'md' ? 'Show formatted' : 'Show page'} <kbd>P</kbd></button>
               )}
+              {onPlay && kind === 'html' && <button className="btn sm play" onClick={() => onPlay(cur)} data-key="y">▶ Play <kbd>Y</kbd></button>}
               {onFlag && <button className="btn sm" onClick={() => onFlag(cur)} data-key="q">{flagged?.(cur) ? 'Clear flag' : '⚑ Flag'} <kbd>Q</kbd></button>}
               {onPublish && <button className="btn sm pri" onClick={() => onPublish(cur)}>Launch <kbd>L</kbd></button>}
             </span>

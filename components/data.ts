@@ -160,7 +160,7 @@ export function useTyping(id: string | null) {
   return { draft: s.draft, activity: s.activity };
 }
 
-export type Chat = { id: string; session_id: string; user_id: string; body: string; is_suggestion: boolean; used: boolean; created_at: string; pinned?: boolean };
+export type Chat = { id: string; session_id: string; user_id: string; body: string; is_suggestion: boolean; used: boolean; created_at: string; pinned?: boolean; source?: string | null; artifact_id?: string | null };
 
 const STALE_MS = 30 * 60_000;
 

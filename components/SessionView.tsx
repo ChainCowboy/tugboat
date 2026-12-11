@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sb } from '@/lib/supabase';
 import { useLive, useSession, useTyping, type Artifact, type Chat, type Prompt, type Session, poke } from './data';
 import Artifacts, { ArtButton, withoutDupes } from './Artifacts';
+import { PlayModal } from './SeaTrial';
 import { sound } from './sound';
 import Cheers from './Cheers';
 import { PublishForm } from './Publish';
@@ -18,7 +19,7 @@ type Props = {
   nextBar?: ReactNode;
 };
 
-export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt, watch }: {
+export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt, onPlayArt, watch, credit }: {
   p: Prompt; name?: (id?: string | null) => string; by?: ReactNode; tone?: number;
   flag?: { note: string | null; by: string; quote?: string | null } | null;
   /** Artifacts made or changed by this prompt: big buttons under the answer that open them in the Artifacts tab. */
@@ -27,6 +28,10 @@ export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt, watch }: {
   onFlag?: () => void;
   /** The newest prompt on a live stream: follow Claude's answer and steps live, straight off the broadcast. */
   watch?: boolean;
+  /** Play a game this prompt made. */
+  onPlayArt?: (a: Artifact) => void;
+  /** Whose suggestion or sea trial this prompt came from. */
+  credit?: { name: string; playtest: boolean } | null;
 }) {
   const [open, setOpen] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
@@ -61,6 +66,7 @@ export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt, watch }: {
         <span className="p-n">#{pad2(p.n)}</span>
         {p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={p.text} />}
       </div>
+      {credit && <div className={`p-credit ${credit.playtest ? 'pt' : ''}`}>{credit.playtest ? `🧪 Thanks to ${credit.name}’s sea trial` : `💡 ${credit.name}’s suggestion`}</div>}
       <div className={`r ${response ? '' : 'r-wait'}`}>
         <div className="r-who">
           <span className={`r-mark ${!done ? 'chug' : ''}`} aria-hidden="true">{!done && <i />}</span>
@@ -93,7 +99,7 @@ export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt, watch }: {
         {onFlag && <button className="flagbtn" onClick={onFlag}>{flag ? 'Clear flag' : '⚑ Flag'}</button>}
       </div>
       {!!arts?.length && onOpenArt && (
-        <div className="artbtns">{arts.map((a) => <ArtButton key={a.id} a={a} onOpen={onOpenArt} />)}</div>
+        <div className="artbtns">{arts.map((a) => <ArtButton key={a.id} a={a} onOpen={onOpenArt} onPlay={onPlayArt} />)}</div>
       )}
     </div>
   );
@@ -194,10 +200,10 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
             }}>{m.pinned ? 'Unpin' : '📌 Pin'}</button>
           );
           return (
-            <div key={m.id} className={`msg ${m.is_suggestion ? 'sug' : ''} ${m.pinned && !m.used ? 'pinned' : ''}`}>
+            <div key={m.id} className={`msg ${m.is_suggestion ? 'sug' : ''} ${m.source === 'playtest' ? 'pt' : ''} ${m.pinned && !m.used ? 'pinned' : ''}`}>
               {m.is_suggestion ? (
                 <div className="sl">
-                  <span>{m.pinned && !m.used ? '📌 Pinned suggestion' : 'Suggested prompt'}</span>
+                  <span>{m.pinned && !m.used ? '📌 Pinned suggestion' : m.source === 'playtest' ? '🧪 Sea-trial note' : 'Suggested prompt'}</span>
                   {m.used ? <span className="used">Used ✓</span> : canUse ? <button className="btn sm" onClick={() => use(m)} title="U uses the newest one">Use prompt <kbd>U</kbd></button> : null}
                   {pinBtn}
                 </div>
@@ -382,7 +388,8 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
           {tab === 'feed' ? (
             <div className="log" ref={log}>
               {prompts.length ? prompts.map((p, k) => (
-                <Entry key={p.id} p={p} name={name} arts={artsByPrompt.get(p.n)} onOpenArt={openArt} watch={!!s?.live && k === prompts.length - 1} />
+                <Entry key={p.id} p={p} name={name} arts={artsByPrompt.get(p.n)} onOpenArt={openArt} watch={!!s?.live && k === prompts.length - 1}
+                  onPlayArt={(a) => modal(<PlayModal title={a.path.split('/').pop() || a.path} content={a.content} artifactId={a.id} sessionId={a.session_id} builderId={s.builder_id} />)} />
               )) : (
                 <div className="mute">{mode === 'build' ? 'Prompt Claude Code as usual. Your prompts and its answers show up here.' : 'No prompts yet. The first one will show up here.'}</div>
               )}
@@ -395,6 +402,7 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
               focus={artFocus}
               onPublish={s.builder_id === me?.id ? (a) => modal(<PublishForm file={a} sessionId={id} defaultPrivate={s.visibility === 'private'} />) : undefined}
               onPublishLink={s.builder_id === me?.id ? () => modal(<PublishForm sessionId={id} defaultPrivate={s.visibility === 'private'} />) : undefined}
+              onPlay={(a) => modal(<PlayModal title={a.path.split('/').pop() || a.path} content={a.content} artifactId={a.id} sessionId={a.session_id} builderId={s.builder_id} />)}
             />
           )}
           {!cur && tab === 'feed' && (draft || s.dark) && (

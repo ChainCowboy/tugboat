@@ -5,6 +5,7 @@ import hljs from 'highlight.js/lib/common';
 import { sb, configured } from '@/lib/supabase';
 import { sound } from './sound';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
+import { Credits, Leaderboard, PlayModal } from './SeaTrial';
 
 type Pub = {
   id: string; builder_id: string; session_id: string | null; title: string; description: string | null; kind: 'file' | 'link';
@@ -14,7 +15,7 @@ type Pub = {
 
 export default function PublishedView({ id }: { id: string }) {
   const me = useMe();
-  const { toast } = useUI();
+  const { toast, modal } = useUI();
   const [p, setP] = useState<Pub | null | undefined>(undefined);
   const [stars, setStars] = useState<string[]>([]);
   const [canStar, setCanStar] = useState(false);
@@ -50,7 +51,8 @@ export default function PublishedView({ id }: { id: string }) {
     load();
   };
   const isHtml = !!p?.path && /\.html?$/i.test(p.path);
-  useKeys({ s: toggleStar, p: () => isHtml && setPreview((v) => !v) }, [starred, canStar, p, isHtml]);
+  const play = () => p && isHtml && modal(<PlayModal title={p.title} content={p.content ?? ''} publishedId={p.id} sessionId={p.session_id} builderId={p.builder_id} />);
+  useKeys({ s: toggleStar, p: () => isHtml && setPreview((v) => !v), y: play }, [starred, canStar, p, isHtml]);
 
   const code = useMemo(() => {
     if (!p?.content) return '';
@@ -86,6 +88,7 @@ export default function PublishedView({ id }: { id: string }) {
             </p>
           )}
         </div>
+        {isHtml && <button className="btn pri play" onClick={play}>▶ Play <kbd>Y</kbd></button>}
         <button className={`btn ${starred ? 'pri' : ''} starbtn`} onClick={toggleStar} aria-pressed={starred}>
           ★ {starred ? 'Starred' : 'Star'} <span className="mono">{stars.length}</span> <kbd>S</kbd>
         </button>
@@ -112,6 +115,9 @@ export default function PublishedView({ id }: { id: string }) {
           )}
         </div>
       )}
+
+      {isHtml && <div className="pub-games"><Leaderboard publishedId={p.id} /></div>}
+      <Credits publishedId={p.id} />
 
       {stars.length > 0 && (
         <div className="lbl" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>

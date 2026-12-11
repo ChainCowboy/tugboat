@@ -1407,3 +1407,58 @@ a.vb-row:hover { background: #fff; }
 .ask-person:hover { background: #eef6fb; } .ask-person span { display: flex; flex-direction: column; line-height: 1.2; } .ask-person i { font-style: normal; font-size: 12px; color: var(--mute); }
 .ask-person em { font-style: normal; font-weight: 700; font-size: 13px; color: var(--sea); } .ask-person.asked em { color: #2e8a57; } .ask-person.asked { cursor: default; opacity: .8; }
 .card:has(.signoff-card) { width: min(560px, 94vw); }
+
+/* ---------------------------------------------------------------------------
+   Sea trials: play the game while it's being built
+   --------------------------------------------------------------------------- */
+.btn.play { background: var(--kelp); border-color: var(--kelp); color: #fff; }
+.btn.play:hover { filter: brightness(1.08); }
+.artbtn-wrap { display: flex; gap: 8px; align-items: stretch; }
+.artbtn-wrap .artbtn { flex: 1; }
+.artbtn-play { align-self: center; white-space: nowrap; padding: 12px 16px; font-size: 15px; }
+.card:has(.seatrial) { width: min(1320px, 97vw); height: min(880px, 94vh); padding: 0; overflow: hidden; }
+.seatrial { display: grid; grid-template-columns: minmax(0, 1fr) 300px; height: 100%; min-height: 0; }
+.st-game { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--deep); }
+.st-bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--s1); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.st-title { flex: 1; min-width: 160px; display: flex; align-items: center; gap: 8px; }
+.st-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--kelp); box-shadow: 0 0 0 4px var(--kelp-soft); animation: stpulse 1.6s ease-in-out infinite; }
+@keyframes stpulse { 50% { box-shadow: 0 0 0 7px transparent; } }
+.st-stats { display: flex; gap: 12px; font-weight: 600; color: var(--ink-strong); }
+.st-err { color: var(--acc); }
+.st-frame { flex: 1; width: 100%; border: 0; background: #fff; min-height: 0; }
+.st-over { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--s1); border-radius: 999px; padding: 8px 10px 8px 18px; display: flex; gap: 12px; align-items: center; font-weight: 600; box-shadow: var(--lift-2); }
+.st-side { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 14px; overflow: auto; background: var(--bg); }
+.st-board ol { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.st-board li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; background: var(--s1); }
+.st-board li.me { outline: 2px solid var(--sun); }
+.st-rank { width: 22px; text-align: center; font-weight: 700; color: var(--faint); }
+.st-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-best { font-weight: 700; color: var(--ink-strong); }
+.st-hint { font-size: 13px; background: var(--s2); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.st-note { display: flex; flex-direction: column; gap: 8px; }
+.st-note textarea { resize: vertical; }
+.st-auto { margin: 0; font-size: 13px; background: var(--kelp-soft); border-radius: 8px; padding: 8px; }
+.st-log ol { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+.st-log .mono { color: var(--faint); margin-right: 4px; }
+.ev-error { color: var(--acc); }
+@media (max-width: 860px) { .seatrial { grid-template-columns: 1fr; grid-template-rows: minmax(360px, 1fr) auto; } .st-side { border-left: 0; border-top: 1px solid var(--line); max-height: 40vh; } }
+
+/* the captain's view: who's playing right now */
+.st-live { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin: 0 0 12px; border-radius: 12px; background: var(--kelp-soft); }
+.st-card { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; background: var(--s1); }
+.st-card.on { box-shadow: inset 3px 0 0 var(--kelp); }
+.st-card-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 14px; }
+.st-last { font-size: 13px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* credit on a prompt that came from a crewmate */
+.p-credit { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--gold); }
+.p-credit.pt { color: var(--kelp); }
+.msg.pt .sl span:first-child { color: var(--kelp); font-weight: 600; }
+
+/* a launched game: its board and the credits roll */
+.pub-games { max-width: 420px; }
+.credits { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: 14px; background: var(--s1); border: 1px solid var(--line); }
+.cr-row { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+.cr-role { width: 150px; display: flex; flex-direction: column; font-weight: 700; color: var(--ink-strong); }
+.cr-names { flex: 1; display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.cr-name { display: inline-flex; align-items: center; gap: 6px; }

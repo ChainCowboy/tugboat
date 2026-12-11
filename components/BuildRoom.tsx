@@ -20,6 +20,7 @@ import { RoleCard, ShipsRoles, type RoleKey } from './Roles';
 import { InviteCard } from './Invite';
 import Mission from './Mission';
 import Cheers from './Cheers';
+import { PlayModal, SeaTrialsLive } from './SeaTrial';
 import { TugSprite, useTugs } from './TugSprite';
 import { shipFor } from './ships';
 import { ago, Avatar, clock, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
@@ -218,7 +219,8 @@ export default function BuildRoom({ id }: { id: string }) {
   const canSpot = !!me && (captain === me.id || isSpotter); // the Captain and spotters steer from the side
   const openFlags = flags.filter((f) => !f.resolved);
   const here = useRoom(id, me ? { id: me.id, name: me.name, avatar: me.avatar } : null, { live: !!myLive, tab });
-  const people = usePeople([...crew.map((c) => c.user_id), ...sessions.map((s) => s.builder_id), ...here.map((h) => h.user_id)]);
+  const [credited, setCredited] = useState<Map<string, { by: string; playtest: boolean }>>(new Map());
+  const people = usePeople([...crew.map((c) => c.user_id), ...sessions.map((s) => s.builder_id), ...here.map((h) => h.user_id), ...[...credited.values()].map((c) => c.by)]);
   // Tugs: whoever attaches sounds their own horn.
   const tugs = useTugs([...crew.map((c) => c.user_id), ...sessions.map((s) => s.builder_id)]);
   const lastTug = useRef<string | null | undefined>(undefined);
@@ -527,6 +529,23 @@ export default function BuildRoom({ id }: { id: string }) {
   // Latest version of each file across every chapter.
   const [artFocus, setArtFocus] = useState<{ id: string; at: number } | null>(null);
   const openArt = (a: Artifact) => { setArtFocus({ id: a.id, at: Date.now() }); setTab('arts'); };
+  // Sea trial: play the file as a game, right here.
+  const play = (a: Artifact) => modal(
+    <PlayModal title={a.path.split('/').pop() || a.path} content={a.content} artifactId={a.id} sessionId={a.session_id} builderId={bySession.get(a.session_id)?.builder_id ?? null} />,
+  );
+  // Prompts that came from someone's suggestion or sea trial, and whose.
+  const usedCount = chat.filter((m) => m.used).length;
+  useEffect(() => {
+    if (!sessions.length) return;
+    sb().from('assists').select('prompt_id, viewer_id, chat_messages(source)').in('session_id', sessions.map((x) => x.id)).not('prompt_id', 'is', null)
+      .then(({ data }) => {
+        const m = new Map<string, { by: string; playtest: boolean }>();
+        for (const r of (data ?? []) as unknown as { prompt_id: string; viewer_id: string; chat_messages: { source: string | null } | null }[]) {
+          m.set(r.prompt_id, { by: r.viewer_id, playtest: r.chat_messages?.source === 'playtest' });
+        }
+        setCredited(m);
+      });
+  }, [sessions.length, usedCount, prompts.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const files = useMemo(() => {
     const seen = new Map<string, Artifact>();
     for (const a of artifacts) if (!seen.has(a.path)) seen.set(a.path, a);
@@ -698,6 +717,7 @@ export default function BuildRoom({ id }: { id: string }) {
           {tab === 'feed' && (
             <div className="log" ref={log}>
               <WhileAway entries={mate} lastAboard={lastAboard} onOpen={() => setTab('note')} />
+              <SeaTrialsLive sessionIds={sessions.map((x) => x.id)} files={files} onPlay={(aid) => { const a = files.find((f) => f.id === aid); if (a) play(a); }} />
               {prompts.length === 0 && (
                 <div className="empty" style={{ minHeight: 200 }}>
                   <h2>Nothing yet</h2>
@@ -717,7 +737,8 @@ export default function BuildRoom({ id }: { id: string }) {
                       <div className="chapter"><span className="lbl">{who.name} set out · {s.title} · {ago(s.started_at)}</span></div>
                     )}
                     <Entry p={p} tone={tones(s?.builder_id ?? '')} watch={!!s?.live && lastOf.get(p.session_id) === p.id}
-                      arts={artsByPrompt.get(`${p.session_id}:${p.n}`)} onOpenArt={openArt}
+                      arts={artsByPrompt.get(`${p.session_id}:${p.n}`)} onOpenArt={openArt} onPlayArt={play}
+                      credit={(() => { const c = credited.get(p.id); return c ? { name: people(c.by).name.split(' ')[0], playtest: c.playtest } : null; })()}
                       flag={(() => { const f = openFlags.find((x) => x.prompt_id === p.id); return f ? { note: f.note, by: people(f.created_by).name, quote: f.quote } : null; })()}
                       onFlag={canSpot ? () => flagPrompt(p) : undefined}
                       by={fresh ? <><Avatar p={who} size={20} /> <b>{s?.builder_id === me?.id ? 'You' : who.name}</b></> : undefined} />
@@ -742,6 +763,7 @@ export default function BuildRoom({ id }: { id: string }) {
               empty="Files Claude writes on any leg of this Voyage show up here."
               onFlag={canSpot ? flagFile : undefined}
               flagged={(a) => { const f = openFlags.find((x) => x.artifact_id === a.id); return f ? (f.note || 'look here') : null; }}
+              onPlay={play}
             />
           )}
           {tab === 'note' && (
