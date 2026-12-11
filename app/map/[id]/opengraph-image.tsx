@@ -36,7 +36,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           <path d="M1104 486 L1136 518 M1136 486 L1104 518" stroke="#e0533f" strokeWidth="9" strokeLinecap="round" />
         </svg>
         <div style={{ position: 'absolute', right: 72, top: 60, display: 'flex', fontSize: 30, fontWeight: 700, fontFamily: 'sans-serif', color: '#12476b' }}>Tugboat</div>
-        <div style={{ position: 'absolute', left: 72, bottom: 34, display: 'flex', fontSize: 24, fontFamily: 'sans-serif', color: '#506a80' }}>Small crews, ambitious journeys.</div>
+        <div style={{ position: 'absolute', left: 72, bottom: 34, display: 'flex', fontSize: 24, fontFamily: 'sans-serif', color: '#506a80' }}>Build games with your crew.</div>
       </div>
     ),
     size,

@@ -41,8 +41,8 @@ export default function Login() {
     <main className="empty" style={{ minHeight: '100vh' }}>
       <span className="flourish">Welcome aboard</span>
       <div className="brand" style={{ fontSize: 'clamp(40px, 8vw, 72px)', gap: 16 }}><Brand />Tugboat</div>
-      <PixelHeadline as="p" lines={[[{ text: 'Small crews, ' }, { text: 'ambitious voyages.', accent: true }]]} size={17} className="login-tag" />
-      <p style={{ maxWidth: 460, margin: 0 }}>Watch your teammates build with Claude, live. Climb aboard as a Passenger, suggest the next prompt, or join the crew and attach your tug.</p>
+      <PixelHeadline as="p" lines={[[{ text: 'Build games ' }, { text: 'with your crew.', accent: true }]]} size={17} className="login-tag" />
+      <p style={{ maxWidth: 460, margin: 0 }}>Your friends make games with Claude here, live. Play them while they’re still being built, tell the captain what to fix, and get your name in the credits when they launch.</p>
       <button className="btn pri" onClick={go} disabled={busy} data-key="g">{busy ? 'One moment…' : 'Sign in with Google'} <kbd>G</kbd></button>
       <span className="lbl">or, with any email</span>
       {sent ? (

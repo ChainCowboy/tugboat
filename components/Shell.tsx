@@ -123,6 +123,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="me">
+          <Link className="nestbtn chand" href="/shop" title="The Chandlery: the harbor store">⚓ Chandlery</Link>
           {me && <button className="nestbtn" onClick={() => setNest(true)} title="Crow’s Nest: the lookout (K)">🔭 Crow’s Nest <kbd>K</kbd></button>}
           {me?.handle && (
             <Link className="you" href={`/u/${me.handle}`} aria-current={mine ? 'page' : undefined} title="Your profile (4)">

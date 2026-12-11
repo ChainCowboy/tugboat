@@ -7,6 +7,9 @@ import { sound } from './sound';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
 import { Credits, Leaderboard, PlayModal, isMultiplayer } from './SeaTrial';
 import { useForkGame } from './ForkGame';
+import { usePaywall } from './Paywall';
+import { RepoBadge } from './Socials';
+import { AWNINGS, ROOMS } from './catalog';
 
 type Pub = {
   id: string; builder_id: string; session_id: string | null; title: string; description: string | null; kind: 'file' | 'link';
@@ -18,6 +21,7 @@ export default function PublishedView({ id }: { id: string }) {
   const me = useMe();
   const { toast, modal } = useUI();
   const fork = useForkGame();
+  const pay = usePaywall();
   const [p, setP] = useState<Pub | null | undefined>(undefined);
   const [stars, setStars] = useState<string[]>([]);
   const [canStar, setCanStar] = useState(false);
@@ -111,12 +115,19 @@ export default function PublishedView({ id }: { id: string }) {
               <button className="btn play big" onClick={play}>▶ Play <kbd>Y</kbd></button>
               {rel?.game && <button className="btn big gh-fork" onClick={() => fork('p', p.id, p.title)}>⑂ Fork</button>}
             </span>
+            {me?.id === p.builder_id && (
+              <span className="gh-upsell">
+                <button className="btn sm ghost gh-invite" onClick={() => { const r = ROOMS[1]; pay({ ...r, context: 'launch-page', preview: <span className="ch-icon">{r.icon}</span> }); }}>🛶 Dinghy room (4 players) · Upgrade</button>
+                <button className="btn sm ghost gh-invite" onClick={() => { const a = AWNINGS[1]; pay({ ...a, context: 'launch-page-booth', preview: <span className="ch-awning" style={{ background: `repeating-linear-gradient(90deg, ${a.look![0]} 0 18px, ${a.look![1]} 18px 36px)` }} /> }); }}>🎪 Dress up your booth</button>
+              </span>
+            )}
             <button className="btn sm ghost gh-invite" onClick={async () => { const url = `${location.origin}/play/p/${p.id}`; try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to friends and play together.'); } catch { toast(url); } }}>Invite friends to play</button>
           </div>
           <div className="gh-board"><Leaderboard publishedId={p.id} /></div>
         </section>
       )}
       <Credits publishedId={p.id} />
+      {rel?.game && me?.id === p.builder_id && p.visibility === 'public' && <RepoBadge id={p.id} />}
 
       {p.kind === 'link' ? (
         <a className="linkcard" href={p.link!} target="_blank" rel="noopener noreferrer">

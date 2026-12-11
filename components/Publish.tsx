@@ -6,6 +6,8 @@ import { sound } from './sound';
 import { SignoffStatus } from './LaunchReview';
 import { useMe, useUI } from './ui';
 import { isGame, isTugboatReady } from './SeaTrial';
+import { usePaywall } from './Paywall';
+import { FIREWORKS } from './catalog';
 
 /**
  * Publish an artifact: a frozen copy of a file Claude wrote, or a link to a shared Claude artifact.
@@ -19,6 +21,7 @@ export function PublishForm({ file, sessionId, defaultPrivate, onLaunched, crewS
   const [desc, setDesc] = useState('');
   const [priv, setPriv] = useState(!!defaultPrivate);
   const [busy, setBusy] = useState(false);
+  const pay = usePaywall();
 
   const save = async () => {
     if (!me || !title.trim()) return;
@@ -59,6 +62,13 @@ export function PublishForm({ file, sessionId, defaultPrivate, onLaunched, crewS
           <span aria-hidden>🪢</span>
           <span><b>{game ? 'Launching a game takes two players’ sign-offs.' : 'Launching takes two sign-offs.'}</b> Only {crewSize ?? 1} aboard so far: invite the two who should {game ? 'play it' : 'look it over'}.</span>
           <button type="button" className="btn sm" onClick={onInvite} data-key="i">Invite <kbd>I</kbd></button>
+        </div>
+      )}
+      {game && (
+        <div className="launch-fx">
+          <span aria-hidden>🎆</span>
+          <span><b>Launch-night fireworks</b><span className="note"> Light up the harbor for everyone watching when it hits the water.</span></span>
+          <button type="button" className="btn sm" onClick={() => { const fx = FIREWORKS[0]; pay({ ...fx, context: 'launch', preview: <span className="ch-icon">{fx.icon}</span> }); }}>Add · ${FIREWORKS[0].price}</button>
         </div>
       )}
       <div className="role-actions" style={{ justifyContent: 'flex-start' }}>

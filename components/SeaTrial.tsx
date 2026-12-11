@@ -23,6 +23,8 @@ import { sb } from '@/lib/supabase';
 import { sound } from './sound';
 import { poke } from './data';
 import { Avatar, ago, useMe, usePeople, useTick, useUI } from './ui';
+import { usePaywall } from './Paywall';
+import { FREE_ROOM, ROOMS } from './catalog';
 
 type Ev = { kind: string; note: string; at: number };
 type Run = { score: number | null; lower: boolean; deaths: number; errors: number; events: Ev[]; over: boolean };
@@ -221,6 +223,12 @@ export function PlayScreen({ title, content, artifactId, publishedId, sessionId,
   const multi = isMultiplayer(content);
   const rooms = useGameRooms(frame, artifactId ? `a:${artifactId}` : publishedId ? `p:${publishedId}` : null, round);
   const crowd = Object.values(rooms)[0] ?? [];
+  // Free rooms (a Dinghy) hold FREE_ROOM players; whoever arrives after that meets the upgrade.
+  const pay = usePaywall();
+  const myPlace = crowd.findIndex((p) => p.id === me?.id);
+  const [waved, setWaved] = useState(false);
+  const overfull = multi && myPlace >= FREE_ROOM && !waved;
+  const upgrade = (context: string) => { const r = ROOMS[1]; pay({ ...r, context, preview: <span className="ch-icon">{r.icon}</span> }); };
   const invite = async () => {
     const url = `${location.origin}/play/${artifactId ? 'a' : 'p'}/${artifactId ?? publishedId}`;
     try { await navigator.clipboard.writeText(url); toast(multi ? 'Link copied. Everyone who opens it lands in this room.' : 'Link copied. Send it to a friend to play.'); } catch { toast(url); }
@@ -329,12 +337,21 @@ export function PlayScreen({ title, content, artifactId, publishedId, sessionId,
           </span>
         </div>
         <iframe key={round} ref={frame} className="st-frame" title={`Play ${title}`} sandbox="allow-scripts allow-pointer-lock allow-modals" srcDoc={src} />
+        {overfull && (
+          <div className="st-full">
+            <span className="st-full-ic">⛴</span>
+            <b>This room is full</b>
+            <span>Free rooms are a Dinghy: {FREE_ROOM} players. {crowd.length} are aboard. A Ferry room fits 12, so the whole crew can play.</span>
+            <div className="pw-acts"><button className="btn pri" onClick={() => upgrade(mine ? 'room-full-captain' : 'room-full')}>Upgrade to a Ferry · ${ROOMS[1].price}/mo</button>
+              <button className="btn" onClick={() => setWaved(true)}>Play solo for now</button></div>
+          </div>
+        )}
         {run.over && <div className="st-over">Game over · {fmt(run.score, run.lower)} <button className="btn sm pri" onClick={again}>Play again</button></div>}
       </div>
       <aside className="st-side">
         {multi && (
           <div className="st-room">
-            <span className="lbl">In the room{crowd.length ? ` · ${crowd.length}` : ''}</span>
+            <span className="lbl st-room-head">In the room{crowd.length ? ` · ${crowd.length}/${FREE_ROOM}` : ''} <button className="st-room-size" onClick={() => upgrade(mine ? 'room-panel-captain' : 'room-panel')} title="Room sizes">🛶 Dinghy · upgrade</button></span>
             {crowd.length <= 1 ? <p className="mute" style={{ margin: 0 }}>Just you so far. <button className="btn sm" onClick={invite}>Invite a friend</button></p> : (
               <ul>{crowd.map((p) => <li key={p.id}><span className="st-swatch" style={{ background: p.color }} /> {p.id === me?.id ? 'You' : p.name}{p.host ? <span className="lbl"> · host</span> : null}</li>)}</ul>
             )}

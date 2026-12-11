@@ -361,7 +361,7 @@ export default function VoyageMap({ id }: { id: string }) {
       {!doc.team && (
         <section className="vmap-cta">
           <div>
-            <b>Small crews, ambitious journeys.</b>
+            <b>Build games with your crew.</b>
             <p className="note" style={{ margin: '4px 0 0' }}>Tugboat lets your team watch each other build with Claude, live, suggest the next prompt, and attach your tug.</p>
           </div>
           {me ? <Link className="btn pri" href={`/v/${build.id}?fork=1`}>⑂ Fork this Voyage <kbd>X</kbd></Link> : <Link className="btn pri" href={`/login?next=${encodeURIComponent(`/map/${build.id}`)}`} data-key="a">Come aboard <kbd>A</kbd></Link>}

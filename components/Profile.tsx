@@ -10,9 +10,10 @@ import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, use
 import { shipFor } from './ships';
 import { TugSprite, useTugs } from './TugSprite';
 import ProfileGames, { useProfileGames } from './ProfileGames';
+import { ShowOffOnGitHub, SocialLinks } from './Socials';
 import { isGame, isTugboatReady } from './SeaTrial';
 
-type Prof = { id: string; display_name: string; handle: string; bio: string | null; website: string | null; avatar_url: string | null; created_at: string };
+type Prof = { id: string; display_name: string; handle: string; bio: string | null; website: string | null; github: string | null; x_handle: string | null; avatar_url: string | null; created_at: string };
 export type Stats = {
   sessions: number; prompts: number; published: number; stars_received: number; assists_given: number; suggestions_used: number;
   wpm: number | null; wpm_measured: boolean; followers: number; following: number; longest_streak: number; current_streak: number;
@@ -173,7 +174,7 @@ export default function Profile({ handle }: { handle: string }) {
 
   const load = useCallback(async () => {
     const db = sb();
-    const { data: p } = await db.from('profiles').select('id, display_name, handle, bio, website, avatar_url, created_at').eq('handle', handle).maybeSingle();
+    const { data: p } = await db.from('profiles').select('id, display_name, handle, bio, website, github, x_handle, avatar_url, created_at').eq('handle', handle).maybeSingle();
     setProf((p as Prof) ?? null);
     if (!p) return;
     const [s, c, pb, se, sw, f, ar, il] = await Promise.all([
@@ -247,7 +248,7 @@ export default function Profile({ handle }: { handle: string }) {
           {' · '}
           <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="following" />)} data-key="g"><b className="mono">{stats?.following ?? 0}</b> following <kbd>G</kbd></button>
         </div>
-        {prof.website && <a className="rt-link" href={prof.website} target="_blank" rel="noopener noreferrer">{prof.website.replace(/^https:\/\//, '')}</a>}
+        <SocialLinks github={prof.github} x={prof.x_handle} website={prof.website} />
 
         <div className="prof-tug">
           <TugSprite tug={tugs(prof.id)} width={200} title={`${prof.display_name}’s tug`} bob />
@@ -274,6 +275,7 @@ export default function Profile({ handle }: { handle: string }) {
         <VesselHighlight ready={pubs.length} />
         <WaitingLaunches userId={prof.id} isMe={isMe} />
         <ProfileGames games={myGames} isMe={isMe} name={prof.display_name.split(' ')[0]} />
+        {isMe && <ShowOffOnGitHub handle={prof.handle} github={prof.github} />}
 
         <div className="band-row" id="vessels">
           <h2 className="band-h" data-flag="log">Everything else</h2>
@@ -329,11 +331,17 @@ function EditProfile({ prof, done }: { prof: Prof; done: () => void }) {
   const [handle, setHandle] = useState(prof.handle);
   const [bio, setBio] = useState(prof.bio ?? '');
   const [site, setSite] = useState(prof.website ?? '');
+  const [gh, setGh] = useState(prof.github ?? '');
+  const [xh, setXh] = useState(prof.x_handle ?? '');
   const save = async () => {
     const h = handle.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (h.length < 2) return toast('Handles need 2–24 letters or numbers');
     if (site && !/^https:\/\//.test(site)) return toast('Website must start with https://');
-    const { error } = await sb().from('profiles').update({ handle: h, bio: bio.trim() || null, website: site.trim() || null }).eq('id', prof.id);
+    const g = gh.trim().replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/^@/, '').replace(/\/.*$/, '');
+    const x = xh.trim().replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//i, '').replace(/^@/, '').replace(/\/.*$/, '');
+    if (g && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(g)) return toast('That doesn’t look like a GitHub username');
+    if (x && !/^[A-Za-z0-9_]{1,15}$/.test(x)) return toast('That doesn’t look like an X handle');
+    const { error } = await sb().from('profiles').update({ handle: h, bio: bio.trim() || null, website: site.trim() || null, github: g || null, x_handle: x || null }).eq('id', prof.id);
     if (error) return toast(/duplicate|unique/i.test(error.message) ? 'That handle is taken' : 'Could not save');
     toast('Saved');
     if (h !== prof.handle) window.location.href = `/u/${h}`;
@@ -344,6 +352,8 @@ function EditProfile({ prof, done }: { prof: Prof; done: () => void }) {
       <h3 style={{ margin: 0 }}>Edit profile</h3>
       <label>Handle<input className="field" autoFocus maxLength={24} value={handle} onChange={(e) => setHandle(e.target.value)} /></label>
       <label>Bio <span className="note">up to 200 characters</span><input className="field" maxLength={200} value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Builds fun things with Claude." /></label>
+      <label>GitHub <span className="note">username or profile link</span><input className="field" maxLength={80} value={gh} onChange={(e) => setGh(e.target.value)} placeholder="octocat" /></label>
+      <label>X <span className="note">handle</span><input className="field" maxLength={40} value={xh} onChange={(e) => setXh(e.target.value)} placeholder="@yourhandle" /></label>
       <label>Website <span className="note">optional, https</span><input className="field" maxLength={200} value={site} onChange={(e) => setSite(e.target.value)} /></label>
       <div><button className="btn pri">Save <kbd>⏎</kbd></button></div>
     </form>

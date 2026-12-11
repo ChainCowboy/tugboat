@@ -10,7 +10,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Tugboat',
-  description: 'Small crews, ambitious voyages. Watch your teammates build with Claude, live, and come aboard.',
+  description: 'Build games with your crew in Claude. Play them while they’re built, then launch them onto the Boardwalk.',
   icons: { icon: '/art/tug-16.svg' },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };

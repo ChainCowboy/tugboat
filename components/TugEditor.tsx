@@ -1,7 +1,7 @@
 'use client';
 /**
  * The dry dock: deck out your tug. Pick a model, paint it, draw your flag (start from a template, or roll the dice),
- * choose a figurehead, a horn and a wake. Earned parts show which pennant unlocks them; shop parts are coming.
+ * choose a figurehead, a horn and a wake. Earned parts show which pennant unlocks them; shop parts open the Chandlery.
  */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -11,10 +11,13 @@ import { sound } from './sound';
 import { FIGUREHEADS, FLAG_COLORS, FLAG_TEMPLATES, HORNS, MODELS, PAINTS, WAKES, randomFlag, tugOf, unlocked, wakeStyle, type Part, type Tug } from './tug';
 import { TugSprite, forgetTug } from './TugSprite';
 import { NotConfigured, useKeys, useMe, useUI } from './ui';
+import { usePaywall } from './Paywall';
+import { PARTS } from './catalog';
 
 export default function TugEditor() {
   const me = useMe();
   const { toast } = useUI();
+  const pay = usePaywall();
   const { earned } = useEarned(me?.id);
   const [tug, setTug] = useState<Tug | null>(null);
   const [saved, setSaved] = useState<string>('');
@@ -53,11 +56,11 @@ export default function TugEditor() {
         {parts.map((p) => {
           const ok = unlocked(p, earned), on = value === p.id;
           return (
-            <button key={p.id} className={`dd-part ${on ? 'on' : ''} ${ok ? '' : 'locked'}`} onClick={() => { preview?.(p.id); if (ok) pick(p.id); else toast(p.unlock.kind === 'earn' ? `Earn the ${p.unlock.label} pennant to unlock it` : 'The shop opens soon'); }}
+            <button key={p.id} className={`dd-part ${on ? 'on' : ''} ${ok ? '' : 'locked'}`} onClick={() => { preview?.(p.id); if (ok) pick(p.id); else if (p.unlock.kind === 'earn') toast(`Earn the ${p.unlock.label} pennant to unlock it`); else { const it = PARTS.find((x) => x.id === `part-${p.id}`); if (it) pay({ ...it, context: 'dry-dock', preview: <span className="ch-icon">{it.icon}</span> }); } }}
               title={p.note ?? p.name}>
               <b>{p.name}</b>
               {p.unlock.kind === 'earn' && <span className={`dd-tag ${ok ? 'earned' : ''}`}>{ok ? '✓ earned' : `🔒 ${p.unlock.label}`}</span>}
-              {p.unlock.kind === 'shop' && <span className="dd-tag shop">Shop · {p.unlock.price} · soon</span>}
+              {p.unlock.kind === 'shop' && <span className="dd-tag shop">🔒 {p.unlock.price} · Chandlery</span>}
             </button>
           );
         })}
