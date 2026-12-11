@@ -1,4 +1,5 @@
 'use client';
+import PhotoPicker from './PhotoPicker';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
@@ -219,7 +220,7 @@ export default function Profile({ handle }: { handle: string }) {
     toast(following ? 'Unfollowed' : `Following ${prof.display_name}`);
     load();
   };
-  const edit = () => prof && modal(<EditProfile prof={prof} done={() => { modal(null); load(); }} />);
+  const edit = () => prof && modal(<EditProfile prof={prof} done={() => { modal(null); load(); }} reload={load} />);
   const publishFile = (a: Artifact) => {
     const x = arts.find((y) => y.id === a.id);
     modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={x?.sessions.visibility === 'private'} />);
@@ -326,7 +327,7 @@ export default function Profile({ handle }: { handle: string }) {
   );
 }
 
-function EditProfile({ prof, done }: { prof: Prof; done: () => void }) {
+function EditProfile({ prof, done, reload }: { prof: Prof; done: () => void; reload?: () => void }) {
   const { toast } = useUI();
   const [handle, setHandle] = useState(prof.handle);
   const [bio, setBio] = useState(prof.bio ?? '');
@@ -349,6 +350,7 @@ function EditProfile({ prof, done }: { prof: Prof; done: () => void }) {
   };
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <PhotoPicker userId={prof.id} who={{ name: prof.display_name, handle: prof.handle, avatar: prof.avatar_url }} current={prof.avatar_url} onChange={(u) => { prof.avatar_url = u; reload?.(); }} />
       <h3 style={{ margin: 0 }}>Edit profile</h3>
       <label>Handle<input className="field" autoFocus maxLength={24} value={handle} onChange={(e) => setHandle(e.target.value)} /></label>
       <label>Bio <span className="note">up to 200 characters</span><input className="field" maxLength={200} value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Builds fun things with Claude." /></label>

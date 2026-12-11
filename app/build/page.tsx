@@ -6,6 +6,7 @@ import { sb, configured, INGEST_URL } from '@/lib/supabase';
 import SessionView from '@/components/SessionView';
 import { useDeleteVoyage } from '@/components/DeleteVoyage';
 import { StarterGames } from '@/components/Recipes';
+import { TUG_LINE, TugChecklist, TugDiagram, useTugGraduated } from '@/components/TugIntro';
 import { ago, NotConfigured, useKeys, useMe, useStopStreaming, useUI } from '@/components/ui';
 
 type Key = { id: string; label: string; created_at: string; last_used_at: string | null; revoked_at: string | null };
@@ -277,6 +278,7 @@ export default function Build() {
   const [liveId, setLiveId] = useState<string | null | undefined>(undefined);
   const [liveBuild, setLiveBuild] = useState<string | null>(null);
   const router = useRouter();
+  const graduated = useTugGraduated();
 
   const load = useCallback(async () => {
     if (!me) return;
@@ -332,6 +334,18 @@ export default function Build() {
           </span>
         </div>
       )}
+      {graduated === false && (
+        <section className="tug-intro">
+          <div className="tug-intro-head">
+            <span className="flourish">How the tug works</span>
+            <h2>Your tug connects your Claude to Tugboat</h2>
+            <p>{TUG_LINE} Flip the switch to see it.</p>
+          </div>
+          <TugDiagram />
+          <TugChecklist keys={keys} liveId={liveId} liveBuild={liveBuild} onInstall={() => document.getElementById('connect')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+        </section>
+      )}
+      {graduated && <button className="linkish tug-how" onClick={() => modal(<><h3>How the tug works</h3><p className="note" style={{ margin: 0 }}>{TUG_LINE}</p><TugDiagram compact /><button className="btn" onClick={() => modal(null)}>Got it <kbd>Esc</kbd></button></>)}>⛴️ How the tug works</button>}
       <FleetList />
       {!liveId && <GoLive onLive={(id, buildId) => {
         setLiveId(id); setLiveBuild(buildId);
@@ -339,7 +353,7 @@ export default function Build() {
         if (buildId) router.push(`/v/${buildId}`);
       }} />}
       <StarterGames title="Need an idea? Start with a game" />
-      <Connect keys={keys} reload={load} />
+      <div id="connect"><Connect keys={keys} reload={load} /></div>
     </main>
   );
 }

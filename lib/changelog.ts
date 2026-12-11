@@ -28,6 +28,18 @@ export const TAGS: Record<Tag, { label: string; icon: string }> = {
 
 export const LOG: LogEntry[] = [
   {
+    id: '2026-12-11-tug-onboarding', date: '2026-12-11', tag: 'helper', big: true,
+    title: 'Meet your tug',
+    blurb: 'New to Tugboat? The Build page now shows how the tug works: flip the switch and watch your Claude connect to the harbor. A three-step checklist ticks itself off as you install the tug, attach it and send your first prompt.',
+    bullets: ['An ON AIR light in the top bar always tells you whether your Claude is live; click it to detach'],
+    try: { label: 'See how it works', href: '/build' },
+  },
+  {
+    id: '2026-12-11-profile-photo', date: '2026-12-11', tag: 'crew',
+    title: 'Pick your profile picture',
+    blurb: 'Upload a photo or choose a pixel portrait from Edit profile.',
+  },
+  {
     id: '2026-12-11-tonight', date: '2026-12-11', tag: 'games', big: true,
     title: 'Tonight on the Boardwalk',
     blurb: 'Pick a game and a time, and everyone plays it together. The front page counts down, shows who’s coming and adds it to your calendar. When it starts, the room fits 50 players, on the house.',
