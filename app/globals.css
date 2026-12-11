@@ -1865,3 +1865,69 @@ a.vb-row:hover { background: #fff; }
 }
 .booth-window .booth-screen { display: block; position: relative; overflow: hidden; }
 .booth.open .booth-window .booth-chalk { background: rgba(91,107,120,.9); }
+/* GitHub show-off, tidied: card left, steps right, code block reads as one block */
+.showoff-body { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 24px; align-items: center; }
+@media (max-width: 860px) { .showoff-body { grid-template-columns: 1fr; } }
+.showoff-card { width: 100%; }
+.showoff-steps { min-width: 0; gap: 10px; font-size: 14px; line-height: 1.45; }
+.showoff-steps ol { gap: 6px; }
+.snip { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px 12px; }
+.snip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.snip-head .lbl { font-size: 12px; }
+.snip code { font-size: 12px; line-height: 1.5; word-break: break-all; color: #e6f1f8; }
+
+/* Sailing, not sliding: the ship comes off the horizon on the left and heads down-right toward you (the way its bow points),
+   growing as it nears, rolling on the swell, with a churning wake behind and spray at the bow. */
+.parade-ship { bottom: auto; top: 0; animation-name: parade-course; }
+@keyframes parade-course {
+  from { left: 0; top: 58px; transform: translateX(-100%); }
+  to { left: 100%; top: 120px; transform: translateX(0); }
+}
+.parade-hull { animation: parade-near linear 1 forwards; transform-origin: 50% 100%; }
+@keyframes parade-near { from { transform: scale(.72); } to { transform: scale(1.15); } }
+.parade-ship:hover .parade-hull, .parade-ship:focus-visible .parade-hull { animation-play-state: paused; }
+.parade-rock { position: relative; display: block; transform-origin: 50% 85%; animation: parade-roll 3.2s ease-in-out infinite; }
+@keyframes parade-roll {
+  0%, 100% { transform: translateY(0) rotate(-1.6deg); }
+  25% { transform: translateY(-3px) rotate(0deg); }
+  50% { transform: translateY(1px) rotate(1.8deg); }
+  75% { transform: translateY(-2px) rotate(0deg); }
+}
+.parade-rock img { position: relative; z-index: 1; }
+/* the wake: three foam lines fanning back from the stern (upper left of the hull), dashes streaming away */
+.parade-wake { position: absolute; left: 22%; top: 46%; width: 0; height: 0; z-index: 0; pointer-events: none; }
+.parade-wake i { position: absolute; right: 0; top: 0; height: 3px; width: 170px; transform-origin: 100% 50%;
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.95) 0 10px, transparent 10px 18px);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 85%); mask: linear-gradient(90deg, transparent, #000 85%);
+  animation: parade-churn .55s linear infinite; image-rendering: pixelated; }
+.parade-wake i:nth-child(1) { transform: rotate(14deg); }
+.parade-wake i:nth-child(2) { transform: rotate(27deg); width: 120px; opacity: .7; height: 2px; }
+.parade-wake i:nth-child(3) { transform: rotate(40deg); width: 150px; }
+@keyframes parade-churn { from { background-position: 0 0; } to { background-position: -18px 0; } }
+/* bow spray: a few pixel droplets kicking up off the front */
+.parade-spray { position: absolute; right: 4%; bottom: 10%; width: 0; height: 0; z-index: 2; pointer-events: none; }
+.parade-spray i { position: absolute; width: 5px; height: 5px; background: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,.4); animation: parade-splash 1.1s ease-out infinite; }
+.parade-spray i:nth-child(2) { animation-delay: .28s; width: 4px; height: 4px; }
+.parade-spray i:nth-child(3) { animation-delay: .55s; }
+.parade-spray i:nth-child(4) { animation-delay: .8s; width: 3px; height: 3px; }
+@keyframes parade-splash {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translate(16px, -18px); opacity: 0; }
+}
+.parade-ship:hover .parade-wake i, .parade-ship:hover .parade-spray i { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .parade-ship { left: 50%; top: 80px; transform: translateX(-50%); }
+  .parade-hull, .parade-rock, .parade-wake i, .parade-spray i { animation: none; }
+}
+.parade-ship { top: auto; animation-name: parade-course2; }
+@keyframes parade-course2 {
+  from { left: 0; bottom: 44%; transform: translateX(-100%); }
+  to { left: 100%; bottom: 7%; transform: translateX(0); }
+}
+.parade-wake i { width: 120px; }
+.parade-wake i:nth-child(2) { width: 85px; }
+.parade-wake i:nth-child(3) { width: 105px; }
+@media (prefers-reduced-motion: reduce) { .parade-ship { bottom: 18%; } }
+.parade-spray { bottom: auto; top: 58%; right: 8%; }
+.parade-spray { display: none; }

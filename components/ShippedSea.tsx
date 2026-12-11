@@ -109,11 +109,15 @@ export function LaunchParade({ arts, who, title = 'Just launched' }: { arts: Sea
               <span className="lbl">{p.name}{a.version && a.version > 1 ? ` · v${a.version}` : ''} · launched {ago(a.created_at)}{a.players ? ` · ${a.players} ${a.players === 1 ? 'player' : 'players'}` : ''}</span>
               <span className="parade-play">▶ Play</span>
             </span>
-            <span className="parade-hull">
-              <Livery tug={tugs(a.builder_id)} small>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/art/fleet/${ship.file}.svg`} alt="" width={w} height={Math.round(w * 0.6)} />
-              </Livery>
+            <span className="parade-hull" style={{ animationDuration: `${CROSSING}s` }}>
+              <span className="parade-rock">
+                <span className="parade-wake" aria-hidden><i /><i /><i /></span>
+                <Livery tug={tugs(a.builder_id)} small>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/art/fleet/${ship.file}.svg`} alt="" width={w} height={Math.round(w * 0.6)} />
+                </Livery>
+                <span className="parade-spray" aria-hidden><i /><i /><i /><i /></span>
+              </span>
             </span>
           </Link>
         )}

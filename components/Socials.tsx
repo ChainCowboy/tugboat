@@ -27,9 +27,11 @@ function Snippet({ label, code }: { label: string; code: string }) {
   const { toast } = useUI();
   return (
     <div className="snip">
-      <span className="lbl">{label}</span>
+      <span className="snip-head">
+        <span className="lbl">{label}</span>
+        <button className="btn sm" onClick={async () => { try { await navigator.clipboard.writeText(code); toast('Copied. Paste it into your README.'); } catch { toast('Couldn’t copy'); } }}>Copy</button>
+      </span>
       <code>{code}</code>
-      <button className="btn sm" onClick={async () => { try { await navigator.clipboard.writeText(code); toast('Copied. Paste it into your README.'); } catch { toast('Couldn’t copy'); } }}>Copy</button>
     </div>
   );
 }
