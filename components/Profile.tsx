@@ -47,8 +47,8 @@ export const BADGES: Badge[] = [
 // a compass, a pier. Not yet earned: an empty pennant, outlined.
 // What each pennant means, and how far along you are.
 export const LORE: Record<string, { gear: string; story: string; goal: (s: Stats) => [number, number] }> = {
-  'first-light': { gear: 'A lighthouse', story: 'A lighthouse’s first lit night tells every ship the harbor is open. This is yours: your first Vessel launched.', goal: (s) => [s.published, 1] },
-  marquee: { gear: 'A nautical star', story: 'Sailors steered by the stars. One of your Vessels has three stars from the crew who watched it being built.', goal: (s) => [s.top_artifact_stars, 3] },
+  'first-light': { gear: 'A lighthouse', story: 'A lighthouse’s first lit night tells every ship the harbor is open. This is yours: your first release launched.', goal: (s) => [s.published, 1] },
+  marquee: { gear: 'A nautical star', story: 'Sailors steered by the stars. One of your releases has three stars from the crew who watched it being built.', goal: (s) => [s.top_artifact_stars, 3] },
   headliner: { gear: 'A crowned anchor', story: 'A crown on the anchor marks the flagship. Twenty-five stars across everything you’ve launched.', goal: (s) => [s.stars_received, 25] },
   wingman: { gear: 'A message in a bottle', story: 'A message in a bottle that someone actually read: whoever was on the line used your suggestion as their prompt.', goal: (s) => [s.assists_given, 1] },
   playmaker: { gear: 'The ship’s wheel', story: 'Ten of your suggestions have steered the ship. You’re practically at the wheel already.', goal: (s) => [s.assists_given, 10] },
@@ -56,9 +56,9 @@ export const LORE: Record<string, { gear: string; story: string; goal: (s: Stats
   'hot-streak': { gear: 'A lantern', story: 'A lantern kept burning five nights running: you launched something five days in a row.', goal: (s) => [s.longest_streak, 5] },
   'fast-hands': { gear: 'A knot', story: 'Speed at sea is measured in knots. Yours: 90 words a minute or more, measured from your keystrokes.', goal: (s) => [s.wpm_measured ? s.wpm ?? 0 : 0, 90] },
   regular: { gear: 'A compass', story: 'A compass you know by heart: ten legs on the line.', goal: (s) => [s.sessions, 10] },
-  inspector: { gear: 'A spyglass', story: 'Before a ship leaves port, someone looks her over. You signed off on a launch: your name sails with that Vessel for good.', goal: (s) => [s.inspections ?? 0, 1] },
+  inspector: { gear: 'A spyglass', story: 'Before a ship leaves port, someone looks her over. You signed off on a launch: your name sails with that release for good.', goal: (s) => [s.inspections ?? 0, 1] },
   'harbor-pilot': { gear: 'The pilot’s flag', story: 'A harbor pilot brings ships safely out to sea. Ten launches have gone out with your sign-off.', goal: (s) => [s.inspections ?? 0, 10] },
-  'admirals-eye': { gear: 'The admiral’s eye', story: 'You inspected and launched a Vessel for a big-name Captain, one with 25 or more stars to their name.', goal: (s) => [s.top_captain_stars ?? 0, 25] },
+  'admirals-eye': { gear: 'The admiral’s eye', story: 'You inspected and shipped a release for a big-name Captain, one with 25 or more stars to their name.', goal: (s) => [s.top_captain_stars ?? 0, 25] },
   founder: { gear: 'A pier', story: 'Every harbor starts with one pier. You started a Harbor of your own.', goal: (s) => [s.swarms_founded, 1] },
 };
 
@@ -276,8 +276,8 @@ export default function Profile({ handle }: { handle: string }) {
         </div>
         {tab === 'published' && isMe && pubs.length > 1 && (
           <div className="arrange-bar">
-            {arranging ? <><span className="note">Pin Vessels to the front in your order, or hide them from your profile. Hidden ones still count.</span><button className="btn sm pri" onClick={() => setArranging(false)} data-key="r">Done <kbd>R</kbd></button></>
-              : <button className="btn sm" onClick={() => setArranging(true)} data-key="r">Arrange my Vessels <kbd>R</kbd></button>}
+            {arranging ? <><span className="note">Pin releases to the front in your order, or hide them from your profile. Hidden ones still count.</span><button className="btn sm pri" onClick={() => setArranging(false)} data-key="r">Done <kbd>R</kbd></button></>
+              : <button className="btn sm" onClick={() => setArranging(true)} data-key="r">Arrange my releases <kbd>R</kbd></button>}
           </div>
         )}
         {tab === 'published' ? (
@@ -394,7 +394,7 @@ function FollowList({ userId, name, which }: { userId: string; name: string; whi
   );
 }
 
-/** Arriving from a ship on the sea (?vessel=…#vessels): scroll to that Vessel's card and ring it for a moment. */
+/** Arriving from a ship on the sea (?vessel=…#vessels): scroll to that release's card and ring it for a moment. */
 function VesselHighlight({ ready }: { ready: number }) {
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('vessel');
@@ -456,7 +456,7 @@ function InspectorLog({ log, name, isMe }: { log: Inspection[]; name: string; is
 }
 
 type Arranged = PublishedRow & { profile_rank?: number | null; profile_hidden?: boolean };
-/** Pinned Vessels first, in the builder's order, then the rest newest first; hidden ones left out (except for their builder, dimmed). */
+/** Pinned releases first, in the builder's order, then the rest newest first; hidden ones left out (except for their builder, dimmed). */
 function shownPubs(pubs: Arranged[], isMe: boolean) {
   const pinned = pubs.filter((p) => p.profile_rank != null && !p.profile_hidden).sort((a, b) => a.profile_rank! - b.profile_rank!);
   const rest = pubs.filter((p) => p.profile_rank == null && !p.profile_hidden);

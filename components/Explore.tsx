@@ -294,13 +294,13 @@ export default function Explore() {
 
       <section className="band">
         <div className="band-row">
-          <h2 className="band-h" data-flag="vessels">Launched Vessels</h2>
+          <h2 className="band-h" data-flag="vessels">Releases</h2>
           <div className="stabs" role="tablist">
             <button role="tab" aria-selected={sort === 'popular'} onClick={() => setSort('popular')}>Popular <kbd>P</kbd></button>
             <button role="tab" aria-selected={sort === 'recent'} onClick={() => setSort('recent')}>Recent <kbd>R</kbd></button>
           </div>
         </div>
-        {arts && arts.length === 0 && <p className="note">Nothing launched yet. Launch one from the Vessels tab of any Voyage.</p>}
+        {arts && arts.length === 0 && <p className="note">Nothing launched yet. Launch one from the Shipyard tab of any Voyage.</p>}
         <div className="art-grid">
           {shown.map((a) => <ArtifactCard key={a.id} a={a} who={people(a.builder_id)} />)}
         </div>

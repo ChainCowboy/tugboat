@@ -9,7 +9,7 @@ import { isGame, isTugboatReady } from './SeaTrial';
 
 /**
  * Publish an artifact: a frozen copy of a file Claude wrote, or a link to a shared Claude artifact.
- * Launched Vessels are what Captains are ranked by, and they show on your profile.
+ * Releases are what Captains are ranked by, and they show on your profile.
  */
 export function PublishForm({ file, sessionId, defaultPrivate, onLaunched, crewSize, onInvite }: { file?: Artifact; sessionId?: string | null; defaultPrivate?: boolean; onLaunched?: (id: string) => void; crewSize?: number; onInvite?: () => void }) {
   const me = useMe();

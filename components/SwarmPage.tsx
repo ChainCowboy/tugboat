@@ -159,7 +159,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
         </ol>
       )}
 
-      <ShippedSea arts={older} who={people} title={`Sailed out of ${sw.name}`} blurb="Every Vessel this Harbor launched. Click a ship to see its builder’s Vessels." />
+      <ShippedSea arts={older} who={people} title={`Sailed out of ${sw.name}`} blurb="Everything this Harbor released. Click a ship to see its builder’s releases." />
 
       <section className="boards">
         <div className="board">

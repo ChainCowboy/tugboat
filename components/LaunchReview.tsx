@@ -1,7 +1,7 @@
 'use client';
 /**
  * A launch waiting for sign-off. Its builder shares this page; two other people with accounts open it, look the
- * Vessel over (rendered right here) and sign off. The second sign-off launches it, and this page then goes to it.
+ * release over (rendered right here) and sign off. The second sign-off launches it, and this page then goes to it.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -23,20 +23,20 @@ export function SignoffStatus({ id, title, signed, close }: { id: string; title:
   const { toast } = useUI();
   const people = usePeople(signed);
   const url = launchUrl(id);
-  const text = `Can you sign off on my Vessel “${title}” on Tugboat? Two sign-offs and it launches.`;
+  const text = `Can you sign off on my release “${title}” on Tugboat? Two sign-offs and it’s released.`;
   const copy = async () => { try { await navigator.clipboard.writeText(url); toast('Sign-off link copied'); } catch { toast('Copy the link above'); } };
   return (
     <div className="signoff-card">
       <span className="lbl">Ready for sign-off</span>
       <h3>Two crewmates launch it</h3>
-      <p className="note" style={{ margin: 0 }}>A Vessel launches once two other people have looked it over and signed off. Ask your followers or anyone on Tugboat: they get it in their Crow’s Nest and can sign straight away.</p>
+      <p className="note" style={{ margin: 0 }}>A release goes out once two other people have looked it over and signed off. Ask your followers or anyone on Tugboat: they get it in their Crow’s Nest and can sign straight away.</p>
       <SignoffMeter signed={signed} who={people} />
       <AskPeople id={id} />
       <span className="lbl">Or send the link yourself</span>
       <div className="invite-link"><input className="field" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Sign-off link" />
         <button className="btn pri" onClick={copy} data-key="Enter" autoFocus>Copy link <kbd>⏎</kbd></button></div>
       <div className="invite-ways">
-        <a className="btn" href={`mailto:?subject=${encodeURIComponent('Sign off on my Vessel?')}&body=${encodeURIComponent(`${text}\n\n${url}`)}`} data-key="m">✉️ Email <kbd>M</kbd></a>
+        <a className="btn" href={`mailto:?subject=${encodeURIComponent('Sign off on my release?')}&body=${encodeURIComponent(`${text}\n\n${url}`)}`} data-key="m">✉️ Email <kbd>M</kbd></a>
         <button className="btn" onClick={() => (navigator.share ? navigator.share({ title: 'Tugboat', text, url }).catch(() => {}) : (window.location.href = `sms:?&body=${encodeURIComponent(`${text} ${url}`)}`))} data-key="t">💬 Text or share <kbd>T</kbd></button>
         <Link className="btn" href={`/launch/${id}`} data-key="o">Open it <kbd>O</kbd></Link>
       </div>

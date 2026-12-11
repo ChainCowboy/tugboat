@@ -1,8 +1,8 @@
 'use client';
 /**
  * The Voyage Map: a sea chart of how a Voyage was built. Every waypoint is a real prompt, the route takes the colour
- * of whoever was on the line, rough water marks where a Spotter flagged something, Vessels sit where they were built,
- * forks branch off as dotted routes, and the X is the latest launch. Below: the crew, the log and the Vessels.
+ * of whoever was on the line, rough water marks where a Spotter flagged something, releases sit where they were built,
+ * forks branch off as dotted routes, and the X is the latest launch. Below: the crew, the log and the releases.
  * Drafted automatically; the Captain can leave prompts off and presses Publish before anyone outside sees it.
  */
 import Link from 'next/link';
@@ -221,7 +221,7 @@ export default function VoyageMap({ id }: { id: string }) {
           {chart!.pts.filter((p) => flagged.has(p.id)).map((p) => (
             <g key={'f' + p.id}><path d={`M${p.x - 30} ${p.y + 24} q7.5 -8 15 0 t15 0 t15 0 t15 0`} fill="none" stroke="var(--buoy)" strokeWidth="2.5" /><path d={`M${p.x - 22} ${p.y + 31} q7.5 -6 15 0 t15 0 t15 0`} fill="none" stroke="var(--buoy)" strokeWidth="1.8" opacity=".6" /></g>
           ))}
-          {/* Vessels, moored beside the waypoint where they were built: click to open */}
+          {/* releases, moored beside the waypoint where they were built: click to open */}
           {chart!.ships.map((sh) => (
             <g key={sh.id} className="vmap-ship" role="button" tabIndex={0} onClick={() => openVessel(sh.id)} onKeyDown={(e) => { if (e.key === 'Enter') openVessel(sh.id); }}
               aria-label={`Open ${sh.name}`}>
@@ -307,7 +307,7 @@ export default function VoyageMap({ id }: { id: string }) {
             <div><dt>Legs</dt><dd>{doc.voyages.length}</dd></div>
             <div><dt>Prompts</dt><dd>{prompts.length}</dd></div>
             <div><dt>Lines written</dt><dd>{lines.toLocaleString()}</dd></div>
-            <div><dt>Vessels launched</dt><dd>{doc.launched.length}</dd></div>
+            <div><dt>Releases</dt><dd>{doc.launched.length}</dd></div>
             <div><dt>Suggestions used</dt><dd>{doc.assists.length}<small> of {doc.suggestions}</small></dd></div>
             <div><dt>Forks</dt><dd>{doc.forks.length}</dd></div>
             <div><dt>Stars</dt><dd>★ {stars}</dd></div>
@@ -337,8 +337,8 @@ export default function VoyageMap({ id }: { id: string }) {
       </div>
 
       <section className="band" style={{ padding: 0 }}>
-        <h2 className="band-h" data-flag="vessels">Vessels built on this Voyage</h2>
-        {doc.launched.length === 0 && doc.artifacts.length === 0 && <p className="note">No Vessels yet.</p>}
+        <h2 className="band-h" data-flag="vessels">Built on this Voyage</h2>
+        {doc.launched.length === 0 && doc.artifacts.length === 0 && <p className="note">Nothing built yet.</p>}
         <div className="vmap-fleet">
           {doc.launched.map((l) => (
             <a key={l.id} className="vmap-vessel launched" href={`/a/${l.id}`} onClick={(e) => { e.preventDefault(); openVessel(l.id); }}>
@@ -574,7 +574,7 @@ function Rose({ x, y }: { x: number; y: number }) {
     </g>
   );
 }
-/** A Vessel opened from the map: the page itself, rendered, or its words or code. */
+/** A release opened from the map: the page itself, rendered, or its words or code. */
 function VesselView({ buildId, id, close }: { buildId: string; id: string; close: () => void }) {
   const [v, setV] = useState<{ title: string; path: string | null; language: string | null; content: string | null; link: string | null } | null | undefined>(undefined);
   useEffect(() => { sb().rpc('voyage_vessel', { p_build: buildId, p_id: id }).then(({ data, error }) => setV(error ? null : (data as never))); }, [buildId, id]);
@@ -589,14 +589,14 @@ function VesselView({ buildId, id, close }: { buildId: string; id: string; close
         <img src={`/art/fleet/${ship.file}.svg`} alt="" width={72} height={43} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <span className="lbl">{v === undefined ? 'Bringing it alongside…' : v ? `${ship.name}${lines && !v.link ? ` · ${lines.toLocaleString()} lines` : ''}` : ''}</span>
-          <h3>{v === null ? 'This Vessel isn’t open to you' : name}</h3>
+          <h3>{v === null ? 'This release isn’t open to you' : name}</h3>
         </div>
         {v?.link && <a className="btn pri" href={v.link} target="_blank" rel="noreferrer" data-key="o">Open on claude.ai ↗ <kbd>O</kbd></a>}
         <button className="btn" onClick={close}>Close <kbd>Esc</kbd></button>
       </header>
       <div className="vessel-body">
         {v === undefined ? <p className="note">…</p>
-          : v === null ? <p className="note">Either the map isn’t published yet, or this Vessel came after it was.</p>
+          : v === null ? <p className="note">Either the map isn’t published yet, or this release came after it was.</p>
           : kind === 'html' ? <iframe title={`${name}, rendered`} sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock" srcDoc={v.content ?? ''} />
           : kind === 'md' ? <div className="vessel-md rich"><RichText text={v.content ?? ''} /></div>
           : kind === 'link' ? <div className="vessel-link"><p>Made in the Claude app. Its contents live on claude.ai, so it opens there. If it isn’t shared yet, only its maker can open it.</p></div>

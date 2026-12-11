@@ -1667,3 +1667,17 @@ a.vb-row:hover { background: #fff; }
 .rel-badge { font: 400 10px/1 var(--pixel); letter-spacing: .05em; background: var(--sun); color: var(--ink-strong); border-radius: 4px; padding: 4px 6px 3px; }
 .rel-newer { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: #fff7dc; border: 1px solid var(--brass); }
 .prof-sub { display: block; margin: 6px 0 8px; }
+.booth-acts { margin-top: auto; display: flex; gap: 8px; }
+.booth-acts .booth-ticket { flex: 1; margin-top: 0; }
+.booth-fork { flex: 0 0 auto; padding: 8px 10px; border-radius: 6px; border: 2px solid #8d5d2f; background: #fffaf0; color: var(--ink-strong);
+  font: 400 12px/1 var(--pixel); letter-spacing: .05em; cursor: pointer; transition: transform .12s ease, background .12s; }
+.booth-fork:hover, .booth-fork:focus-visible { background: #fff1d1; transform: rotate(2deg) scale(1.04); }
+.booth-forks { color: var(--gold); }
+.gh-fork { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.35); }
+.gh-fork:hover { background: rgba(255,255,255,.2); }
+.booth.open { --awn: #b9c7d2; text-decoration: none; color: inherit; background: rgba(255,250,240,.55); box-shadow: 0 4px 0 rgba(141,93,47,.5); outline: 2px dashed rgba(141,93,47,.6); outline-offset: -6px; }
+.booth.open .booth-sign { background: #5b6b78; color: #fff; }
+.booth.open .booth-screen { background: #16324a; }
+.booth.open .booth-idle { color: rgba(255,255,255,.35); }
+.booth.open .booth-ticket { background: #fffaf0; border-style: dashed; }
+.booth.open:hover .booth-ticket { background: var(--sun); }

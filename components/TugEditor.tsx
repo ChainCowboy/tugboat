@@ -71,7 +71,7 @@ export default function TugEditor() {
         <div>
           <span className="flourish">The dry dock</span>
           <h1 style={{ margin: 0 }}>Deck out your tug</h1>
-          <p className="mute" style={{ margin: '4px 0 0' }}>Your tug is you on Tugboat: it’s what attaches to a Voyage, waits at your Harbor’s pier and pulls the route on Voyage Maps. Your flag and stripe fly on every Vessel you launch.</p>
+          <p className="mute" style={{ margin: '4px 0 0' }}>Your tug is you on Tugboat: it’s what attaches to a Voyage, waits at your Harbor’s pier and pulls the route on Voyage Maps. Your flag and stripe fly on every release you launch.</p>
         </div>
         <div className="row" style={{ gap: 8 }}>
           {me?.handle && <Link className="btn" href={`/u/${me.handle}`} data-key="b">Back <kbd>B</kbd></Link>}

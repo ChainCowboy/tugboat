@@ -56,7 +56,7 @@ export function NudgeInbox() {
       .subscribe();
     return () => { db.removeChannel(ch); };
   }, [me]);
-  // Someone asks you to inspect their Vessel: pop it up too.
+  // Someone asks you to inspect their release: pop it up too.
   useEffect(() => {
     if (!me || !configured) return;
     const db = sb();
@@ -68,7 +68,7 @@ export function NudgeInbox() {
           db.from('launch_requests').select('title').eq('id', a.request_id).maybeSingle(),
         ]);
         sound.aboard();
-        const n = { id: 'ask-' + a.request_id, build_id: '', from_user: a.asked_by, to_user: me.id, text: `Inspect “${r?.title ?? 'a Vessel'}” and sign off?`, created_at: new Date().toISOString(), from: f?.display_name ?? 'Someone', voyage: 'asks you to inspect', href: `/launch/${a.request_id}` };
+        const n = { id: 'ask-' + a.request_id, build_id: '', from_user: a.asked_by, to_user: me.id, text: `Inspect “${r?.title ?? 'a release'}” and sign off?`, created_at: new Date().toISOString(), from: f?.display_name ?? 'Someone', voyage: 'asks you to inspect', href: `/launch/${a.request_id}` };
         setShown((l) => [...l, n]);
         setTimeout(() => setShown((l) => l.filter((x) => x.id !== n.id)), 15_000);
       })

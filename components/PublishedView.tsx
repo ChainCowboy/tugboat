@@ -6,6 +6,7 @@ import { sb, configured } from '@/lib/supabase';
 import { sound } from './sound';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
 import { Credits, Leaderboard, PlayModal, isMultiplayer } from './SeaTrial';
+import { useForkGame } from './ForkGame';
 
 type Pub = {
   id: string; builder_id: string; session_id: string | null; title: string; description: string | null; kind: 'file' | 'link';
@@ -16,6 +17,7 @@ type Pub = {
 export default function PublishedView({ id }: { id: string }) {
   const me = useMe();
   const { toast, modal } = useUI();
+  const fork = useForkGame();
   const [p, setP] = useState<Pub | null | undefined>(undefined);
   const [stars, setStars] = useState<string[]>([]);
   const [canStar, setCanStar] = useState(false);
@@ -105,7 +107,10 @@ export default function PublishedView({ id }: { id: string }) {
           <div className="gh-cab">
             <span className="cab-marquee"><span className="cab-badge">{rel?.game ? `Release v${rel.version}` : 'Launched'}</span>{isMultiplayer(p.content ?? '') && <span className="cab-badge mp">Multiplayer</span>}</span>
             <span className="gh-title">{p.title}</span>
-            <button className="btn play big" onClick={play}>▶ Play <kbd>Y</kbd></button>
+            <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <button className="btn play big" onClick={play}>▶ Play <kbd>Y</kbd></button>
+              {rel?.game && <button className="btn big gh-fork" onClick={() => fork('p', p.id, p.title)}>⑂ Fork</button>}
+            </span>
             <button className="btn sm ghost gh-invite" onClick={async () => { const url = `${location.origin}/play/p/${p.id}`; try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to friends and play together.'); } catch { toast(url); } }}>Invite friends to play</button>
           </div>
           <div className="gh-board"><Leaderboard publishedId={p.id} /></div>

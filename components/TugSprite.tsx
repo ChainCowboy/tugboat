@@ -69,7 +69,7 @@ export function TugSprite({ tug, width = 120, title, bob }: { tug: unknown; widt
   );
 }
 
-/** Just the flag, for flying on Vessels (livery). */
+/** Just the flag, for flying on releases (livery). */
 export function TugFlag({ tug, size = 18 }: { tug: unknown; size?: number }) {
   const t = tugOf(tug);
   return (
@@ -111,7 +111,7 @@ export function useTugs(ids: (string | null | undefined)[]) {
 }
 export function forgetTug(id: string) { cache.delete(id); }
 
-/** A Vessel wearing its builder's livery: their own flag flying above it. */
+/** A release wearing its builder's livery: their own flag flying above it. */
 export function Livery({ tug, children, small }: { tug: unknown; children: React.ReactNode; small?: boolean }) {
   const t = tugOf(tug);
   return (

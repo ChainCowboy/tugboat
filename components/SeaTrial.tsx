@@ -512,7 +512,7 @@ const ROLES: Record<string, { label: string; blurb: string }> = {
   inspector: { label: 'Inspected', blurb: 'signed off the launch' },
 };
 
-/** The credits roll: everyone who shaped a launched Vessel. */
+/** The credits roll: everyone who shaped a launched release. */
 export function Credits({ publishedId }: { publishedId: string }) {
   const [rows, setRows] = useState<{ user_id: string; role: string; n: number }[] | null>(null);
   const people = usePeople(rows?.map((r) => r.user_id) ?? []);

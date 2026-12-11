@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import { withSdk } from './SeaTrial';
+import { useForkGame } from './ForkGame';
 import { Avatar, ago, usePeople, useTick } from './ui';
 
 export type ArcadeGame = {
@@ -62,6 +63,9 @@ function MiniScreen({ g }: { g: ArcadeGame }) {
 
 function Booth({ g, who }: { g: ArcadeGame; who: ReturnType<typeof usePeople> }) {
   const maker = who(g.builder_id);
+  const fork = useForkGame();
+  const [forks, setForks] = useState(0);
+  useEffect(() => { if (configured) sb().rpc('game_forks', { p_kind: g.kind, p_id: g.id }).then(({ data }) => setForks(Number(data ?? 0))); }, [g.kind, g.id]);
   const champ = g.best_user ? who(g.best_user) : null;
   const best = fmt(g.best, g.lower_is_better);
   const href = `/play/${g.kind}/${g.id}`;
@@ -75,8 +79,11 @@ function Booth({ g, who }: { g: ArcadeGame; who: ReturnType<typeof usePeople> })
           : best ? <>HI {best}{champ ? ` · ${champ.name.split(' ')[0]}` : ''}</>
           : 'Be the first on the board'}
       </span>
-      <span className="booth-by" title={`${maker.name} · ${g.kind === 'p' ? 'launched' : 'still being built'} · ${ago(g.updated_at)}`}><Avatar p={maker} size={18} /> {maker.name.split(' ')[0]} · {g.kind === 'p' ? 'launched' : g.edits > 1 ? `v${g.edits}` : 'new'} · {ago(g.updated_at)}{g.multiplayer ? ' · 👥' : ''}</span>
-      <Link href={href} className="booth-ticket">▶ Play</Link>
+      <span className="booth-by" title={`${maker.name} · ${g.kind === 'p' ? 'released' : 'still being built'} · ${ago(g.updated_at)}`}><Avatar p={maker} size={18} /> {maker.name.split(' ')[0]} · {g.kind === 'p' ? (g.edits > 1 ? `release v${g.edits}` : 'released') : g.edits > 1 ? `v${g.edits}` : 'new'} · {ago(g.updated_at)}{g.multiplayer ? ' · 👥' : ''}</span>
+      <span className="booth-acts">
+        <Link href={href} className="booth-ticket">▶ Play</Link>
+        <button className="booth-fork" onClick={() => fork(g.kind, g.id, nice(g.title))} title="Make your own version of this game">⑂ Fork{forks ? <span className="booth-forks"> {forks}</span> : null}</button>
+      </span>
     </div>
   );
 }
@@ -109,6 +116,16 @@ export default function Arcade({ games }: { games: ArcadeGame[] | null }) {
         <span className="pier-lights" aria-hidden />
         <div className="booths" ref={row} onScroll={measure}>
           {games.map((g) => <Booth key={`${g.kind}${g.id}`} g={g} who={who} />)}
+          {Array.from({ length: Math.max(0, 4 - games.length) }, (_, i) => (
+            <Link key={`open${i}`} href="/build" className="booth open">
+              <span className="booth-awning" aria-hidden />
+              <span className="booth-sign">Your game here</span>
+              <span className="booth-screen"><span className="booth-idle">?</span></span>
+              <span className="booth-chalk">Booth for rent</span>
+              <span className="booth-by">Pick a starter, or your own idea</span>
+              <span className="booth-acts"><span className="booth-ticket">+ Build a game</span></span>
+            </Link>
+          ))}
         </div>
         {edge.left && <button className="pier-arrow l" onClick={() => slide(-1)} aria-label="Earlier games">◀</button>}
         {edge.right && <button className="pier-arrow r" onClick={() => slide(1)} aria-label="More games">▶</button>}

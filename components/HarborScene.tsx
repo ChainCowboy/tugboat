@@ -6,7 +6,7 @@
  *   the shipyard  each Voyage (the 10 most recent) is a slipway on the shore: a ramp, scaffolding and a crane that
  *                 grow as the Voyage does, lanterns lit while someone is working it. Whoever is on deck is tied up
  *                 at the slipway of their Voyage (face and tug); on deck but between Voyages, at the town pier.
- *   the bay       Vessels launched in the last 24 hours, flying their builder's flag. After a day they sail on to
+ *   the bay       releases launched in the last 24 hours, flying their builder's flag. After a day they sail on to
  *                 "Sailed out of …" further down the page.
  * The picture is pixels (an SVG of square cells); faces, tugs, signs and ships are links laid over it. No frame:
  * its edges fade into the page.
