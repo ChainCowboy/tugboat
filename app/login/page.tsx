@@ -24,7 +24,7 @@ export default function Login() {
   const go = async () => {
     setBusy(true);
     rememberNext();
-    await sb().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback` } });
+    await sb().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback`, queryParams: { prompt: 'select_account' } } });
   };
   // Any email: a one-time sign-in link (no password). Open it in this same browser.
   const sendLink = async () => {
