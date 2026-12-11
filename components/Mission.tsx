@@ -37,7 +37,7 @@ export default function Mission({ build, todos, captain, canEdit }: { build: Bui
       <div className="mission-main">
         <span className="kicker">⚑ Mission</span>
         {build.mission ? <p className="mission-text">{build.mission}</p>
-          : <p className="mission-text empty">{canEdit ? 'No mission yet. What is this Voyage setting out to accomplish?' : 'The crew hasn’t set a mission yet.'}</p>}
+          : <p className="mission-text unset">{canEdit ? 'No mission yet. What is this Voyage setting out to accomplish?' : 'The crew hasn’t set a mission yet.'}</p>}
         <div className="mission-meta">
           <span className="mission-course" title={course.blurb}>{course.icon} {course.label}</span>
           {eta && <span className={`mission-eta ${eta.late ? 'late' : eta.soon ? 'soon' : ''}`}>⏱ {eta.text}</span>}

@@ -215,14 +215,6 @@ export default function Explore() {
         />
       ) : arts && <ShippedSea arts={arts} who={people} />}
       <Arcade games={games} />
-      {launches && launches.some((l) => !l.game) && (
-        <section className="band also-launched">
-          <span className="lbl">Also launched</span>
-          <div className="also-row">
-            {launches.filter((l) => !l.game).slice(0, 12).map((l) => <Link key={l.id} href={`/a/${l.id}`} className="also-chip">{l.title} <span className="lbl">· {people(l.builder_id).name.split(' ')[0]}</span></Link>)}
-          </div>
-        </section>
-      )}
 
       {games && games.length < 6 && <StarterGames title="Build your first game" />}
 
