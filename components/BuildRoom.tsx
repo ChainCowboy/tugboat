@@ -25,7 +25,7 @@ import { ago, Avatar, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRa
 type Person = { name: string; handle: string | null; avatar: string | null };
 
 /** One crew member on deck: what they're typing, or what Claude is doing for them. */
-function Lane({ s, who, tone, mine, prompts }: { s: Session; who: Person; tone: number; mine: boolean; prompts: Prompt[] }) {
+function Lane({ s, who, tone, mine, prompts, tug }: { s: Session; who: Person; tone: number; mine: boolean; prompts: Prompt[]; tug: unknown }) {
   const { draft, activity } = useTyping(s.id);
   const cur = prompts.find((p) => p.session_id === s.id && p.status === 'working');
   const typed = useRef(0);
@@ -50,6 +50,8 @@ function Lane({ s, who, tone, mine, prompts }: { s: Session; who: Person; tone: 
             : <span className="mute">—</span>}
         </div>
       </div>
+      {/* their tug, beside what they're typing: it chugs while Claude works on the prompt */}
+      <span className="lane-tug" title={mine ? 'Your tug' : `${who.name}’s tug`}><span className="lane-wake" aria-hidden /><TugSprite tug={tug} width={92} /></span>
     </div>
   );
 }
@@ -705,7 +707,7 @@ export default function BuildRoom({ id }: { id: string }) {
 
           {tab === 'feed' && live.length > 0 && (
             <div className="lanes">
-              {live.map((s) => <Lane key={s.id} s={s} who={people(s.builder_id)} tone={tones(s.builder_id)} mine={s.builder_id === me?.id} prompts={prompts} />)}
+              {live.map((s) => <Lane key={s.id} s={s} who={people(s.builder_id)} tone={tones(s.builder_id)} mine={s.builder_id === me?.id} prompts={prompts} tug={tugs(s.builder_id)} />)}
             </div>
           )}
         </div>

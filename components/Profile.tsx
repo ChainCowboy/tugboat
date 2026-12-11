@@ -235,7 +235,7 @@ export default function Profile({ handle }: { handle: string }) {
         {prof.bio && <p className="prof-bio">{prof.bio}</p>}
         {rate && rate.prompts > 0 && <Rate value={rate.avg} label="on the line" />}
         <div className="lbl">
-          <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="followers" />)} data-key="r"><b className="mono">{stats?.followers ?? 0}</b> followers <kbd>R</kbd></button>
+          <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="followers" />)} data-key="o"><b className="mono">{stats?.followers ?? 0}</b> followers <kbd>O</kbd></button>
           {' · '}
           <button className="linkbtn" onClick={() => modal(<FollowList userId={prof.id} name={prof.display_name} which="following" />)} data-key="g"><b className="mono">{stats?.following ?? 0}</b> following <kbd>G</kbd></button>
         </div>

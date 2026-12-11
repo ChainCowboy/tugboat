@@ -1230,3 +1230,15 @@ button.medal:hover, button.medal:focus-visible { background: var(--s2); outline:
 .prof-tug { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 10px 0 4px; padding: 12px 0 0; background: linear-gradient(transparent 58%, #8cc8ea 58%, #5aa9d6); border-radius: 12px; }
 .prof-tug .btn { margin-bottom: 10px; }
 .hhand-tug { position: absolute; top: calc(100% + 18px); left: 50%; transform: translateX(-50%); pointer-events: none; }
+
+/* Your tug beside the typing lane */
+.lane { position: relative; }
+.lane-txt { flex: 1; min-width: 0; }
+.lane-tug { position: relative; flex: none; align-self: flex-end; margin: -6px -4px -8px 6px; }
+.lane-tug .tug-sprite { animation: moored 2.8s steps(2) infinite; }
+.lane.working .lane-tug .tug-sprite, .lane.typing .lane-tug .tug-sprite { animation: chug .5s steps(2) infinite; }
+@keyframes chug { 50% { transform: translate(2px, 1px); } }
+.lane-wake { position: absolute; right: 88%; bottom: 8px; width: 0; height: 3px; background: repeating-linear-gradient(90deg, #86c9ea 0 6px, transparent 6px 11px); opacity: 0; transition: width .4s, opacity .4s; }
+.lane.working .lane-wake { width: 120px; opacity: .9; animation: wakeflow .6s linear infinite; }
+@keyframes wakeflow { to { background-position: 11px 0; } }
+@media (prefers-reduced-motion: reduce) { .lane-tug .tug-sprite, .lane-wake { animation: none !important; } }
