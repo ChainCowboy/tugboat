@@ -55,13 +55,13 @@ export const LOG: LogEntry[] = [
   },
   {
     id: '2026-12-11-whats-new', date: '2026-12-11', tag: 'look',
-    title: 'This page',
-    blurb: 'A ship’s log of everything that changes on Tugboat. Press N from the front page to check in; the button tells you when there’s something you haven’t seen.',
+    title: 'This page, and your say in it',
+    blurb: 'A ship’s log of everything that changes on Tugboat. React to any change and leave a comment: it goes straight to the people building Tugboat. Press N from the front page to check in.',
   },
   {
     id: '2026-12-11-parade', date: '2026-12-11', tag: 'games', big: true,
     title: 'The launch parade',
-    blurb: 'Just launched now sails the last 24 hours of launches past you, one ship at a time. Each comes in off the horizon and leaves a real wake of foam on the water behind it. Point at a ship to hold it; click to play.',
+    blurb: 'Just launched now sails the last 24 hours of launches past you, one ship at a time. Each one sails straight across, bobbing on the swell with its hull in the water, and leaves a wake of foam behind it. The more people have played, the bigger the ship: dinghy, sailboat, tug, ferry, cargo ship. Point at a ship to hold it; click to play.',
     bullets: ['A 24-hour line under the sea marks every launch; click a mark to send that ship out next', 'The more people play a game, the bigger its ship'],
     try: { label: 'Watch the parade', href: '/#launches' },
   },

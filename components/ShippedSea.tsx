@@ -58,6 +58,10 @@ export default function ShippedSea({ arts, who, title = 'Just shipped', blurb }:
 }
 
 const DAY = 24 * 3600_000;
+/** Side-view ships (all facing right) for the parade, picked by how many have played: [file, art width, art height]. */
+const SIDE: [number, string, number, number][] = [[0, 'dinghy', 18, 10], [3, 'sailboat', 26, 30], [6, 'tug', 32, 24], [13, 'ferry', 46, 24], [31, 'cargo', 76, 28]];
+const sideFor = (players: number) => [...SIDE].reverse().find(([min]) => players >= min)!;
+const PX = 4;
 const CROSSING = 16; // seconds for one ship to sail across
 
 /**
@@ -102,27 +106,32 @@ export function LaunchParade({ arts, who, title = 'Just launched' }: { arts: Sea
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       if (!held.current) t += dt / CROSSING;
       const w = W(), h = H(), k = Math.min(1, t);
-      const scale = 0.8 + 0.3 * k;
-      const sw = el.offsetWidth * scale, sh = el.offsetHeight * scale;
-      const x = -sw + (w + sw * 1.2) * k;                    // left edge of the hull, off-screen to off-screen
-      const water = h * 0.47 + h * 0.3 * k;                   // where the hull sits: near the horizon, then nearer
-      const heave = Math.sin(now / 900) * 1.2, pitch = Math.sin(now / 1300) * 0.7;
-      el.style.transform = `translate(${x}px, ${water - sh + heave}px) scale(${scale}) rotate(${pitch}deg)`;
-      // wake: stern at the upper-left of the hull, bow at the lower right (the sprites point down-right)
-      const sternX = x + sw * 0.3, sternY = water - sh * 0.22, bowX = x + sw * 0.82, bowY = water - sh * 0.08;
+      // A straight course along one lane of water, bow to the right; the hull rides the swell (heave) and the bow
+      // lifts and dips (pitch). The last few rows of the hull sit below the waterline.
+      const sw = el.offsetWidth, sh = el.offsetHeight;
+      const x = -sw - 20 + (w + sw + 40) * k;
+      const water = h * 0.66;                                  // the waterline of the lane
+      const heave = Math.sin(now / 520) * 2.2 + Math.sin(now / 1370) * 1.2;
+      const pitch = Math.sin(now / 760 + 0.8) * 1.6;
+      const sink = Math.round(sh * 0.12);
+      el.style.transform = `translate(${x}px, ${water - sh + sink + heave}px) rotate(${pitch}deg)`;
+      // wake from the stern (left end, at the waterline), spray off the bow (right end)
+      const sternX = x + sw * 0.06, sternY = water + heave * 0.5, bowX = x + sw * 0.96, bowY = water + heave * 0.5;
       if (!held.current && k > 0 && k < 1) {
         spawn += dt;
         while (spawn > 0.045) {
           spawn -= 0.045;
-          for (const side of [-1, 1]) foam.push({ x: sternX + (Math.random() - 0.5) * 4, y: sternY + (Math.random() - 0.5) * 3, vx: -4 - Math.random() * 3, vy: side * (5 + Math.random() * 4), age: 0, life: 2.6 + Math.random() * 1.2, s: 3 });
-          foam.push({ x: sternX + (Math.random() - 0.5) * 6, y: sternY + (Math.random() - 0.5) * 4, vx: -2, vy: (Math.random() - 0.5) * 2, age: 0, life: 1.6 + Math.random(), s: 4 });
-          if (Math.random() < 0.6) foam.push({ x: bowX + Math.random() * 4, y: bowY + (Math.random() - 0.5) * 3, vx: -6, vy: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 4), age: 0, life: 0.9 + Math.random() * 0.5, s: 2 });
+          for (const side of [-1, 1]) foam.push({ x: sternX + (Math.random() - 0.5) * 4, y: sternY + side * (1 + Math.random() * 2), vx: -6 - Math.random() * 4, vy: side * (1.5 + Math.random() * 2.5), age: 0, life: 2.8 + Math.random() * 1.4, s: 3 });
+          foam.push({ x: sternX - 4 + (Math.random() - 0.5) * 6, y: sternY + (Math.random() - 0.5) * 3, vx: -3, vy: (Math.random() - 0.5) * 1, age: 0, life: 1.4 + Math.random(), s: 4 });
+          // a line of foam along the hull where it meets the water
+          foam.push({ x: x + sw * (0.1 + Math.random() * 0.85), y: water + heave * 0.5 + (Math.random() - 0.5) * 2, vx: -2, vy: 0, age: 0, life: 0.5 + Math.random() * 0.4, s: 2 });
+          if (Math.random() < 0.7) foam.push({ x: bowX + Math.random() * 3, y: bowY - 2 + Math.random() * 3, vx: 4 + Math.random() * 6, vy: -(4 + Math.random() * 6), age: 0, life: 0.6 + Math.random() * 0.4, s: 2 });
         }
       }
       ctx.clearRect(0, 0, cv.width, cv.height);
       for (let i = foam.length - 1; i >= 0; i--) {
         const f = foam[i];
-        if (!held.current) { f.age += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy *= 0.985; }
+        if (!held.current) { f.age += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy = f.vy * 0.985 + (f.s === 2 && f.vy < 0 ? 18 * dt : 0); }
         if (f.age > f.life) { foam.splice(i, 1); continue; }
         const a = (1 - f.age / f.life) * 0.85;
         ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
@@ -140,8 +149,9 @@ export function LaunchParade({ arts, who, title = 'Just launched' }: { arts: Sea
   const span = quiet && fleet.length ? Math.max(DAY, now - Date.parse(fleet[0].created_at)) : DAY;
   const at = (x: SeaLaunch) => Math.min(100, Math.max(0, 100 - ((now - Date.parse(x.created_at)) / span) * 100));
   const p = a ? who(a.builder_id) : null;
-  const ship = a ? (a.game ? shipForPlayers(a.players ?? 0) : shipFor(a.lines ?? null)) : null;
-  const w = ship ? Math.max(120, (WIDTH[ship.file] ?? 90) * 1.4) : 0;
+  const side = a ? sideFor(a.players ?? 0) : null;
+  const ship = side ? { file: side[1] } : null;
+  const w = side ? side[2] * PX : 0, hgt = side ? side[3] * PX : 0;
   return (
     <section className="band" id="launches">
       <div className="band-row">
@@ -166,10 +176,9 @@ export function LaunchParade({ arts, who, title = 'Just launched' }: { arts: Sea
             <Link key={`${a.id}:${lap}`} href={`/a/${a.id}`} className="parade-ship" ref={shipRef} aria-label={`Play ${a.title}`}
               onMouseEnter={() => (held.current = true)} onMouseLeave={() => (held.current = false)} style={{ width: w }}>
               <span className="parade-rock">
-                <Livery tug={tugs(a.builder_id)} small>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/art/fleet/${ship.file}.svg`} alt="" width={w} height={Math.round(w * 0.6)} />
-                </Livery>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/art/${ship.file}.svg`} alt="" width={w} height={hgt} />
+                <span className="parade-waterline" aria-hidden style={{ WebkitMaskImage: `url(/art/${ship.file}.svg)`, maskImage: `url(/art/${ship.file}.svg)` }} />
               </span>
             </Link>
           </>
