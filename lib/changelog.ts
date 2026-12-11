@@ -28,6 +28,11 @@ export const TAGS: Record<Tag, { label: string; icon: string }> = {
 
 export const LOG: LogEntry[] = [
   {
+    id: '2026-12-11-guests', date: '2026-12-11', tag: 'crew', big: true,
+    title: 'Come aboard, no sign-up needed',
+    blurb: 'Anyone can now look around, watch builds and play every game without an account. Sign in only when you want to build, join a crew or chat.',
+  },
+  {
     id: '2026-12-11-tug-onboarding', date: '2026-12-11', tag: 'helper', big: true,
     title: 'Meet your tug',
     blurb: 'New to Tugboat? The Build page now shows how the tug works: flip the switch and watch your Claude connect to the harbor. A three-step checklist ticks itself off as you install the tug, attach it and send your first prompt.',

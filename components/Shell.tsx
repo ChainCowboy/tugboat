@@ -9,7 +9,7 @@ import CrowsNest, { NudgeInbox } from './CrowsNest';
 import ShipsBell from './ShipsBell';
 import { OnAir } from './TugIntro';
 import { isMuted, onMute, setMuted } from './sound';
-import { Avatar, useKeys, useMe, useUI } from './ui';
+import { Avatar, useKeys, useMe, useUI, guestBlocked, signInHref } from './ui';
 
 const NAV = [
   { href: '/', label: 'Explore', key: '1' },
@@ -103,7 +103,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     router.push('/build');
   };
   useKeys(
-    { k: () => setNest(true), m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/harbors'), '3': goBuild, '4': () => me?.handle && router.push(`/u/${me.handle}`), '?': help },
+    { k: () => (guestBlocked('use the Crow’s Nest') ? undefined : setNest(true)), m: () => setMuted(!isMuted()), '1': () => router.push('/'), '2': () => router.push('/harbors'), '3': goBuild, '4': () => (me?.guest ? guestBlocked('have a profile') : me?.handle && router.push(`/u/${me.handle}`)), '?': help },
     [router, me?.handle, me?.id],
   );
 
@@ -125,15 +125,16 @@ export default function Shell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="me">
-          <OnAir />
+          {!me?.guest && <OnAir />}
           <Link className="nestbtn chand" href="/shop" title="The Chandlery: the harbor store">⚓ Chandlery</Link>
-          {me && <button className="nestbtn" onClick={() => setNest(true)} title="Crow’s Nest: the lookout (K)">🔭 Crow’s Nest <kbd>K</kbd></button>}
-          {me?.handle && (
+          {me?.guest && <a className="btn pri sm guest-signin" href={signInHref()} title="Looking around is free. Sign in to build, join crews and chat.">Sign in</a>}
+          {me && !me.guest && <button className="nestbtn" onClick={() => setNest(true)} title="Crow’s Nest: the lookout (K)">🔭 Crow’s Nest <kbd>K</kbd></button>}
+          {me?.handle && !me.guest && (
             <Link className="you" href={`/u/${me.handle}`} aria-current={mine ? 'page' : undefined} title="Your profile (4)">
               <Avatar p={{ name: me.name, handle: me.handle, avatar: me.avatar }} size={28} /><span>{me.name}</span> <kbd>4</kbd>
             </Link>
           )}
-          {configured && me && (
+          {configured && me && !me.guest && (
             <button onClick={async () => { await sb().auth.signOut(); router.push('/login'); }}>Sign out</button>
           )}
         </div>

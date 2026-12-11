@@ -7,7 +7,7 @@ import SessionView from '@/components/SessionView';
 import { useDeleteVoyage } from '@/components/DeleteVoyage';
 import { StarterGames } from '@/components/Recipes';
 import { TUG_LINE, TugChecklist, TugDiagram, useTugGraduated } from '@/components/TugIntro';
-import { ago, NotConfigured, useKeys, useMe, useStopStreaming, useUI } from '@/components/ui';
+import { ago, NotConfigured, signInHref, useKeys, useMe, useStopStreaming, useUI } from '@/components/ui';
 
 type Key = { id: string; label: string; created_at: string; last_used_at: string | null; revoked_at: string | null };
 
@@ -301,6 +301,21 @@ export default function Build() {
   useKeys({ e: () => liveId && end(), b: () => liveBuild && router.push(`/v/${liveBuild}`) }, [liveId, me, liveBuild]);
 
   if (!configured) return <NotConfigured />;
+  if (me?.guest) {
+    return (
+      <main className="page">
+        <section className="tug-intro">
+          <div className="tug-intro-head">
+            <span className="flourish">Build a game with Claude</span>
+            <h2>Sign in to start building</h2>
+            <p>Watching and playing are free. To build, your tug connects your Claude to Tugboat: <b>flip the switch ↓</b></p>
+          </div>
+          <TugDiagram />
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}><a className="btn pri" href={signInHref()}>Sign in to build</a><Link className="btn" href="/">Keep looking around</Link></div>
+        </section>
+      </main>
+    );
+  }
   if (!me || liveId === undefined) return <div className="empty"><p>Loading…</p></div>;
 
   // Older legs that aren't part of a Voyage still get their own live view here.

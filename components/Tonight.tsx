@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import type { ArcadeGame } from './Arcade';
-import { Avatar, useMe, usePeople, useTick, useUI } from './ui';
+import { Avatar, useMe, usePeople, useTick, useUI, guestBlocked } from './ui';
 
 type Night = { id: string; kind: 'a' | 'p'; game_id: string; title: string; note: string | null; starts_at: string; minutes: number; created_by: string };
 
@@ -78,7 +78,7 @@ export default function Tonight({ games }: { games: ArcadeGame[] | null }) {
           <b>Pick a game and a time. Everyone plays it together.</b>
           <span className="lbl">The room’s big enough for the whole harbor, on the house.</span>
         </div>
-        {me ? <button className="btn pri" onClick={() => setPlanning(true)}>Plan a night</button> : <Link className="btn" href="/login">Sign in to plan one</Link>}
+        {me ? <button className="btn pri" onClick={() => { if (!guestBlocked('plan a night')) setPlanning(true); }}>Plan a night</button> : <Link className="btn" href="/login">Sign in to plan one</Link>}
         {planning && <PlanNight games={games} close={() => setPlanning(false)} done={() => { setPlanning(false); load(); }} />}
       </section>
     );
@@ -89,6 +89,7 @@ export default function Tonight({ games }: { games: ArcadeGame[] | null }) {
   const going = !!me && coming.includes(me.id);
   const rsvp = async () => {
     if (!me) return toast('Sign in to say you’re coming');
+    if (guestBlocked('say you’re coming')) return;
     const q = going ? sb().from('boardwalk_rsvps').delete().eq('night_id', night.id).eq('user_id', me.id) : sb().from('boardwalk_rsvps').insert({ night_id: night.id });
     const { error } = await q;
     if (error) return toast(/boardwalk/.test(error.message) ? 'Run the credits_and_tonight update in Supabase first' : 'Couldn’t save that');

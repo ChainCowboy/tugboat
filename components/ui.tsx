@@ -39,9 +39,20 @@ export function useTick(ms = 30000) {
 // ---------------------------------------------------------------------------
 // who am I, and names for ids
 // ---------------------------------------------------------------------------
-export type Me = { id: string; name: string; handle: string; avatar: string | null } | null;
+export type Me = { id: string; name: string; handle: string; avatar: string | null; guest?: boolean } | null;
 const MeCtx = createContext<Me>(null);
 export const useMe = () => useContext(MeCtx);
+
+// Guests (visitors with an automatic guest pass) can look around and play; anything else asks them to sign in.
+// guestBlocked('chat') returns true, and shows the ask, when the person is a guest: call it first in any action.
+let isGuestNow = false;
+let askSignIn: ((what: string) => void) | null = null;
+export function guestBlocked(what: string) {
+  if (!isGuestNow) return false;
+  askSignIn?.(what);
+  return true;
+}
+export const signInHref = () => (typeof window === 'undefined' ? '/login' : `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
 
 export type Person = { name: string; handle: string | null; avatar: string | null };
 const nameCache = new Map<string, string>();
@@ -141,13 +152,41 @@ export function Providers({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!configured) return;
-    sb().auth.getUser().then(async ({ data }) => {
-      if (!data.user) return;
+    const load = async () => {
+      let { data } = await sb().auth.getUser();
+      if (!data.user && !window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/auth')) {
+        // Not signed in: hand out a guest pass so they can watch and play. If guest passes are switched off, fall back
+        // to the sign-in page as before.
+        const { error } = await sb().auth.signInAnonymously();
+        if (error) { window.location.replace(signInHref()); return; }
+        ({ data } = await sb().auth.getUser());
+      }
+      if (!data.user) { isGuestNow = false; setMe(null); return; }
+      const guest = !!(data.user as { is_anonymous?: boolean }).is_anonymous;
+      isGuestNow = guest;
       const { data: p } = await sb().from('profiles').select('display_name, handle, avatar_url').eq('id', data.user.id).maybeSingle();
       nameCache.set(data.user.id, p?.display_name ?? 'You');
       personCache.set(data.user.id, { name: p?.display_name ?? 'You', handle: p?.handle ?? null, avatar: p?.avatar_url ?? null });
-      setMe({ id: data.user.id, name: p?.display_name ?? data.user.email ?? 'You', handle: p?.handle ?? '', avatar: p?.avatar_url ?? null });
-    });
+      setMe({ id: data.user.id, name: p?.display_name ?? data.user.email ?? 'You', handle: p?.handle ?? '', avatar: p?.avatar_url ?? null, guest });
+    };
+    load();
+    const { data: sub } = sb().auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT' || ev === 'USER_UPDATED') load(); });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    askSignIn = (what: string) => setModal(
+      <div className="guest-ask">
+        <span className="guest-ask-icon" aria-hidden>⚓</span>
+        <h3>Sign in to {what}</h3>
+        <p className="note" style={{ margin: 0 }}>Looking around and playing are free. Building, crews and chat need an account: it takes ten seconds with Google or your email.</p>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <a className="btn pri" href={signInHref()}>Sign in <kbd>⏎</kbd></a>
+          <button className="btn" onClick={() => setModal(null)}>Keep looking <kbd>Esc</kbd></button>
+        </div>
+      </div>,
+    );
+    return () => { askSignIn = null; };
   }, []);
 
   const toast = useCallback((t: string) => {

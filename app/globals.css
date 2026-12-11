@@ -2205,3 +2205,8 @@ body:has(> .foot) > :nth-last-child(2 of :not(.foot, script, [hidden])) { margin
 @keyframes tugd-air { 50% { box-shadow: 0 0 22px rgba(226,85,63,.95); } }
 @media (prefers-reduced-motion: reduce) { .tug-intro::before, .tug-intro::after, .tugd-switch, .tugd-air.lit, .tugd-sparks i, .tugd-wake { animation: none !important; } }
 .tug-intro-head p { max-width: none; } .tug-intro .tugd { margin-top: 4px; }
+/* Guests */
+.guest-ask { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.guest-ask h3 { margin: 0; font: 600 24px var(--display); color: var(--ink-strong); }
+.guest-ask-icon { font-size: 34px; animation: wn-bob 3s ease-in-out infinite; }
+.guest-signin { white-space: nowrap; }

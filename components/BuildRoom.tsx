@@ -24,7 +24,7 @@ import { PlayModal, SeaTrialsLive } from './SeaTrial';
 import { useDeleteVoyage } from './DeleteVoyage';
 import { TugSprite, useTugs } from './TugSprite';
 import { shipFor } from './ships';
-import { ago, Avatar, clock, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
+import { ago, Avatar, clock, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll, guestBlocked } from './ui';
 
 type Person = { name: string; handle: string | null; avatar: string | null };
 
@@ -151,6 +151,7 @@ function SpotterTools({ buildId, box, flag }: { buildId: string; box: React.RefO
   if (!sel) return null;
   const pinToChat = async () => {
     if (!me) return;
+    if (guestBlocked('chat with the crew')) return;
     const { data, error } = await sb().from('chat_messages').insert({ build_id: buildId, user_id: me.id, body: `“${sel.text}”` }).select('id').single();
     if (error || !data) return toast(`Couldn’t post it: ${error?.message ?? 'unknown error'}`);
     await sb().rpc('pin_message', { p_message: (data as { id: string }).id, p_on: true });
@@ -285,6 +286,7 @@ export default function BuildRoom({ id }: { id: string }) {
     build && modal(<PickItUp build={build} crew={crew} prompts={prompts} artifacts={artifacts} sessions={sessions} why={why} />);
   const join = async () => {
     if (!me || isCrew) return;
+    if (guestBlocked('join the crew')) return;
     const { error } = await sb().from('build_members').insert({ build_id: id, user_id: me.id });
     if (error && !/duplicate|already/i.test(error.message)) return toast(`Couldn’t join: ${error.message}`);
     poke();
@@ -843,6 +845,7 @@ function NudgeForm({ buildId, crew }: { buildId: string; crew: { id: string; sta
   const pick = (u: string) => { setTo(u); setTimeout(() => box.current?.focus(), 0); };
   const send = async (t = text) => {
     if (!me || !t.trim()) return;
+    if (guestBlocked('nudge the crew')) return;
     const { error } = await sb().from('nudges').insert({ build_id: buildId, from_user: me.id, to_user: to || null, text: t.trim().slice(0, 140) });
     if (error) return toast(/policy|row-level|permission/i.test(error.message) ? 'Run the latest Tugboat SQL in Supabase so the whole crew can nudge' : 'Could not send the nudge');
     sound.tick();
@@ -883,6 +886,7 @@ function FlagForm({ buildId, target, what, quote }: { buildId: string; target: {
   const [note, setNote] = useState('');
   const save = async () => {
     if (!me) return;
+    if (guestBlocked('flag things')) return;
     const { error } = await sb().from('flags').insert({ build_id: buildId, ...target, note: note.trim() || null, created_by: me.id, ...(quote ? { quote: quote.slice(0, 500) } : {}) });
     if (error) return toast(/quote/.test(error.message) ? 'Run the latest Tugboat migration in Supabase to flag highlighted text' : /policy|permission|row-level/i.test(error.message) ? 'Only the Captain or a spotter can flag' : `Couldn’t flag it: ${error.message}`);
     poke(); modal(null); toast('Flagged for the crew');

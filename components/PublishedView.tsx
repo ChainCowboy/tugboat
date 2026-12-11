@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import hljs from 'highlight.js/lib/common';
 import { sb, configured } from '@/lib/supabase';
 import { sound } from './sound';
-import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
+import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, guestBlocked } from './ui';
 import { Credits, Leaderboard, PlayModal, isMultiplayer } from './SeaTrial';
 import { useForkGame } from './ForkGame';
 import { usePaywall } from './Paywall';
@@ -50,6 +50,7 @@ export default function PublishedView({ id }: { id: string }) {
   const starred = !!me && stars.includes(me.id);
   const toggleStar = async () => {
     if (!me || !p) return;
+    if (guestBlocked('star games')) return;
     if (starred) await sb().from('stars').delete().eq('published_id', id).eq('user_id', me.id);
     else if (!canStar) return toast(p.builder_id === me.id ? 'You can’t star your own work' : 'Only people who watched this being built can star it');
     else {

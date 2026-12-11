@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
-import { NotConfigured, useKeys, useUI } from './ui';
+import { NotConfigured, useKeys, useUI, guestBlocked } from './ui';
 
 type Info = { slug: string; name: string; description: string | null; invited_by: string; members: number; already: boolean };
 
@@ -17,6 +17,7 @@ export default function JoinSwarm({ token }: { token: string }) {
     sb().rpc('swarm_invite_link_info', { p_token: token }).then(({ data }) => setInfo(((data as Info[]) ?? [])[0] ?? null));
   }, [token]);
   const join = async () => {
+    if (guestBlocked('join this Harbor')) return;
     const { data, error } = await sb().rpc('join_swarm_with_link', { p_token: token });
     if (error || !data) return toast('That invite expired. Ask for a new one.');
     toast(`Welcome to ${info?.name ?? 'the Harbor'}`);

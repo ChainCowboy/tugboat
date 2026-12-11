@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
-import { Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
+import { Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, guestBlocked } from './ui';
 
 type Row = { id: string; slug: string; name: string; description: string | null; members: number; live: number; ids: string[]; voyages: number };
 type Invite = { swarm_id: string; swarms: { name: string; slug: string } | null };
@@ -44,6 +44,7 @@ export default function SwarmList() {
 
   const create = () => modal(<CreateSwarm />);
   const accept = async (id: string, slug?: string) => {
+    if (guestBlocked('join a Harbor')) return;
     const { error } = await sb().rpc('accept_swarm_invite', { p_swarm: id });
     if (error) return toast('Could not join');
     toast('You’re in');

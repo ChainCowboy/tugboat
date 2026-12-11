@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { sb } from '@/lib/supabase';
 import { sound } from './sound';
-import { useMe, useUI } from './ui';
+import { useMe, useUI, guestBlocked } from './ui';
 
 export type Offer = {
   id: string; name: string; kind: 'livery' | 'part' | 'awning' | 'fireworks' | 'horn' | 'room' | 'bundle';
@@ -22,6 +22,7 @@ function PaywallCard({ o }: { o: Offer }) {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const buy = async () => {
+    if (guestBlocked('shop the Chandlery')) return;
     if (!me) return;
     setBusy(true);
     await sb().from('purchase_intents').insert({ user_id: me.id, item: o.id, kind: o.kind, price_cents: Math.round(o.price * 100), context: o.context.slice(0, 80) });

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
-// Keeps the Supabase session fresh and sends signed-out people to /login.
+// Keeps the Supabase session fresh. Signed-out visitors are let in: the browser hands them a guest pass.
 export async function middleware(req: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -18,16 +18,8 @@ export async function middleware(req: NextRequest) {
     },
   });
   const { data } = await supabase.auth.getUser();
-  // Voyage Maps are the public face of a Voyage: open to anyone (the database decides what each person may see).
-  const open = req.nextUrl.pathname.startsWith('/login') || req.nextUrl.pathname.startsWith('/auth') || req.nextUrl.pathname.startsWith('/map/');
-  if (!data.user && !open) {
-    const to = req.nextUrl.clone();
-    to.pathname = '/login';
-    // Come back here after signing in (an invite link, a stream someone shared).
-    const back = req.nextUrl.pathname + req.nextUrl.search;
-    to.search = back !== '/' ? `?next=${encodeURIComponent(back)}` : '';
-    return NextResponse.redirect(to);
-  }
+  // No gate here: visitors who aren't signed in get a guest pass in the browser and can look around and play.
+  void data;
   return res;
 }
 

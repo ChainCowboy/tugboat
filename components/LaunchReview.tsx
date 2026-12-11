@@ -11,7 +11,7 @@ import { PlayModal } from './SeaTrial';
 import RichText from './RichText';
 import { shipFor } from './ships';
 import { sound } from './sound';
-import { Avatar, NotConfigured, ago, useMe, usePeople, useUI } from './ui';
+import { Avatar, NotConfigured, ago, useMe, usePeople, useUI, guestBlocked } from './ui';
 
 export const SIGNOFFS_NEEDED = 2;
 type Req = { id: string; builder_id: string; session_id: string | null; title: string; description: string | null; kind: 'file' | 'link'; path: string | null; language: string | null; content: string | null; link: string | null; visibility: string; created_at: string };
@@ -200,6 +200,7 @@ export function AskPeople({ id }: { id: string }) {
   }, [q, me]);
   const ask = async (p: P) => {
     if (!me || asked.has(p.id)) return;
+    if (guestBlocked('ask for inspections')) return;
     const { error } = await sb().from('signoff_asks').insert({ request_id: id, user_id: p.id, asked_by: me.id });
     if (error) return toast(error.message.includes('relation') ? 'Run signoff_asks.sql in Supabase first' : 'Could not ask them');
     setAsked((s) => new Set([...s, p.id])); sound.tick(); toast(`Asked ${p.display_name.split(' ')[0]} to inspect it`);

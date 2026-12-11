@@ -7,7 +7,7 @@ import Artifacts from './Artifacts';
 import type { Artifact } from './data';
 import { ArtifactCard, type PublishedRow } from './Explore';
 import { PublishForm } from './Publish';
-import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
+import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate, guestBlocked } from './ui';
 import { shipFor } from './ships';
 import { TugSprite, useTugs } from './TugSprite';
 import ProfileGames, { useProfileGames } from './ProfileGames';
@@ -215,12 +215,13 @@ export default function Profile({ handle }: { handle: string }) {
   const otherArts = arts.filter((a) => !(isGame(a.path) && isTugboatReady(a.content ?? '')));
   const toggleFollow = async () => {
     if (!me || !prof || isMe) return;
+    if (guestBlocked('follow builders')) return;
     if (following) await sb().from('follows').delete().eq('follower_id', me.id).eq('followee_id', prof.id);
     else await sb().from('follows').insert({ follower_id: me.id, followee_id: prof.id });
     toast(following ? 'Unfollowed' : `Following ${prof.display_name}`);
     load();
   };
-  const edit = () => prof && modal(<EditProfile prof={prof} done={() => { modal(null); load(); }} reload={load} />);
+  const edit = () => prof && !guestBlocked('set up your profile') && modal(<EditProfile prof={prof} done={() => { modal(null); load(); }} reload={load} />);
   const publishFile = (a: Artifact) => {
     const x = arts.find((y) => y.id === a.id);
     modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={x?.sessions.visibility === 'private'} />);
@@ -379,6 +380,7 @@ function FollowList({ userId, name, which }: { userId: string; name: string; whi
   }, [userId, which, me]);
   const toggle = async (uid: string) => {
     if (!me) return;
+    if (guestBlocked('follow builders')) return;
     if (mine.has(uid)) { await sb().from('follows').delete().eq('follower_id', me.id).eq('followee_id', uid); mine.delete(uid); }
     else { await sb().from('follows').insert({ follower_id: me.id, followee_id: uid }); mine.add(uid); }
     setMine(new Set(mine));

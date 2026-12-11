@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { sb } from '@/lib/supabase';
 import type { Crew, Todo } from './data';
 import { etaLabel } from './Mission';
-import { ago, Avatar, useMe, usePeople, useUI } from './ui';
+import { ago, Avatar, useMe, usePeople, useUI, guestBlocked } from './ui';
 
 type Status = 'todo' | 'doing' | 'done';
 const COLS: { id: Status; label: string; empty: string }[] = [
@@ -39,6 +39,7 @@ export default function Todos({ buildId, todos, crew, canEdit, compact }: { buil
       const who = crew.find((c) => people(c.user_id).handle?.toLowerCase() === m[1].toLowerCase());
       if (who) { assignee = who.user_id; body = m[2]; }
     }
+    if (guestBlocked('add cards to the board')) return;
     const row: Record<string, unknown> = { build_id: buildId, text: body.slice(0, 300), assignee, created_by: me.id };
     if (due) row.due = due;
     let { error } = await sb().from('todos').insert(row);

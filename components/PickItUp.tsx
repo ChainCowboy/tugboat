@@ -7,7 +7,7 @@
 import { useMemo, useState } from 'react';
 import { sb } from '@/lib/supabase';
 import type { Artifact, Build, Crew, Prompt, Session } from './data';
-import { usePeople, useMe, useUI } from './ui';
+import { usePeople, useMe, useUI, guestBlocked } from './ui';
 
 const MAX_INLINE = 60_000; // characters of file content to put in the pasted pack
 
@@ -62,6 +62,7 @@ export function PickItUp({ build, crew, prompts, artifacts, sessions, why = 'pac
   const cmd = `node ~/.tugboat/tugboat.mjs pull ${build.id}`;
 
   const joinCrew = async () => {
+    if (guestBlocked('join the crew')) return;
     if (me && !crew.some((c) => c.user_id === me.id)) await sb().from('build_members').insert({ build_id: build.id, user_id: me.id });
   };
   const copy = async (t: string, msg: string) => {

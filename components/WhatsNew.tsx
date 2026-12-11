@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import { sound } from './sound';
-import { Avatar, ago, useMe, usePeople, useUI, type Person } from './ui';
+import { Avatar, ago, useMe, usePeople, useUI, type Person, guestBlocked } from './ui';
 import { LATEST, LOG, markSeen, seenId, TAGS, type LogEntry, type Tag } from '@/lib/changelog';
 
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
@@ -80,6 +80,7 @@ export default function WhatsNew() {
 
   const react = async (entry: string, emoji: string) => {
     if (!me) return toast('Sign in to react');
+    if (guestBlocked('react')) return;
     if (!fb.ready) return toast('Reactions need a database update: run 20261212100000_log_feedback.sql in the Supabase SQL editor');
     const mine = fb.reacts.some((r) => r.entry_id === entry && r.user_id === me.id && r.emoji === emoji);
     fb.setReacts((l) => mine ? l.filter((r) => !(r.entry_id === entry && r.user_id === me.id && r.emoji === emoji)) : [...l, { entry_id: entry, user_id: me.id, emoji }]);
@@ -170,6 +171,7 @@ function Thread({ entry, comments, people, fb }: { entry: string; comments: Comm
   const [busy, setBusy] = useState(false);
   const post = async () => {
     const body = text.trim(); if (!body || busy) return;
+    if (guestBlocked('comment')) return;
     if (!fb.ready) return toast('Comments need a database update: run 20261212100000_log_feedback.sql in the Supabase SQL editor');
     setBusy(true);
     const { data, error } = await sb().from('log_comments').insert({ entry_id: entry, body }).select('id, entry_id, user_id, body, created_at').single();

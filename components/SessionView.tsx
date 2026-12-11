@@ -8,7 +8,7 @@ import { sound } from './sound';
 import Cheers from './Cheers';
 import { PublishForm } from './Publish';
 import RichText, { Inline } from './RichText';
-import { clock, dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI, useFeedScroll } from './ui';
+import { clock, dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI, useFeedScroll, guestBlocked } from './ui';
 
 type Props = {
   id: string;
@@ -179,6 +179,7 @@ export function ChatRail({ target, chat, canUse, canSuggest, canPin = false, tit
   const send = async () => {
     const body = text.trim();
     if (!body || !me) return;
+    if (guestBlocked('chat with the crew')) return;
     setText('');
     if (input.current) input.current.style.height = 'auto';
     const { error } = await sb().from('chat_messages').insert({ ...target, user_id: me.id, body, is_suggestion: canSuggest && suggest });

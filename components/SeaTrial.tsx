@@ -22,7 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sb } from '@/lib/supabase';
 import { sound } from './sound';
 import { poke } from './data';
-import { Avatar, ago, useMe, usePeople, useTick, useUI } from './ui';
+import { Avatar, ago, useMe, usePeople, useTick, useUI, guestBlocked } from './ui';
 import { usePaywall } from './Paywall';
 import { FREE_ROOM, ROOMS } from './catalog';
 
@@ -313,6 +313,7 @@ export function PlayScreen({ title, content, artifactId, publishedId, sessionId,
     if (!me || !target) return;
     const own = note.trim();
     if (!own && !auto) return toast('Say what you found first');
+    if (guestBlocked('send notes to the captain')) return;
     const first = (me.name || 'A crewmate').split(' ')[0];
     const body = `Sea-trial note from ${first} on ${title}${run.score != null ? ` (score ${fmt(run.score, run.lower)})` : ''}: ${[own, auto].filter(Boolean).join(' ')}`.slice(0, 500);
     const { error } = await sb().from('chat_messages').insert({ ...target, user_id: me.id, body, is_suggestion: true, source: 'playtest', artifact_id: artifactId ?? null, play_id: playId.current });

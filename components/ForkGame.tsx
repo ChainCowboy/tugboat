@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { sb } from '@/lib/supabase';
 import { sound } from './sound';
-import { useMe, useUI } from './ui';
+import { useMe, useUI, guestBlocked } from './ui';
 
 /** "Fork this game?": your own Voyage with a copy of it, ready to keep building with Claude. */
 function Confirm({ kind, id, title }: { kind: 'a' | 'p'; id: string; title: string }) {
@@ -12,6 +12,7 @@ function Confirm({ kind, id, title }: { kind: 'a' | 'p'; id: string; title: stri
   const [name, setName] = useState(`${title} (my version)`);
   const [busy, setBusy] = useState(false);
   const go = async () => {
+    if (guestBlocked('fork games')) return;
     setBusy(true);
     const { data, error } = await sb().rpc('fork_game', { p_kind: kind, p_id: id, p_title: name.trim() || null });
     setBusy(false);

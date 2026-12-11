@@ -7,7 +7,7 @@ import { type PublishedRow } from './Explore';
 import ShippedSea from './ShippedSea';
 import HarborScene from './HarborScene';
 import { COURSES, etaLabel } from './Mission';
-import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
+import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate, guestBlocked } from './ui';
 import { useDeleteVoyage } from './DeleteVoyage';
 
 type Swarm = { id: string; slug: string; name: string; description: string | null; created_by: string };
@@ -66,6 +66,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
   const asked = !!me && asks.some((a) => a.user_id === me.id);
   const requestJoin = async () => {
     if (!me || !sw) return;
+    if (guestBlocked('join a Harbor')) return;
     const { error } = await sb().from('swarm_join_requests').insert({ swarm_id: sw.id, user_id: me.id });
     if (error && !/duplicate/i.test(error.message)) return toast(/swarm_join_requests/.test(error.message) ? 'Run the latest Tugboat migration in Supabase first' : `Couldn’t send the request: ${error.message}`);
     toast(`Asked to join ${sw.name}. A member will let you in.`); load();
