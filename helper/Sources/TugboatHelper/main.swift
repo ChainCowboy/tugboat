@@ -816,6 +816,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   var lastReplyRead = Date.distantPast
   var lastReplySent = Date.distantPast
   var sawBusy = false
+  var promptInFlight = false   // the prompt is on its way to Tugboat: hold its answer's frames until it's there
   var activityQueue: [(at: Date, text: String)] = []
   var lastActivity = ""
   var lastSentActivity = ""
@@ -1013,7 +1014,8 @@ final class Helper: NSObject, NSApplicationDelegate {
       let f = filter.scrub(p.text)
       var body: [String: Any] = ["event": "prompt", "source": source.rawValue, "prompt": f.hold ? "" : f.text, "held": f.hold]
       if let w = p.wpm, w > 5, w < 220 { body["wpm"] = w; body["wpm_source"] = "keystrokes" }
-      sender.post(body) { r in Log.note("prompt sent to Tugboat: \(outcome(r))") }
+      promptInFlight = true
+      sender.post(body) { [weak self] r in self?.promptInFlight = false; Log.note("prompt sent to Tugboat: \(outcome(r))") }
       replyPrompt = p.text
       lastPromptForLayout = p.text
       replyText = ""
@@ -1075,7 +1077,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     }
     // Once a reply has been sent as finished, further changes go out as finished again (when they settle).
     guard replyFinalText == nil else { return }
-    guard now.timeIntervalSince(lastReplySent) >= REPLY_SEND_EVERY else { return }
+    guard !promptInFlight, now.timeIntervalSince(lastReplySent) >= REPLY_SEND_EVERY else { return }
     var ready: (at: Date, text: String)?
     while let first = replyQueue.first, now.timeIntervalSince(first.at) >= DELAY { ready = replyQueue.removeFirst() }
     guard let r = ready, !r.text.isEmpty else { return }

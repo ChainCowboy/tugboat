@@ -105,7 +105,7 @@ export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt, watch }: {
  */
 export function Incoming({ sessionId, lastN, by, tone }: { sessionId: string; lastN: number; by?: ReactNode; tone?: number }) {
   const live = useLive(sessionId);
-  useTick(live.sending ? 1000 : 0);
+  useTick(live.sending || live.landed ? 1000 : 0);
   const pending = live.sending && Date.now() - live.sending.at < 45_000 ? live.sending : live.landed && live.landed.n > lastN ? { text: live.landed.text, held: live.landed.held, at: live.landed.at } : null;
   if (!pending) return null;
   return (
@@ -115,7 +115,23 @@ export function Incoming({ sessionId, lastN, by, tone }: { sessionId: string; la
         <span className="p-n">{live.landed && live.landed.n > lastN ? `#${pad2(live.landed.n)}` : 'Sending to Claude…'}</span>
         {pending.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={pending.text} />}
       </div>
-      <div className="r r-wait"><div className="r-who"><span className="r-mark chug" aria-hidden="true"><i /></span>Claude<span className="phase ph-thinking">Reading your prompt<span className="dots" aria-hidden /></span></div><div className="r-think" aria-hidden><span /><span /><span /></div></div>
+      {(() => {
+        const n = live.landed && live.landed.n > lastN ? live.landed.n : null;
+        const r = n && live.reply && live.reply.n === n ? live.reply : null;
+        const steps = n ? live.steps : [];
+        return (
+          <div className={`r ${r ? '' : 'r-wait'}`}>
+            <div className="r-who"><span className={`r-mark ${r?.done ? '' : 'chug'}`} aria-hidden="true">{!r?.done && <i />}</span>Claude{r?.model ? <span className="lbl"> · {prettyModel(r.model)}</span> : null}
+              <span className={`phase ${r ? (r.done ? 'ph-done' : 'ph-writing') : live.activity && n ? 'ph-tools' : 'ph-thinking'}`}>
+                {r ? (r.done ? '✓ Answered' : `Writing the answer · ${r.text.trim().split(/\s+/).length} words`) : live.activity && n ? `Working: ${live.activity}` : <>{n ? 'Thinking' : 'Reading your prompt'}<span className="dots" aria-hidden /></>}
+              </span>
+              <span className="lbl r-clock">{clock(pending.at)}</span>
+            </div>
+            {steps.length > 0 && <ol className="csteps">{steps.map((st, k) => <li key={k} className={k === steps.length - 1 && !r?.done ? 'cur' : 'past'}><span aria-hidden>{k === steps.length - 1 && !r?.done ? '◐' : '✓'}</span> {st.text}</li>)}</ol>}
+            {r ? <div className={`rich ${r.done ? '' : 'streaming'}`}><RichText text={r.text} /></div> : <div className="r-think" aria-hidden><span /><span /><span /></div>}
+          </div>
+        );
+      })()}
     </div>
   );
 }

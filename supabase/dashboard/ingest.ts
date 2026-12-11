@@ -1037,13 +1037,13 @@ async function handle(req) {
     const raw2 = String(body.response ?? "").slice(0, MAX_RESPONSE);
     const f = body.partial ? { text: liveText(raw2) } : scrub(raw2);
     const model = body.model ? String(body.model).slice(0, 60) : null;
-    later(broadcast(session.id, "reply", { text: f.text, done: !body.partial, model, n: session.prompt_count, seq, t, at: Date.now() }));
+    const { data: last } = await db.from("prompts").select("id, n").eq("session_id", session.id).order("n", { ascending: false }).limit(1).maybeSingle();
+    later(broadcast(session.id, "reply", { text: f.text, done: !body.partial, model, n: last?.n ?? session.prompt_count, id: last?.id ?? null, seq, t, at: Date.now() }));
     if (body.partial) {
       const lw = lastPartialWrite.get(session.id) ?? 0;
       if (Date.now() - lw < 2e3) return json(200, { ok: true, live: true });
       lastPartialWrite.set(session.id, Date.now());
     } else lastPartialWrite.delete(session.id);
-    const { data: last } = await db.from("prompts").select("id").eq("session_id", session.id).order("n", { ascending: false }).limit(1).maybeSingle();
     if (last) {
       const done = !body.partial;
       await db.from("prompts").update(done ? { response: f.text, model, status: "done", responded_at: now } : { response: f.text, ...model ? { model } : {} }).eq("id", last.id).in("status", done ? ["working", "done"] : ["working"]);

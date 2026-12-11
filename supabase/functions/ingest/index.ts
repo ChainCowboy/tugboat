@@ -459,21 +459,22 @@ async function handle(req: Request): Promise<Response> {
     // While Claude is still writing, also hide a trailing fragment that could be the start of a secret.
     const f = body.partial ? { text: liveText(raw) } : scrub(raw);
     const model = body.model ? String(body.model).slice(0, 60) : null;
+    // Which prompt this answers: the newest one (the stream's own count can lag a moment behind a new prompt).
+    const { data: last } = await db
+      .from('prompts')
+      .select('id, n')
+      .eq('session_id', session.id)
+      .order('n', { ascending: false })
+      .limit(1)
+      .maybeSingle();
     // Viewers get every frame of the answer straight away over the broadcast...
-    later(broadcast(session.id, 'reply', { text: f.text, done: !body.partial, model, n: session.prompt_count, seq, t, at: Date.now() }));
+    later(broadcast(session.id, 'reply', { text: f.text, done: !body.partial, model, n: last?.n ?? session.prompt_count, id: last?.id ?? null, seq, t, at: Date.now() }));
     // ...and the database (for replays and late arrivals) keeps up at most every 2 seconds while it's being written.
     if (body.partial) {
       const lw = lastPartialWrite.get(session.id) ?? 0;
       if (Date.now() - lw < 2000) return json(200, { ok: true, live: true });
       lastPartialWrite.set(session.id, Date.now());
     } else lastPartialWrite.delete(session.id);
-    const { data: last } = await db
-      .from('prompts')
-      .select('id')
-      .eq('session_id', session.id)
-      .order('n', { ascending: false })
-      .limit(1)
-      .maybeSingle();
     if (last) {
       const done = !body.partial;
       await db
