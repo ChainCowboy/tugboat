@@ -6,6 +6,8 @@
 import PixelHeadline from './PixelHeadline';
 import { DriftingSky, HeroScene } from './HeroScene';
 import { TAGLINE } from './tagline';
+import Arcade, { useArcade } from './Arcade';
+import { StarterGames } from './Recipes';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -85,6 +87,7 @@ export default function Explore() {
     if (me && configured) sb().from('follows').select('followee_id').eq('follower_id', me.id).then(({ data }) => setFollows((data ?? []).map((r) => r.followee_id)));
   }, [me]);
   const [i, setI] = useState(0);
+  const games = useArcade(24);
   const track = useRef<HTMLDivElement>(null);
   const [builders, setBuilders] = useState<Builder[] | null>(null);
   const [assisters, setAssisters] = useState<Assister[] | null>(null);
@@ -161,16 +164,23 @@ export default function Explore() {
       <section className="hero">
         <DriftingSky />
         <div>
-          <p className="kicker">{list.length ? <><span className="live" /> {list.length} {list.length === 1 ? 'Voyage' : 'Voyages'} out on the water</> : 'The harbor is quiet'}</p>
+          <p className="kicker">{(() => {
+            const playing = (games ?? []).reduce((n, g) => n + g.playing_now, 0);
+            if (playing) return <><span className="live" /> {playing} playing in the Arcade right now</>;
+            if (list.length) return <><span className="live" /> {list.length} {list.length === 1 ? 'game' : 'games'} being built right now</>;
+            return 'The harbor is quiet';
+          })()}</p>
           <PixelHeadline lines={TAGLINE} />
-          <p className="hero-sub">Watch your teammates build with Claude, live. Climb aboard as a Passenger, suggest the next prompt, or join the crew and attach your tug.</p>
+          <p className="hero-sub">Your friends make games with Claude here, live. Play them while they’re still being built, tell the captain what to fix, and get your name in the credits when it ships.</p>
           <div className="hero-actions">
-            {list.length > 0 && <button className="btn pri" onClick={() => router.push(href(list[idx]))}>Watch <kbd>Enter</kbd></button>}
-            <Link className="btn" href="/build">New Voyage <kbd>3</kbd></Link>
+            {games && games.length > 0 && <Link className="btn play big" href={`/play/${games[0].kind}/${games[0].id}`}>▶ Play {games[0].playing_now ? 'with them' : 'now'}</Link>}
+            {list.length > 0 && <button className="btn" onClick={() => router.push(href(list[idx]))}>Watch a build <kbd>Enter</kbd></button>}
+            <Link className="btn" href="/build">Build a game <kbd>3</kbd></Link>
           </div>
         </div>
         <HeroScene />
       </section>
+      <Arcade games={games} />
       <section className="carousel" aria-label="Who’s on deck">
         {!live ? <div className="empty"><p>Tuning in…</p></div> : list.length === 0 ? (
           <div className="empty harbor" style={{ minHeight: 360 }}>
@@ -194,6 +204,8 @@ export default function Explore() {
       </section>
 
       {arts && <ShippedSea arts={arts} who={people} />}
+
+      {games && games.length < 6 && <StarterGames title="Build your first game" />}
 
       {follows.length > 0 && (
         <section className="band">

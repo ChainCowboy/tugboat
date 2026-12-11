@@ -19,11 +19,11 @@ export default function PlayPage({ kind, id }: { kind: 'a' | 'p'; id: string }) 
         const { data: a } = await db.from('artifacts').select('path, content, session_id').eq('id', id).maybeSingle();
         if (!a) return setG(null);
         const { data: s } = await db.from('sessions').select('builder_id, build_id').eq('id', a.session_id).maybeSingle();
-        setG({ title: a.path.split('/').pop() || a.path, content: a.content, sessionId: a.session_id, builderId: s?.builder_id ?? null, back: s?.build_id ? `/b/${s.build_id}` : `/s/${a.session_id}` });
+        setG({ title: a.path.split('/').pop() || a.path, content: a.content, sessionId: a.session_id, builderId: s?.builder_id ?? null, back: s?.build_id ? `/v/${s.build_id}` : `/s/${a.session_id}` });
       } else {
         const { data: p } = await db.from('published').select('title, content, session_id, builder_id, path').eq('id', id).maybeSingle();
         if (!p || !p.content) return setG(null);
-        setG({ title: p.title, content: p.content, sessionId: p.session_id, builderId: p.builder_id, back: `/v/${id}` });
+        setG({ title: p.title, content: p.content, sessionId: p.session_id, builderId: p.builder_id, back: `/a/${id}` });
       }
     })();
   }, [kind, id, me?.id]);

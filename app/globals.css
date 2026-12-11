@@ -1470,3 +1470,69 @@ a.vb-row:hover { background: #fff; }
 .update-banner { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-radius: 999px; background: var(--deep); color: #fff; box-shadow: var(--lift-2); font-weight: 600; font-size: 14px; animation: ub-in .35s ease-out; }
 .update-banner .btn.ghost { color: #cfeaf8; }
 @keyframes ub-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+.btn.danger { background: var(--acc); border-color: var(--acc); color: #fff; }
+.btn.danger:disabled { opacity: .45; cursor: not-allowed; }
+.del-voyage { display: flex; flex-direction: column; gap: 10px; }
+.del-voyage h3 { margin: 0; }
+.del-voyage p { margin: 0; }
+.danger-zone { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--line-2); }
+.bcard-wrap { position: relative; }
+.bcard-wrap .bcard { display: flex; height: 100%; }
+.bcard-del { position: absolute; top: 8px; right: 8px; border: 0; background: var(--s1); border-radius: 8px; padding: 4px 6px; cursor: pointer; opacity: 0; transition: opacity .15s; box-shadow: var(--lift-1); }
+.bcard-wrap:hover .bcard-del, .bcard-del:focus-visible { opacity: 1; }
+@media (hover: none) { .bcard-del { opacity: 1; } }
+
+/* ---------------------------------------------------------------------------
+   The Arcade: cozy harbor, arcade energy. Cabinets are deep-sea panels with brass trim and pixel marquees.
+   --------------------------------------------------------------------------- */
+.btn.big { font-size: 17px; padding: 12px 22px; border-radius: 14px; }
+.btn.play.big { box-shadow: 0 0 0 0 rgba(36,116,74,.5); animation: playglow 2.4s ease-in-out infinite; }
+@keyframes playglow { 50% { box-shadow: 0 0 0 8px rgba(36,116,74,0); } }
+.arcade-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cabinets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.cabinet {
+  position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px 14px 12px; border-radius: 16px; text-decoration: none;
+  background: radial-gradient(120% 80% at 50% 0%, #1d4a6e 0%, var(--deep) 70%); color: #e8f3f9;
+  border: 2px solid var(--brass); box-shadow: inset 0 0 0 2px rgba(0,0,0,.35), var(--lift-2); transition: transform .15s ease, box-shadow .15s ease;
+  overflow: hidden;
+}
+.cabinet::after { /* scanlines, faint */ content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+.cabinet:hover, .cabinet:focus-visible { transform: translateY(-3px) rotate(-.4deg); box-shadow: inset 0 0 0 2px rgba(0,0,0,.35), 0 0 0 3px var(--sun), var(--lift-2); }
+.cabinet.hot { border-color: var(--kelp-light); animation: cabhot 1.8s ease-in-out infinite; }
+@keyframes cabhot { 50% { box-shadow: inset 0 0 0 2px rgba(0,0,0,.35), 0 0 22px 2px rgba(154,214,127,.55); } }
+.cab-marquee { display: flex; gap: 6px; flex-wrap: wrap; }
+.cab-badge { font: 400 9px/1 var(--pixel); letter-spacing: .04em; text-transform: uppercase; padding: 4px 6px 3px; border-radius: 4px; background: rgba(246,201,69,.16); color: var(--sun); }
+.cab-badge.mp { background: rgba(154,214,127,.18); color: var(--kelp-light); }
+.cab-title { font: 600 21px/1.15 var(--display); font-variation-settings: 'SOFT' 100; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.cab-by { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #b9d3e3; }
+.cab-screen { margin-top: 4px; padding: 8px 10px; border-radius: 8px; background: #071827; border: 1px solid #23506f; min-height: 20px; }
+.cab-hi { font: 400 12px/1 var(--pixel); color: var(--sun); letter-spacing: .03em; }
+.cab-hi.dim { color: #6f93ad; }
+.cab-live { display: inline-flex; align-items: center; gap: 7px; font: 400 12px/1 var(--pixel); color: var(--kelp-light); }
+.cab-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--kelp-light); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .2; } }
+.cab-play { align-self: flex-end; font: 400 12px/1 var(--pixel); color: var(--sun); letter-spacing: .06em; animation: blink 1.4s steps(2) infinite; }
+.cabinet:hover .cab-play { animation: none; color: #fff; }
+
+/* starter games */
+.recipe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.recipe { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 16px; background: var(--s1); border: 1px solid var(--line); box-shadow: var(--lift-1); position: relative; overflow: hidden; }
+.recipe::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 5px; background: var(--sea); }
+.recipe.r-harbor-tag::before { background: var(--buoy); }
+.recipe.r-cannon-cove::before { background: var(--brass); }
+.recipe.r-lighthouse-quiz::before { background: var(--kelp); }
+.recipe h3 { margin: 2px 0 0; font: 600 20px/1.2 var(--display); font-variation-settings: 'SOFT' 100; color: var(--ink-strong); }
+.recipe p { margin: 0; flex: 1; }
+.recipe .btn { align-self: flex-start; margin-top: 6px; }
+.recipe-tag { font: 400 9px/1 var(--pixel); text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+
+/* a launched game's page */
+.game-hero { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: 16px; align-items: stretch; }
+.gh-cab { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: 26px; border-radius: 18px;
+  background: radial-gradient(120% 90% at 30% 0%, #1d4a6e 0%, var(--deep) 75%); border: 2px solid var(--brass); color: #fff; min-height: 220px; position: relative; overflow: hidden; }
+.gh-cab::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 1px, transparent 1px 3px); }
+.gh-title { font: 600 clamp(26px, 3.4vw, 38px)/1.05 var(--display); font-variation-settings: 'SOFT' 100; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+.gh-invite { color: #cfeaf8; }
+.gh-board { padding: 14px; border-radius: 16px; background: var(--bg); border: 1px solid var(--line); }
+@media (max-width: 760px) { .game-hero { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .cabinet, .cabinet.hot, .cab-play, .cab-live i, .btn.play.big { animation: none; } }

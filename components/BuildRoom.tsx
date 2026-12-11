@@ -21,6 +21,7 @@ import { InviteCard } from './Invite';
 import Mission from './Mission';
 import Cheers from './Cheers';
 import { PlayModal, SeaTrialsLive } from './SeaTrial';
+import { useDeleteVoyage } from './DeleteVoyage';
 import { TugSprite, useTugs } from './TugSprite';
 import { shipFor } from './ships';
 import { ago, Avatar, clock, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
@@ -207,6 +208,7 @@ export default function BuildRoom({ id }: { id: string }) {
   const router = useRouter();
   const { modal, toast } = useUI();
   const { build, crew, sessions, prompts, artifacts, chat, todos, flags, mate, loaded, isFresh } = useBuild(id);
+  const delVoyage = useDeleteVoyage();
   const lastOf = useMemo(() => new Map<string, string>(), []);
   const lastAboard = useLastAboard(id);
   const [tab, setTab] = useState<'feed' | 'arts' | 'note'>('feed');
@@ -774,6 +776,12 @@ export default function BuildRoom({ id }: { id: string }) {
               <h3 className="log-h">The crew’s own note</h3>
               <Note build={build} canEdit={isCrew} />
               <div><button className="btn sm" onClick={() => catchUp('pack')} data-key="d">Get the catch-up pack <kbd>D</kbd></button> <span className="lbl">to work on it in your own Claude</span></div>
+              {build.created_by === me?.id && (
+                <div className="danger-zone">
+                  <span className="lbl">Done with this Voyage for good?</span>
+                  <button className="btn sm danger" onClick={() => delVoyage({ id: build.id, title: build.title }, () => router.push('/build'))}>Delete this Voyage</button>
+                </div>
+              )}
             </div>
           )}
 

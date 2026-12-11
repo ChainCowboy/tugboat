@@ -5,7 +5,7 @@ import hljs from 'highlight.js/lib/common';
 import { sb, configured } from '@/lib/supabase';
 import { sound } from './sound';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI } from './ui';
-import { Credits, Leaderboard, PlayModal } from './SeaTrial';
+import { Credits, Leaderboard, PlayModal, isMultiplayer } from './SeaTrial';
 
 type Pub = {
   id: string; builder_id: string; session_id: string | null; title: string; description: string | null; kind: 'file' | 'link';
@@ -20,6 +20,7 @@ export default function PublishedView({ id }: { id: string }) {
   const [stars, setStars] = useState<string[]>([]);
   const [canStar, setCanStar] = useState(false);
   const [preview, setPreview] = useState(true);
+  const [showCode, setShowCode] = useState(false);
   const [inspectors, setInspectors] = useState<{ user_id: string; note: string | null }[]>([]);
   const people = usePeople([p?.builder_id, ...stars, ...inspectors.map((x) => x.user_id)]);
 
@@ -88,11 +89,23 @@ export default function PublishedView({ id }: { id: string }) {
             </p>
           )}
         </div>
-        {isHtml && <button className="btn pri play" onClick={play}>▶ Play <kbd>Y</kbd></button>}
         <button className={`btn ${starred ? 'pri' : ''} starbtn`} onClick={toggleStar} aria-pressed={starred}>
           ★ {starred ? 'Starred' : 'Star'} <span className="mono">{stars.length}</span> <kbd>S</kbd>
         </button>
       </div>
+
+      {isHtml && (
+        <section className="game-hero">
+          <div className="gh-cab">
+            <span className="cab-marquee"><span className="cab-badge">Launched</span>{isMultiplayer(p.content ?? '') && <span className="cab-badge mp">Multiplayer</span>}</span>
+            <span className="gh-title">{p.title}</span>
+            <button className="btn play big" onClick={play}>▶ Play <kbd>Y</kbd></button>
+            <button className="btn sm ghost gh-invite" onClick={async () => { const url = `${location.origin}/play/p/${p.id}`; try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to friends and play together.'); } catch { toast(url); } }}>Invite friends to play</button>
+          </div>
+          <div className="gh-board"><Leaderboard publishedId={p.id} /></div>
+        </section>
+      )}
+      <Credits publishedId={p.id} />
 
       {p.kind === 'link' ? (
         <a className="linkcard" href={p.link!} target="_blank" rel="noopener noreferrer">
@@ -100,6 +113,8 @@ export default function PublishedView({ id }: { id: string }) {
           <span className="linkcard-url">{p.link}</span>
           <span className="lbl">Opens on claude.ai in a new tab</span>
         </a>
+      ) : isHtml && !showCode ? (
+        <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setShowCode(true)}>Show how it’s made (the page and its code)</button>
       ) : (
         <div className="screen" style={{ minHeight: 420 }}>
           <div className="sbar">
@@ -116,8 +131,6 @@ export default function PublishedView({ id }: { id: string }) {
         </div>
       )}
 
-      {isHtml && <div className="pub-games"><Leaderboard publishedId={p.id} /></div>}
-      <Credits publishedId={p.id} />
 
       {stars.length > 0 && (
         <div className="lbl" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>

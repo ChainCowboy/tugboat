@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured, INGEST_URL } from '@/lib/supabase';
 import SessionView from '@/components/SessionView';
+import { useDeleteVoyage } from '@/components/DeleteVoyage';
+import { StarterGames } from '@/components/Recipes';
 import { ago, NotConfigured, useKeys, useMe, useStopStreaming, useUI } from '@/components/ui';
 
 type Key = { id: string; label: string; created_at: string; last_used_at: string | null; revoked_at: string | null };
@@ -141,20 +143,28 @@ function Connect({ keys, reload }: { keys: Key[]; reload: () => void }) {
 function FleetList() {
   const me = useMe();
   const [rows, setRows] = useState<{ role: string; builds: { id: string; title: string; visibility: string; updated_at: string; status: string } | null }[] | null>(null);
+  const [n, setN] = useState(0);
+  const del = useDeleteVoyage();
   useEffect(() => {
     if (!me) return;
     sb().from('build_members').select('role, builds(id, title, visibility, updated_at, status)').eq('user_id', me.id).then(({ data }) => setRows((data as never) ?? []));
-  }, [me]);
+  }, [me, n]);
   const list = (rows ?? []).filter((r) => r.builds).sort((a, b) => b.builds!.updated_at.localeCompare(a.builds!.updated_at));
   if (!rows || list.length === 0) return null;
   return (
     <section className="band" style={{ padding: 0 }}>
       <div className="art-grid">
         {list.map((r) => (
-          <Link key={r.builds!.id} href={`/v/${r.builds!.id}`} className="acard bcard">
-            <span className="acard-kind">{r.role === 'owner' ? 'Captain' : 'Crew'} · {r.builds!.status === 'done' ? 'docked' : ago(r.builds!.updated_at)}{r.builds!.visibility === 'private' ? ' · private' : ''}</span>
-            <span className="acard-title">{r.builds!.title}</span>
-          </Link>
+          <div key={r.builds!.id} className="bcard-wrap">
+            <Link href={`/v/${r.builds!.id}`} className="acard bcard">
+              <span className="acard-kind">{r.role === 'owner' ? 'Captain' : 'Crew'} · {r.builds!.status === 'done' ? 'docked' : ago(r.builds!.updated_at)}{r.builds!.visibility === 'private' ? ' · private' : ''}</span>
+              <span className="acard-title">{r.builds!.title}</span>
+            </Link>
+            {r.role === 'owner' && (
+              <button className="bcard-del" title="Delete this Voyage" aria-label={`Delete ${r.builds!.title}`}
+                onClick={() => del({ id: r.builds!.id, title: r.builds!.title }, () => setN((x) => x + 1))}>🗑</button>
+            )}
+          </div>
         ))}
       </div>
     </section>
@@ -310,8 +320,8 @@ export default function Build() {
     <main className="page">
       <div>
         <span className="flourish">Your Fleet</span>
-        <h1>Build in Claude. Your crew comes aboard here.</h1>
-        <p className="mute" style={{ margin: 0 }}>Connect once, then attach your tug whenever you want company: here, from the tug in your menu bar, or with <kbd>⌃⌥L</kbd>. Keep this page open as a second screen for chat and suggestions.</p>
+        <h1>Build a game in Claude. Your crew plays it here.</h1>
+        <p className="mute" style={{ margin: 0 }}>Attach your tug (here, from the tug in your menu bar, or with <kbd>⌃⌥L</kbd>) and prompt Claude as usual. Every version of your game lands in the Voyage with a ▶ Play button, so friends can play it while you build and send you what to fix.</p>
       </div>
       {liveId && liveBuild && (
         <div className="ondeck-banner">
@@ -328,6 +338,7 @@ export default function Build() {
         toast("You're on deck. Prompt Claude as usual.");
         if (buildId) router.push(`/v/${buildId}`);
       }} />}
+      <StarterGames title="Need an idea? Start with a game" />
       <Connect keys={keys} reload={load} />
     </main>
   );
