@@ -1245,3 +1245,33 @@ button.medal:hover, button.medal:focus-visible { background: var(--s2); outline:
 
 /* Docked lanes: pinned to the bottom of the window whenever the screen's own bottom is out of view */
 .lanes.docked { position: fixed; bottom: 10px; z-index: 40; border-radius: 0 0 14px 14px; overflow: hidden; box-shadow: 0 -6px 24px rgba(13,39,64,.18), 0 8px 24px rgba(13,39,64,.18); border: 1px solid var(--line); }
+
+/* Your prompt box, on every page while your tug is attached */
+.my-lane { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(820px, calc(100vw - 24px)); z-index: 45; border-radius: 14px; overflow: hidden; background: var(--s1); box-shadow: 0 10px 30px rgba(13,39,64,.25), 0 0 0 1px var(--line); }
+.my-lane-go { display: flex; justify-content: space-between; padding: 6px 14px; background: #eef6fb; text-decoration: none; border-bottom: 1px solid var(--line); }
+.my-lane-go:hover { background: #e3f1fa; }
+body:has(.my-lane) main { padding-bottom: 130px; }
+
+/* ---------- The Harbor as a shipyard ---------- */
+.hscene.yard { aspect-ratio: 320 / 176; min-height: 560px; }
+.ys-home { position: absolute; transform: translate(-50%, -100%); opacity: .5; filter: grayscale(.6); border-radius: 50%; transition: opacity .15s, filter .15s; z-index: 2; box-shadow: 0 0 0 2px #fbf6ea; }
+.ys-home:hover, .ys-home:focus-visible { opacity: 1; filter: none; }
+.ys-hand { position: relative; display: flex; flex-direction: column; align-items: center; text-decoration: none; }
+.ys-face { position: relative; border-radius: 50%; padding: 2px; background: var(--acc); box-shadow: 0 3px 0 #4a3216; animation: hail 2.4s ease-in-out infinite; }
+.ys-tug { margin-top: 2px; }
+.ys-pier { position: absolute; display: flex; gap: 4px; z-index: 3; }
+.ys-slip { position: absolute; display: flex; flex-direction: column; align-items: center; z-index: 3; }
+.ys-crew { position: absolute; bottom: calc(100% - 16px); left: 58%; display: flex; gap: 2px; z-index: 4; }
+.ys-sign { margin-top: 26px; display: flex; flex-direction: column; align-items: center; gap: 1px; max-width: 120px; padding: 3px 8px; border-radius: 6px; background: #fbf6ea; border: 2px solid #6b4a22; box-shadow: 0 3px 0 rgba(0,0,0,.2); text-decoration: none; text-align: center; }
+.ys-sign b { font: 600 12px/1.15 var(--display); color: var(--ink-strong); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ys-sign span { font-size: 10px; color: var(--mute); display: flex; gap: 4px; align-items: center; }
+.ys-slip.busy .ys-sign { border-color: var(--acc); }
+.ys-sign:hover { transform: translateY(-2px); }
+.ys-bay { position: absolute; left: 0; right: 0; bottom: 4%; z-index: 2; }
+.ys-bay-empty { text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 2px rgba(13,39,64,.6); margin-top: 6%; }
+.ys-ship { position: absolute; display: flex; flex-direction: column; align-items: center; text-decoration: none; animation: sailby 14s ease-in-out infinite alternate; }
+.ys-ship img { width: 120px; height: auto; image-rendering: pixelated; }
+.ys-ship-tag { margin-top: -8px; padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,.92); font: 600 12px var(--display); color: var(--ink-strong); white-space: nowrap; box-shadow: 0 2px 6px rgba(13,39,64,.2); }
+.ys-ship-tag i { font: 400 10px var(--sans); color: var(--mute); font-style: normal; }
+@keyframes sailby { from { translate: -18px 0; } to { translate: 18px 0; } }
+@media (prefers-reduced-motion: reduce) { .ys-ship, .ys-face { animation: none; } }

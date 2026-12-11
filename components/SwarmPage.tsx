@@ -42,11 +42,11 @@ export default function SwarmPage({ slug }: { slug: string }) {
     setAsks((rq as { user_id: string; message: string | null; created_at: string }[]) ?? []);
     const [l, p, b, a] = await Promise.all([
       db.from('sessions').select('id, title, builder_id, started_at, visibility, prompt_count, build_id').eq('live', true).in('builder_id', ids).order('started_at', { ascending: false }),
-      db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').in('builder_id', ids).order('created_at', { ascending: false }).limit(12),
+      db.from('published').select('id, builder_id, title, kind, path, language, lines, created_at, stars(count)').in('builder_id', ids).order('created_at', { ascending: false }).limit(40),
       db.rpc('leaderboard_builders', { p_swarm: s.id }),
       db.rpc('leaderboard_assists', { p_swarm: s.id }),
       // The Harbor's Fleet: Voyages private to this Harbor, and open Voyages captained by its members.
-      db.from('builds').select('id, title, visibility, updated_at, created_by').or(`swarm_id.eq.${s.id},created_by.in.(${ids.join(',') || '00000000-0000-0000-0000-000000000000'})`).eq('status', 'open').order('updated_at', { ascending: false }).limit(12)
+      db.from('builds').select('id, title, visibility, updated_at, created_by').or(`swarm_id.eq.${s.id},created_by.in.(${ids.join(',') || '00000000-0000-0000-0000-000000000000'})`).eq('status', 'open').order('updated_at', { ascending: false }).limit(10)
         .then((r) => setFleet((r.data as Voyage[]) ?? [])),
     ]);
     setLive((l.data as Live[]) ?? []);
@@ -57,6 +57,10 @@ export default function SwarmPage({ slug }: { slug: string }) {
   useEffect(() => { if (configured) load(); }, [load]);
 
   const mine = !!me && members.some((m) => m.user_id === me.id);
+  // Launches from the last day sail in the Harbor's bay; after that they move on to "Sailed out of …"
+  const dayAgo = Date.now() - 864e5;
+  const today = pubs.filter((p) => new Date(p.created_at).getTime() > dayAgo);
+  const older = pubs.filter((p) => new Date(p.created_at).getTime() <= dayAgo);
   const asked = !!me && asks.some((a) => a.user_id === me.id);
   const requestJoin = async () => {
     if (!me || !sw) return;
@@ -135,8 +139,9 @@ export default function SwarmPage({ slug }: { slug: string }) {
       )}
 
       <HarborScene name={sw.name} people={people}
-        hands={members.map((m) => ({ id: m.user_id, owner: m.role === 'owner', live: live.some((l) => l.builder_id === m.user_id) }))}
-        voyages={fleet.map((b) => ({ ...b, onDeck: live.filter((l) => l.build_id === b.id).length }))} />
+        hands={members.map((m) => { const l = live.find((x) => x.builder_id === m.user_id); return { id: m.user_id, owner: m.role === 'owner', live: !!l, voyage: l?.build_id ?? null }; })}
+        voyages={fleet.map((b) => ({ ...b, onDeck: live.filter((l) => l.build_id === b.id).length }))}
+        launched={today} />
 
       <h2 className="band-h" data-flag="live">On deck now</h2>
       {live.length === 0 ? <p className="note">Nobody in {sw.name} is on deck.</p> : (
@@ -151,7 +156,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
         </ol>
       )}
 
-      <ShippedSea arts={pubs} who={people} title={`Sailed out of ${sw.name}`} blurb="Every Vessel this Harbor launched. Click a ship to see its builder’s Vessels." />
+      <ShippedSea arts={older} who={people} title={`Sailed out of ${sw.name}`} blurb="Every Vessel this Harbor launched. Click a ship to see its builder’s Vessels." />
 
       <section className="boards">
         <div className="board">

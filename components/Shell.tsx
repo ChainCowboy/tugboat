@@ -1,4 +1,5 @@
 'use client';
+import MyLane from './MyLane';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -133,6 +134,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
       {children}
+      <MyLane />
       {nest && <CrowsNest close={() => setNest(false)} />}
       <NudgeInbox />
       <footer className="foot">

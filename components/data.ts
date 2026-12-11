@@ -48,7 +48,7 @@ export function useTyping(id: string | null) {
           const d = payload as Draft;
           setDraft(d.text || d.pasting ? d : null);
           if (stale) clearTimeout(stale);
-          stale = setTimeout(() => setDraft(null), 20_000); // the builder walked away mid-sentence
+          stale = setTimeout(() => setDraft(null), 300_000); // the builder walked away mid-sentence
         })
         .on('broadcast', { event: 'activity' }, ({ payload }) => setActivity(String((payload as { text?: string }).text ?? '')))
         .subscribe();

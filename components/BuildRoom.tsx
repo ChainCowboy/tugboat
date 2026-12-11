@@ -25,7 +25,7 @@ import { ago, Avatar, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRa
 type Person = { name: string; handle: string | null; avatar: string | null };
 
 /** One crew member on deck: what they're typing, or what Claude is doing for them. */
-function Lane({ s, who, tone, mine, prompts, tug }: { s: Session; who: Person; tone: number; mine: boolean; prompts: Prompt[]; tug: unknown }) {
+export function Lane({ s, who, tone, mine, prompts, tug }: { s: Session; who: Person; tone: number; mine: boolean; prompts: Prompt[]; tug: unknown }) {
   const { draft, activity } = useTyping(s.id);
   const cur = prompts.find((p) => p.session_id === s.id && p.status === 'working');
   const typed = useRef(0);
