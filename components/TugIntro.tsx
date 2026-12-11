@@ -1,7 +1,7 @@
 'use client';
 /**
  * Teaching the tug. Three pieces:
- *  - TugDiagram: Claude on the left, the harbor on the right, the tug and its towline between. Flip the switch to attach:
+ *  - TugDiagram: Claude on the left, the harbor on the right, the tug and its towline between. It attaches and detaches by itself:
  *    the line goes taut, ON AIR lights up, and what's typed in Claude shows up in the harbor. Detach: slack line, quiet.
  *  - TugChecklist: install, attach, first prompt; each step ticks itself when Tugboat sees it happen.
  *  - OnAir: the pill in the top bar that always says whether your Claude is live.
@@ -17,7 +17,8 @@ export const TUG_LINE = 'Attached, your crew watches and helps. Docked, it’s j
 const SAMPLE = ['make me a pirate pong game for 2 players', 'make the paddles faster and add a cannonball powerup', 'add a high score board'];
 
 /** auto: plays by itself (attaches and detaches on a loop) with no switch, for places where a switch would look real. */
-export function TugDiagram({ compact = false, auto = false }: { compact?: boolean; auto?: boolean }) {
+export function TugDiagram({ compact = false }: { compact?: boolean }) {
+  const auto = true;
   const [on, setOn] = useState(false);
   const onRef = useRef(false);
   const [typed, setTyped] = useState('');
@@ -40,8 +41,7 @@ export function TugDiagram({ compact = false, auto = false }: { compact?: boolea
     if (!auto) return;
     const t = setInterval(() => { const v = !onRef.current; onRef.current = v; setOn(v); setFeed([]); if (v) setPop((n) => n + 1); }, 4200);
     return () => clearInterval(t);
-  }, [auto]);
-  const flip = () => { const v = !on; onRef.current = v; setOn(v); setFeed([]); if (v) { sound.send(); setPop((n) => n + 1); } };
+  }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className={`tugd ${on ? 'on' : ''} ${compact ? 'compact' : ''}`}>
       <div className="tugd-pane tugd-claude">
@@ -67,17 +67,37 @@ export function TugDiagram({ compact = false, auto = false }: { compact?: boolea
           {on && feed.map((f, i) => <span key={`${i}${f}`} className="tugd-item">⚓ {f}</span>)}
         </div>
       </div>
-      {auto ? (
-        <span className="tugd-demo-cap">{on ? 'Attached: your crew sees it' : 'Docked: nobody sees a thing'}</span>
-      ) : (
-        <div className="tugd-try">
-          <button className={`tugd-switch ${on ? 'on' : ''}`} onClick={flip} aria-pressed={on}>
-            <span className="tugd-knob" />
-            <span>{on ? 'Attached · you’re live' : 'Docked · flip to attach'}</span>
-          </button>
-          <span className="tugd-practice">Try it · just a demo</span>
-        </div>
-      )}
+      <span className="tugd-demo-cap">{on ? 'Attached: your crew sees it' : 'Docked: nobody sees a thing'}</span>
+    </div>
+  );
+}
+
+/** A Mac menu bar with the tug in it, and its menu open on "Attach your tug…", so people know where to look. */
+export function MenuBarMock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 20_000); return () => clearInterval(t); }, []);
+  const clock = `${now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}  ${now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  return (
+    <div className="mbar" aria-label="Where to find the tug: in your Mac's menu bar, top right">
+      <div className="mbar-strip">
+        <span className="mbar-left"><b>Claude</b><span>File</span><span>Edit</span><span>View</span><span>Window</span></span>
+        <span className="mbar-right">
+          <span className="mbar-tug">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/art/tug-16.svg" alt="" width={18} height={18} />
+          </span>
+          <span className="mbar-cc" aria-hidden><i /><i /></span>
+          <span className="mbar-clock">{clock}</span>
+        </span>
+      </div>
+      <div className="mbar-menu">
+        <span className="mbar-item dim">Docked: nothing is shared</span>
+        <span className="mbar-sep" />
+        <span className="mbar-item hot">Attach your tug… <kbd>⌃⌥L</kbd></span>
+        <span className="mbar-item">Go dark <kbd>⌃⌥D</kbd></span>
+        <span className="mbar-item">Open Tugboat</span>
+      </div>
+      <span className="mbar-hint">Your tug lives up here ↑</span>
     </div>
   );
 }
@@ -129,7 +149,7 @@ export function TugChecklist({ keys, liveId, liveBuild, onInstall }: { keys: Key
   }
   const steps = [
     { done: installed, title: 'Install the tug', body: 'A tiny menu-bar app. It only reads Claude, only while attached.', act: <button className="btn sm pri" onClick={onInstall}>Get the tug ↓</button> },
-    { done: attached, title: 'Attach it', body: <>Menu bar ⛴️ → Attach, or press <kbd>⌃⌥L</kbd>.</>, act: null },
+    { done: attached, title: 'Attach it', body: <>Click the tug at the top right of your screen and choose <b>Attach your tug…</b>, or press <kbd>⌃⌥L</kbd>.</>, act: null, show: <MenuBarMock /> },
     { done: prompted, title: 'Ask Claude anything', body: 'Ticks the moment it lands here.', act: null },
   ];
   const at = steps.findIndex((s) => !s.done);
@@ -143,6 +163,7 @@ export function TugChecklist({ keys, liveId, liveBuild, onInstall }: { keys: Key
             <span className="tugc-main"><b>{s.title}</b><span className="lbl">{s.body}</span></span>
             {!s.done && i === at && s.act}
             {!s.done && i === at && i > 0 && <span className="tugc-wait">watching…</span>}
+            {!s.done && i === at && 'show' in s && s.show}
           </li>
         ))}
       </ol>
@@ -179,7 +200,7 @@ export function OnAir() {
   if (!live) {
     return (
       <button className="onair off" title="Your tug is docked: nothing you do in Claude is shared. Click to see how to attach it."
-        onClick={() => modal(<><h3>Your tug is docked</h3><p className="note" style={{ margin: 0 }}>{TUG_LINE}</p><TugDiagram compact auto /><p className="note" style={{ margin: 0 }}>To attach for real: click the ⛴️ in your Mac’s menu bar and choose Attach, or press <kbd>⌃⌥L</kbd>. This light turns red within a few seconds.</p><div style={{ display: 'flex', gap: 8 }}><Link className="btn pri" href="/build" onClick={() => modal(null)}>Set up or attach <kbd>3</kbd></Link><button className="btn" onClick={() => modal(null)}>Close <kbd>Esc</kbd></button></div></>)}>
+        onClick={() => modal(<><h3>Your tug is docked</h3><p className="note" style={{ margin: 0 }}>{TUG_LINE}</p><TugDiagram compact /><MenuBarMock /><p className="note" style={{ margin: 0 }}>To attach: click the tug at the top right of your screen and choose <b>Attach your tug…</b>, or press <kbd>⌃⌥L</kbd>. This light turns red within a few seconds.</p><div style={{ display: 'flex', gap: 8 }}><Link className="btn pri" href="/build" onClick={() => modal(null)}>Set up or attach <kbd>3</kbd></Link><button className="btn" onClick={() => modal(null)}>Close <kbd>Esc</kbd></button></div></>)}>
         <span className="onair-dot" /> Docked · private
       </button>
     );

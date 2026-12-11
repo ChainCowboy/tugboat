@@ -308,7 +308,7 @@ export default function Build() {
           <div className="tug-intro-head">
             <span className="flourish">Build a game with Claude</span>
             <h2>Sign in to start building</h2>
-            <p>Watching and playing are free. To build, your tug connects your Claude to Tugboat: <b>flip the switch ↓</b></p>
+            <p>Watching and playing are free. To build, your tug connects your Claude to Tugboat.</p>
           </div>
           <TugDiagram />
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}><a className="btn pri" href={signInHref()}>Sign in to build</a><Link className="btn" href="/">Keep looking around</Link></div>
@@ -354,13 +354,13 @@ export default function Build() {
           <div className="tug-intro-head">
             <span className="flourish">How the tug works</span>
             <h2>Your tug connects Claude to Tugboat</h2>
-            <p>Attached, your crew watches and helps. Docked, it’s just you and Claude. <b>Flip the switch ↓</b></p>
+            <p>Attached, your crew watches and helps. Docked, it’s just you and Claude.</p>
           </div>
           <TugDiagram />
           <TugChecklist keys={keys} liveId={liveId} liveBuild={liveBuild} onInstall={() => document.getElementById('connect')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
         </section>
       )}
-      {graduated && <button className="linkish tug-how" onClick={() => modal(<><h3>How the tug works</h3><p className="note" style={{ margin: 0 }}>{TUG_LINE}</p><TugDiagram compact auto /><button className="btn" onClick={() => modal(null)}>Got it <kbd>Esc</kbd></button></>)}>⛴️ How the tug works</button>}
+      {graduated && <button className="linkish tug-how" onClick={() => modal(<><h3>How the tug works</h3><p className="note" style={{ margin: 0 }}>{TUG_LINE}</p><TugDiagram compact /><button className="btn" onClick={() => modal(null)}>Got it <kbd>Esc</kbd></button></>)}>⛴️ How the tug works</button>}
       <FleetList />
       {!liveId && <GoLive onLive={(id, buildId) => {
         setLiveId(id); setLiveBuild(buildId);
