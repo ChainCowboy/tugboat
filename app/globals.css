@@ -1399,3 +1399,11 @@ a.vb-row:hover { background: #fff; }
 .entry .r.r-wait { display: block; }
 .csteps li { display: flex; gap: 6px; align-items: baseline; }
 .rich.streaming .rt > :last-child::after, .rich.streaming > :last-child:not(.rt)::after { content: ''; display: inline-block; width: 8px; height: 1em; margin-left: 3px; vertical-align: -2px; background: var(--sea); animation: blink 1s steps(1) infinite; }
+
+/* Asking people to inspect a launch */
+.ask-people { display: flex; flex-direction: column; gap: 6px; }
+.ask-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.ask-person { all: unset; cursor: pointer; display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; padding: 6px 10px; border-radius: 10px; }
+.ask-person:hover { background: #eef6fb; } .ask-person span { display: flex; flex-direction: column; line-height: 1.2; } .ask-person i { font-style: normal; font-size: 12px; color: var(--mute); }
+.ask-person em { font-style: normal; font-weight: 700; font-size: 13px; color: var(--sea); } .ask-person.asked em { color: #2e8a57; } .ask-person.asked { cursor: default; opacity: .8; }
+.card:has(.signoff-card) { width: min(560px, 94vw); }

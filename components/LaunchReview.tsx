@@ -28,8 +28,10 @@ export function SignoffStatus({ id, title, signed, close }: { id: string; title:
     <div className="signoff-card">
       <span className="lbl">Ready for sign-off</span>
       <h3>Two crewmates launch it</h3>
-      <p className="note" style={{ margin: 0 }}>A Vessel launches once two other people have looked it over and signed off. Send them this link. Anyone with an account who can see this Voyage can sign.</p>
+      <p className="note" style={{ margin: 0 }}>A Vessel launches once two other people have looked it over and signed off. Ask your followers or anyone on Tugboat: they get it in their Crow’s Nest and can sign straight away.</p>
       <SignoffMeter signed={signed} who={people} />
+      <AskPeople id={id} />
+      <span className="lbl">Or send the link yourself</span>
       <div className="invite-link"><input className="field" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Sign-off link" />
         <button className="btn pri" onClick={copy} data-key="Enter" autoFocus>Copy link <kbd>⏎</kbd></button></div>
       <div className="invite-ways">
@@ -117,7 +119,7 @@ export default function LaunchReview({ id }: { id: string }) {
       <div className="lr-actions">
         {mine ? (
           <>
-            <button className="btn pri" onClick={() => modal(<SignoffStatus id={id} title={req.title} signed={signed} close={() => modal(null)} />)} data-key="i">Ask two crewmates <kbd>I</kbd></button>
+            <button className="btn pri" onClick={() => modal(<SignoffStatus id={id} title={req.title} signed={signed} close={() => modal(null)} />)} data-key="i">Ask people to inspect <kbd>I</kbd></button>
             <button className="btn" onClick={withdraw} data-key="w">Withdraw <kbd>W</kbd></button>
             <span className="note">You can’t sign off your own launch.</span>
           </>
@@ -143,3 +145,59 @@ export default function LaunchReview({ id }: { id: string }) {
     </main>
   );
 }
+
+/** Ask people to inspect: your followers first, or search anyone on Tugboat by name or handle. */
+export function AskPeople({ id }: { id: string }) {
+  const me = useMe();
+  const { toast } = useUI();
+  const [q, setQ] = useState('');
+  const [followers, setFollowers] = useState<P[]>([]);
+  const [found, setFound] = useState<P[]>([]);
+  const [asked, setAsked] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!me) return;
+    const db = sb();
+    db.from('follows').select('follower_id').eq('followee_id', me.id).limit(60).then(async ({ data }) => {
+      const ids = (data ?? []).map((x: { follower_id: string }) => x.follower_id);
+      if (!ids.length) return;
+      const { data: ps } = await db.from('profiles').select('id, display_name, handle, avatar_url').in('id', ids);
+      setFollowers((ps as P[]) ?? []);
+    });
+    db.from('signoff_asks').select('user_id').eq('request_id', id).then(({ data }) => setAsked(new Set((data ?? []).map((x: { user_id: string }) => x.user_id))));
+  }, [me, id]);
+  useEffect(() => {
+    const term = q.trim().replace(/^@/, '');
+    if (term.length < 2) { setFound([]); return; }
+    const t = setTimeout(async () => {
+      const like = `%${term.replace(/[%_]/g, '')}%`;
+      const { data } = await sb().from('profiles').select('id, display_name, handle, avatar_url').or(`display_name.ilike.${like},handle.ilike.${like}`).neq('id', me?.id ?? '').limit(8);
+      setFound((data as P[]) ?? []);
+    }, 180);
+    return () => clearTimeout(t);
+  }, [q, me]);
+  const ask = async (p: P) => {
+    if (!me || asked.has(p.id)) return;
+    const { error } = await sb().from('signoff_asks').insert({ request_id: id, user_id: p.id, asked_by: me.id });
+    if (error) return toast(error.message.includes('relation') ? 'Run signoff_asks.sql in Supabase first' : 'Could not ask them');
+    setAsked((s) => new Set([...s, p.id])); sound.tick(); toast(`Asked ${p.display_name.split(' ')[0]} to inspect it`);
+  };
+  const list = q.trim().length >= 2 ? found : followers;
+  return (
+    <div className="ask-people">
+      <span className="lbl">Ask someone to inspect it</span>
+      <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search anyone on Tugboat by name or @handle"
+        onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) { e.preventDefault(); ask(list[0]); } }} aria-label="Search people" />
+      <span className="lbl">{q.trim().length >= 2 ? (found.length ? 'People on Tugboat' : 'Nobody by that name yet') : followers.length ? 'Your followers' : 'Search for anyone above (nobody follows you yet)'}</span>
+      <div className="ask-list">
+        {list.map((p) => (
+          <button key={p.id} className={`ask-person ${asked.has(p.id) ? 'asked' : ''}`} onClick={() => ask(p)} disabled={asked.has(p.id)}>
+            <Avatar p={{ name: p.display_name, handle: p.handle, avatar: p.avatar_url }} size={26} />
+            <span><b>{p.display_name}</b><i>@{p.handle}</i></span>
+            <em>{asked.has(p.id) ? 'Asked ✓' : 'Ask'}</em>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+type P = { id: string; display_name: string; handle: string; avatar_url: string | null };

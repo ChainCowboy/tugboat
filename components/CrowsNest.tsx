@@ -29,7 +29,7 @@ type Kind = 'nudge' | 'flag' | 'idea' | 'launch';
 export function NudgeInbox() {
   const me = useMe();
   const people = usePeople([]);
-  const [shown, setShown] = useState<(Nudge & { from: string; voyage: string })[]>([]);
+  const [shown, setShown] = useState<(Nudge & { from: string; voyage: string; href?: string })[]>([]);
   useEffect(() => {
     if (!me || !configured) return;
     const db = sb();
@@ -56,12 +56,31 @@ export function NudgeInbox() {
       .subscribe();
     return () => { db.removeChannel(ch); };
   }, [me]);
+  // Someone asks you to inspect their Vessel: pop it up too.
+  useEffect(() => {
+    if (!me || !configured) return;
+    const db = sb();
+    const ch = db.channel(`asks-${me.id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'signoff_asks', filter: `user_id=eq.${me.id}` }, async (e) => {
+        const a = e.new as { request_id: string; asked_by: string };
+        const [{ data: f }, { data: r }] = await Promise.all([
+          db.from('profiles').select('display_name').eq('id', a.asked_by).maybeSingle(),
+          db.from('launch_requests').select('title').eq('id', a.request_id).maybeSingle(),
+        ]);
+        sound.aboard();
+        const n = { id: 'ask-' + a.request_id, build_id: '', from_user: a.asked_by, to_user: me.id, text: `Inspect “${r?.title ?? 'a Vessel'}” and sign off?`, created_at: new Date().toISOString(), from: f?.display_name ?? 'Someone', voyage: 'asks you to inspect', href: `/launch/${a.request_id}` };
+        setShown((l) => [...l, n]);
+        setTimeout(() => setShown((l) => l.filter((x) => x.id !== n.id)), 15_000);
+      })
+      .subscribe();
+    return () => { db.removeChannel(ch); };
+  }, [me]);
   void people;
   if (!shown.length) return null;
   return (
     <div className="nudges" role="status" aria-live="polite">
       {shown.map((n) => (
-        <Link key={n.id} href={`/v/${n.build_id}`} className="nudge" onClick={() => setShown((l) => l.filter((x) => x.id !== n.id))}>
+        <Link key={n.id} href={n.href ?? `/v/${n.build_id}`} className="nudge" onClick={() => setShown((l) => l.filter((x) => x.id !== n.id))}>
           <span className="lbl">⚑ {n.from} · {n.voyage}</span>
           <span className="nudge-text">{n.text}</span>
         </Link>
@@ -81,6 +100,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
   const [flags, setFlags] = useState<Flag[]>([]);
   const [nudges, setNudges] = useState<Nudge[]>([]);
   const [pubs, setPubs] = useState<Pub[]>([]);
+  const [inspect, setInspect] = useState<{ request_id: string; asked_by: string; created_at: string; title: string; builder_id: string }[]>([]);
   const [captained, setCaptained] = useState<Voyage[]>([]);
   const [chart, setChart] = useState<Record<string, { crew: Crew[]; todos: Todo[]; flags: Flag[]; sugs: number }>>({});
   const [loaded, setLoaded] = useState(false);
@@ -88,7 +108,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
   const [cleared, setCleared] = useState<Set<string>>(new Set());
   const [undo, setUndo] = useState<{ label: string; items: [Kind, string][]; todo?: string } | null>(null);
   const people = usePeople([
-    ...onDeck.map((s) => s.builder_id), ...sugs.map((x) => x.user_id), ...nudges.map((n) => n.from_user), ...pubs.map((p) => p.builder_id),
+    ...onDeck.map((s) => s.builder_id), ...inspect.map((x) => x.asked_by), ...sugs.map((x) => x.user_id), ...nudges.map((n) => n.from_user), ...pubs.map((p) => p.builder_id),
     ...flags.map((f) => f.created_by), ...Object.values(chart).flatMap((c) => c.crew.map((m) => m.user_id)),
   ]);
 
@@ -102,6 +122,9 @@ export default function CrowsNest({ close }: { close: () => void }) {
       db.from('nudges').select('*').or(`to_user.eq.${me.id},to_user.is.null`).neq('from_user', me.id).gte('created_at', new Date(Date.now() - 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(10),
       db.from('published').select('id, title, builder_id, created_at').order('created_at', { ascending: false }).limit(12),
     ]);
+    const { data: ia } = await db.from('signoff_asks').select('request_id, asked_by, created_at, launch_requests(title, builder_id)').eq('user_id', me.id).order('created_at', { ascending: false }).limit(20);
+    setInspect(((ia ?? []) as unknown as { request_id: string; asked_by: string; created_at: string; launch_requests: { title: string; builder_id: string } | null }[])
+      .filter((x) => x.launch_requests).map((x) => ({ request_id: x.request_id, asked_by: x.asked_by, created_at: x.created_at, title: x.launch_requests!.title, builder_id: x.launch_requests!.builder_id })));
     const { data: cl } = await db.from('nest_cleared').select('kind, ref_id').eq('user_id', me.id).gte('cleared_at', new Date(Date.now() - 30 * 864e5).toISOString());
     setCleared(new Set(((cl as { kind: string; ref_id: string }[]) ?? []).map((c) => `${c.kind}:${c.ref_id}`)));
     type Row = { build_id: string; role: string; builds: (Voyage & { status: string }) | null };
@@ -208,7 +231,8 @@ export default function CrowsNest({ close }: { close: () => void }) {
   const vNudges = nudges.filter((n) => !isOut('nudge', n.id)), vFlags = flags.filter((f) => !isOut('flag', f.id)), vSugs = sugs.filter((x) => !isOut('idea', x.id));
   const vPubs = pubs.filter((p) => !isOut('launch', p.id)).slice(0, 6);
   const mineSorted = [...mine].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
-  const waiting = vSugs.length + mine.length + vFlags.length + vNudges.length;
+  const waiting = vSugs.length + mine.length + vFlags.length + vNudges.length + inspect.length;
+  const decline = async (rid: string) => { if (!me) return; setInspect((l) => l.filter((x) => x.request_id !== rid)); await sb().from('signoff_asks').delete().eq('request_id', rid).eq('user_id', me.id); };
   const clearAll = () => clear([...vNudges.map((n) => ['nudge', n.id] as [Kind, string]), ...vFlags.map((f) => ['flag', f.id] as [Kind, string]), ...vSugs.map((x) => ['idea', x.id] as [Kind, string])], `Cleared ${vNudges.length + vFlags.length + vSugs.length} items`);
   /** A row on the lookout with a clear (or check-off) button beside it. */
   const item = (key: string, row: React.ReactNode, onClear: () => void, label: string) => (
@@ -272,6 +296,12 @@ export default function CrowsNest({ close }: { close: () => void }) {
               <h3 className="nest-h">Waiting for you {waiting > 0 && <span className="pill">{waiting}</span>}
                 {vNudges.length + vFlags.length + vSugs.length > 1 && <button className="btn sm ghost nest-clear-all" onClick={clearAll}>Clear all <kbd>A</kbd></button>}</h3>
               {waiting === 0 && <p className="note nest-clear">⚓ All clear. Nothing needs you right now.</p>}
+              {inspect.length > 0 && <h4 className="nest-sub">Asked to inspect</h4>}
+              {inspect.map((x) => item(x.request_id,
+                <button className="nest-row inspect" onClick={() => go(`/launch/${x.request_id}`)}>
+                  <span aria-hidden="true">🔍</span>
+                  <span className="nest-main"><b>{x.title}</b><span className="lbl">{people(x.asked_by).name} asks you to inspect and sign off · {ago(x.created_at)}</span></span>
+                </button>, () => decline(x.request_id), 'Decline'))}
               {mineSorted.length > 0 && <h4 className="nest-sub">Your cards</h4>}
               {mineSorted.map((t) => item(t.id,
                 <button className="nest-row" onClick={() => go(`/v/${t.build_id}`)}>

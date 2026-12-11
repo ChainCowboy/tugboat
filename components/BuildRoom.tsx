@@ -504,7 +504,10 @@ export default function BuildRoom({ id }: { id: string }) {
       const el = screen.current;
       if (!el) return;
       const top = el.getBoundingClientRect().top + window.scrollY;
-      el.style.setProperty('--screen-h', `${Math.max(380, window.innerHeight - top - 18)}px`);
+      // Big: nearly the whole window. Scroll down and the header slides away; the typing lane docks to the
+      // bottom of the window whenever the screen's own bottom is out of view, so it's always in sight.
+      void top;
+      el.style.setProperty('--screen-h', `${Math.max(520, window.innerHeight - 28)}px`);
     };
     fit();
     const ro = new ResizeObserver(fit);
