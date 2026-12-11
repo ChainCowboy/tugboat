@@ -389,13 +389,19 @@ func readTailPieces(_ web: AXUIElement, marker: String, budget: Int = 25000) -> 
     let role = knownRole ?? axRole(el)
     // A page inside the chat (an artifact preview, an embedded site) isn't the conversation.
     if role == "AXWebArea" && depth > 0 { return false }
+    // The message box is what you're typing now, never part of the conversation.
+    if role == "AXTextArea" || role == "AXTextField" { return false }
     if role == "AXStaticText" {
       if let v = axString(el, kAXValueAttribute as String), !v.isEmpty {
         let style = (ctx.code == nil && ctx.heading == nil) ? axStyle(el, v.utf16.count) : ""
         out.append(piece(v, el, ctx, style: style))
         joined = squash(v) + joined
         if joined.count > 4000 { joined = String(joined.prefix(4000)) }
-        if joined.hasPrefix(marker) || squash(v).contains(marker) { found = true; return true }
+        // Your message starts with the prompt. (Anywhere else, say Claude quoting your words back in its
+        // answer, isn't your message: matching there would read the turns after it as the answer.)
+        var own = squash(v)
+        if own.hasPrefix("yousaid:") { own.removeFirst(8) }
+        if joined.hasPrefix(marker) || own.hasPrefix(marker) { found = true; return true }
       }
       return false
     }
