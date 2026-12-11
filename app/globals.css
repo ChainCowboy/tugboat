@@ -1338,3 +1338,64 @@ a.vb-row:hover { background: #fff; }
 .vb-eta { font-size: 13px; } .vb-eta.late { color: #a83a2c; font-weight: 700; } .vb-eta.soon { color: #8a5b06; font-weight: 600; }
 .vb-work { display: grid; gap: 3px; } .vb-cap { display: flex; gap: 6px; align-items: center; font-size: 13px; }
 @media (max-width: 900px) { .vb-row { grid-template-columns: 1fr 1fr; } .vb-head { display: none; } }
+
+/* ---------- The live feed: clear about what Claude is doing ---------- */
+.phase { margin-left: 6px; font: 600 11px var(--sans); padding: 2px 9px; border-radius: 99px; background: #eef3f6; color: var(--ink); max-width: 52ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phase.ph-thinking { background: #eef0ff; color: #4f46e5; }
+.phase.ph-tools { background: #fff4d6; color: #8a5b06; }
+.phase.ph-writing { background: #e3f1fa; color: var(--sea); }
+.phase.ph-done { background: #e3f5ea; color: #2e8a57; }
+.r-clock { margin-left: auto; font-variant-numeric: tabular-nums; }
+.dots::after { content: ''; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
+@keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+.csteps { list-style: none; margin: 4px 0 10px; padding: 0 0 0 4px; display: grid; gap: 3px; font: 12.5px var(--sans); color: var(--mute); border-left: 2px dashed #d5e3ec; }
+.csteps li { padding-left: 10px; } .csteps li.cur { color: #8a5b06; font-weight: 600; } .csteps li.cur span { display: inline-block; animation: spin 1s linear infinite; }
+.csteps.folded { border-left: 0; padding-left: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.rich.streaming { position: relative; }
+.rich .caret, .rich + .caret { display: inline-block; width: 8px; height: 1.1em; margin-left: 2px; vertical-align: text-bottom; background: var(--sea); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.r-think { display: flex; gap: 6px; padding: 6px 0 2px; }
+.r-think span { width: 46px; height: 8px; border-radius: 99px; background: linear-gradient(90deg, #e3eef5, #cfe3f0, #e3eef5); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+.r-think span:nth-child(2) { width: 90px; } .r-think span:nth-child(3) { width: 60px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.entry.just-done .r { animation: landed 1.4s ease-out; }
+.entry.just-done .phase.ph-done { animation: hotpulse .3s ease-in-out 3 alternate; }
+@keyframes landed { 0% { background: rgba(46,138,87,.12); } 100% { background: transparent; } }
+.entry .r { border-radius: 10px; }
+/* a prompt on its way */
+.entry.incoming { animation: slidein .35s ease-out; }
+.entry .p.sending { opacity: .85; box-shadow: 0 0 0 2px #cfe3f0, 0 0 0 6px rgba(27,103,154,.08); animation: launchpulse 1.4s ease-in-out infinite; }
+@keyframes slidein { from { transform: translateY(14px); opacity: 0; } }
+@keyframes launchpulse { 50% { box-shadow: 0 0 0 2px #9cc8e6, 0 0 0 10px rgba(27,103,154,.04); } }
+/* the lane */
+.lane-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lane.sending { opacity: 1; }
+.wpm-chip { font: 700 11px var(--mono); padding: 1px 8px; border-radius: 99px; background: #eef0ff; color: #4f46e5; }
+.wpm-chip.hot { background: #fde4e0; color: #a83a2c; animation: hotpulse .6s ease-in-out infinite alternate; }
+@keyframes hotpulse { to { transform: scale(1.08); } }
+.link-dot { width: 7px; height: 7px; border-radius: 50%; background: #2e8a57; box-shadow: 0 0 0 3px rgba(46,138,87,.15); margin-left: auto; }
+.link-dot.connecting { background: #f2c230; box-shadow: 0 0 0 3px rgba(242,194,48,.2); }
+.link-dot.lost { background: #d9412f; animation: blink 1s steps(1) infinite; }
+/* ---------- Cheers ---------- */
+.cheer-sky { position: absolute; inset: 0 0 60px 0; pointer-events: none; overflow: hidden; z-index: 6; }
+.cheer-fly { position: absolute; bottom: 0; display: flex; flex-direction: column; align-items: center; animation: floatup 2.6s ease-out forwards; }
+.cheer-fly b { font-size: 30px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.15)); }
+.cheer-fly i { font: 600 10px var(--sans); color: var(--mute); font-style: normal; background: rgba(255,255,255,.85); padding: 0 6px; border-radius: 99px; }
+.cheer-fly.mine i { color: var(--sea); }
+@keyframes floatup { 0% { transform: translateY(0) scale(.6); opacity: 0; } 12% { opacity: 1; transform: translateY(-30px) scale(1.15); } 100% { transform: translateY(-340px) translateX(20px) scale(.9); opacity: 0; } }
+.cheer-bar { position: absolute; right: 12px; bottom: 74px; z-index: 7; display: flex; gap: 2px; padding: 4px; border-radius: 99px; background: rgba(255,255,255,.92); box-shadow: 0 4px 14px rgba(13,39,64,.15); opacity: .55; transition: opacity .2s; }
+.cheer-bar:hover, .cheer-bar:focus-within { opacity: 1; }
+.cheer-bar button { all: unset; cursor: pointer; position: relative; font-size: 20px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; transition: transform .12s; }
+.cheer-bar button:hover { transform: scale(1.25); background: #eef6fb; }
+.cheer-bar kbd { position: absolute; bottom: -14px; font-size: 8px; display: none; }
+.cheer-bar:hover kbd { display: block; }
+.heave { position: absolute; inset: 0; z-index: 8; pointer-events: none; display: grid; place-items: center; background: linear-gradient(180deg, transparent 40%, rgba(90,169,214,.35)); animation: heave 2.2s ease-out forwards; }
+.heave span { font: 400 26px var(--pixel); color: #fff; text-shadow: 0 3px 0 #1b679a, 0 0 18px rgba(27,103,154,.6); animation: heavetext 2.2s ease-out forwards; }
+@keyframes heave { 0% { opacity: 0; transform: translateY(40%); } 25% { opacity: 1; transform: translateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10%); } }
+@keyframes heavetext { 0% { transform: scale(.5) rotate(-6deg); } 30% { transform: scale(1.2) rotate(3deg); } 60% { transform: scale(1) rotate(0); } }
+@media (prefers-reduced-motion: reduce) { .cheer-fly, .heave, .wpm-chip.hot, .entry.incoming, .entry .p.sending { animation: none !important; } }
+
+.entry .r.r-wait { display: block; }
+.csteps li { display: flex; gap: 6px; align-items: baseline; }
+.rich.streaming .rt > :last-child::after, .rich.streaming > :last-child:not(.rt)::after { content: ''; display: inline-block; width: 8px; height: 1em; margin-left: 3px; vertical-align: -2px; background: var(--sea); animation: blink 1s steps(1) infinite; }

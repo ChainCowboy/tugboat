@@ -1,12 +1,13 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sb } from '@/lib/supabase';
-import { useSession, useTyping, type Artifact, type Chat, type Prompt, type Session, poke } from './data';
+import { useLive, useSession, useTyping, type Artifact, type Chat, type Prompt, type Session, poke } from './data';
 import Artifacts, { ArtButton, withoutDupes } from './Artifacts';
 import { sound } from './sound';
+import Cheers from './Cheers';
 import { PublishForm } from './Publish';
 import RichText, { Inline } from './RichText';
-import { dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI, useFeedScroll } from './ui';
+import { clock, dur, ago, pad2, prettyModel, useKeys, useMe, useNames, useTick, useUI, useFeedScroll } from './ui';
 
 type Props = {
   id: string;
@@ -17,18 +18,39 @@ type Props = {
   nextBar?: ReactNode;
 };
 
-export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt }: {
+export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt, watch }: {
   p: Prompt; name?: (id?: string | null) => string; by?: ReactNode; tone?: number;
   flag?: { note: string | null; by: string; quote?: string | null } | null;
   /** Artifacts made or changed by this prompt: big buttons under the answer that open them in the Artifacts tab. */
   arts?: Artifact[]; onOpenArt?: (a: Artifact) => void;
   /** A spotter's "look here" on this reply, and (for spotters) a way to add or clear one. */
   onFlag?: () => void;
+  /** The newest prompt on a live stream: follow Claude's answer and steps live, straight off the broadcast. */
+  watch?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const long = (p.response?.length ?? 0) > 3200;
+  const [showSteps, setShowSteps] = useState(false);
+  const live = useLive(watch ? p.session_id : null);
+  useTick(watch && p.status === 'working' ? 1000 : 0);
+  // The broadcast copy of the answer is the freshest; the database copy catches up behind it.
+  const lr = watch && live.reply && live.reply.n === p.n ? live.reply : null;
+  const response = lr && (lr.text.length >= (p.response?.length ?? 0) || lr.done) ? lr.text : p.response;
+  const done = p.status === 'done' || !!lr?.done;
+  const model = lr?.model ?? p.model;
+  const steps = watch && (!live.landed || live.landed.n === p.n || live.landed.n < p.n) ? live.steps : [];
+  const phase = done ? 'done' : response ? 'writing' : live.activity ? 'tools' : 'thinking';
+  const took = p.responded_at ? Math.max(1, Math.round((new Date(p.responded_at).getTime() - new Date(p.created_at).getTime()) / 1000)) : null;
+  const words = response ? response.trim().split(/\s+/).length : 0;
+  const long = (response?.length ?? 0) > 3200;
+  // The moment the answer lands: a short glow (only for answers that finish while you're watching).
+  const wasDone = useRef(done);
+  const [justDone, setJustDone] = useState(false);
+  useEffect(() => {
+    if (done && !wasDone.current) { setJustDone(true); const t = setTimeout(() => setJustDone(false), 1600); wasDone.current = done; return () => clearTimeout(t); }
+    wasDone.current = done;
+  }, [done]);
   return (
-    <div className={`entry ${tone !== undefined ? `tone t${tone % 4}` : ''} ${flag ? 'flagged' : ''}`} data-prompt={p.id}>
+    <div className={`entry ${tone !== undefined ? `tone t${tone % 4}` : ''} ${flag ? 'flagged' : ''} ph-${phase} ${justDone ? 'just-done' : ''}`} data-prompt={p.id}>
       {flag && (
         <div className="flagnote">⚑ Look here{flag.note ? `: ${flag.note}` : ''} <span className="lbl">· {flag.by}</span>
           {flag.quote && <blockquote className="flagquote">“{flag.quote}”</blockquote>}
@@ -39,21 +61,61 @@ export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt }: {
         <span className="p-n">#{pad2(p.n)}</span>
         {p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={p.text} />}
       </div>
-      {p.status === 'working' && !p.response ? (
-        <div className="r r-wait"><span className="r-who"><span className="r-mark chug" aria-hidden="true"><i /></span>Claude</span><span className="mute">is working…</span></div>
-      ) : p.response ? (
-        <div className="r">
-          <div className="r-who"><span className={`r-mark ${p.status === 'working' ? 'chug' : ''}`} aria-hidden="true">{p.status === 'working' && <i />}</span>Claude{p.model ? <span className="lbl"> · {prettyModel(p.model)}</span> : null}</div>
-          <div className={`rich ${long && !open ? 'clip' : ''}`}><RichText text={p.response} /></div>
-          {long && <button className="more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read the whole answer'}</button>}
+      <div className={`r ${response ? '' : 'r-wait'}`}>
+        <div className="r-who">
+          <span className={`r-mark ${!done ? 'chug' : ''}`} aria-hidden="true">{!done && <i />}</span>
+          Claude{model ? <span className="lbl"> · {prettyModel(model)}</span> : null}
+          <span className={`phase ph-${phase}`} role="status">
+            {phase === 'thinking' && <>Thinking<span className="dots" aria-hidden /></>}
+            {phase === 'tools' && <>Working: {live.activity}</>}
+            {phase === 'writing' && <>Writing the answer · {words} words</>}
+            {phase === 'done' && <>✓ Answered{took ? ` in ${took < 90 ? `${took}s` : `${Math.round(took / 60)}m`}` : ''}</>}
+          </span>
+          {!done && <span className="lbl r-clock">{clock(p.created_at)}</span>}
         </div>
-      ) : null}
+        {steps.length > 0 && (
+          <ol className={`csteps ${done && !showSteps ? 'folded' : ''}`} aria-label="What Claude did">
+            {(done && !showSteps ? [] : steps).map((st, k) => {
+              const cur = !done && k === steps.length - 1;
+              return <li key={k} className={cur ? 'cur' : 'past'}><span aria-hidden>{cur ? '◐' : '✓'}</span> {st.text}</li>;
+            })}
+            {done && <li><button className="more" onClick={() => setShowSteps(!showSteps)}>{showSteps ? 'Hide' : `Claude took ${steps.length} step${steps.length === 1 ? '' : 's'}`}</button></li>}
+          </ol>
+        )}
+        {response ? (
+          <>
+            <div className={`rich ${long && !open ? 'clip' : ''} ${!done ? 'streaming' : ''}`}><RichText text={response} /></div>
+            {long && <button className="more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Read the whole answer'}</button>}
+          </>
+        ) : !done ? <div className="r-think" aria-hidden><span /><span /><span /></div> : null}
+      </div>
       <div className="meta">{ago(p.created_at)}
         {onFlag && <button className="flagbtn" onClick={onFlag}>{flag ? 'Clear flag' : '⚑ Flag'}</button>}
       </div>
       {!!arts?.length && onOpenArt && (
         <div className="artbtns">{arts.map((a) => <ArtButton key={a.id} a={a} onOpen={onOpenArt} />)}</div>
       )}
+    </div>
+  );
+}
+
+/**
+ * What's on its way for a live stream: the prompt the moment it leaves the message box ("sending to Claude"),
+ * shown until the real one lands in the feed.
+ */
+export function Incoming({ sessionId, lastN, by, tone }: { sessionId: string; lastN: number; by?: ReactNode; tone?: number }) {
+  const live = useLive(sessionId);
+  useTick(live.sending ? 1000 : 0);
+  const pending = live.sending && Date.now() - live.sending.at < 45_000 ? live.sending : live.landed && live.landed.n > lastN ? { text: live.landed.text, held: live.landed.held, at: live.landed.at } : null;
+  if (!pending) return null;
+  return (
+    <div className={`entry incoming ${tone !== undefined ? `tone t${tone % 4}` : ''}`} aria-live="polite">
+      {by && <div className="by">{by}</div>}
+      <div className="p sending">
+        <span className="p-n">{live.landed && live.landed.n > lastN ? `#${pad2(live.landed.n)}` : 'Sending to Claude…'}</span>
+        {pending.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={pending.text} />}
+      </div>
+      <div className="r r-wait"><div className="r-who"><span className="r-mark chug" aria-hidden="true"><i /></span>Claude<span className="phase ph-thinking">Reading your prompt<span className="dots" aria-hidden /></span></div><div className="r-think" aria-hidden><span /><span /><span /></div></div>
     </div>
   );
 }
@@ -300,13 +362,15 @@ export default function SessionView({ id, mode, actions, nextBar }: Props) {
             {music}
           </div>
           {cur && <div className="run" />}
+          {tab === 'feed' && s?.live && <Cheers topic={s.id} />}
           {tab === 'feed' ? (
             <div className="log" ref={log}>
-              {prompts.length ? prompts.map((p) => (
-                <Entry key={p.id} p={p} name={name} arts={artsByPrompt.get(p.n)} onOpenArt={openArt} />
+              {prompts.length ? prompts.map((p, k) => (
+                <Entry key={p.id} p={p} name={name} arts={artsByPrompt.get(p.n)} onOpenArt={openArt} watch={!!s?.live && k === prompts.length - 1} />
               )) : (
                 <div className="mute">{mode === 'build' ? 'Prompt Claude Code as usual. Your prompts and its answers show up here.' : 'No prompts yet. The first one will show up here.'}</div>
               )}
+              {s?.live && <Incoming sessionId={s.id} lastN={prompts.length ? prompts[prompts.length - 1].n : 0} />}
             </div>
           ) : (
             <Artifacts

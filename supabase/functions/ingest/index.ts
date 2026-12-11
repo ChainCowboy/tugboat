@@ -37,7 +37,7 @@ const LANG: Record<string, string> = {
 };
 
 type Body = {
-  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity' | 'pair' | 'go_live' | 'end' | 'music' | 'listen' | 'pull' | 'nudges_seen' | 'mate';
+  event: 'prompt' | 'response' | 'artifact' | 'ping' | 'draft' | 'dark' | 'activity' | 'sending' | 'pair' | 'go_live' | 'end' | 'music' | 'listen' | 'pull' | 'nudges_seen' | 'mate';
   claude_session_id?: string;
   /** Where it came from: the Claude Code hook, or the Mac helper reading the Claude app or claude.ai. */
   source?: 'claude-code' | 'claude-app' | 'claude-web';
@@ -53,6 +53,11 @@ type Body = {
   artifact?: { path?: string; content?: string; link?: string; title?: string };
   /** Live typing (Mac helper). Already delayed and masked on the builder's machine; masked again here. */
   draft?: { text?: string; pasting?: boolean };
+  /** Live frames carry the helper's sequence number and clock, so viewers can drop late, out-of-order frames. */
+  seq?: number;
+  t?: number;
+  /** "sending": the prompt as it left the message box, before Claude has it. */
+  text?: string;
   dark?: boolean;
   /** Claude's status line while it works, e.g. "Reviewing the tests · 11s" (Mac helper). */
   activity?: string;
@@ -78,8 +83,8 @@ type Body = {
 /** Live typing goes out over a private Realtime broadcast: nothing is stored. */
 // Lets work finish after the reply is sent (the First Mate writes the log in the background).
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
-const later = (p: Promise<unknown>) => {
-  const safe = p.catch((e) => console.log('background task failed:', e instanceof Error ? e.message : 'unknown'));
+const later = (p: PromiseLike<unknown>) => {
+  const safe = Promise.resolve(p).catch((e) => console.log('background task failed:', e instanceof Error ? e.message : 'unknown'));
   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(safe);
 };
 
@@ -102,6 +107,18 @@ async function broadcast(sessionId: string, event: string, payload: Record<strin
 const SITES = (Deno.env.get('SITE_ORIGINS') ?? 'https://tugboat-topaz.vercel.app,http://localhost:3000').split(',').map((x) => x.trim());
 const json = (status: number, data: unknown) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+
+// The fast lane. Live frames (typing, Claude's answer as it's written, what Claude is doing) shouldn't wait on
+// the database: who a key belongs to and which stream is live are remembered for a few seconds per instance, and
+// the broadcast goes out after the helper has its reply.
+type KeyHit = { id: string; user_id: string; at: number; stamped: number };
+type LiveHit = { session: Record<string, unknown> | null; at: number };
+const keyCache = new Map<string, KeyHit>();
+const liveCache = new Map<string, LiveHit>();
+const lastPartialWrite = new Map<string, number>();
+const KEY_TTL = 60_000, LIVE_TTL = 4_000;
+const FAST = new Set(['draft', 'activity', 'sending']);
+const forgetLive = (userId: string) => liveCache.delete(userId);
 
 async function sha256Hex(s: string) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
@@ -171,23 +188,39 @@ async function handle(req: Request): Promise<Response> {
 
   if (!/^tug_[0-9a-f]{48}$/.test(key)) return json(401, { error: 'missing or malformed Tugboat key' });
 
-  const { data: keyRow } = await db
-    .from('builder_keys')
-    .select('id, user_id, revoked_at')
-    .eq('key_hash', await sha256Hex(key))
-    .maybeSingle();
-  if (!keyRow || keyRow.revoked_at) return json(401, { error: 'unknown or revoked key' });
-  await db.from('builder_keys').update({ last_used_at: new Date().toISOString() }).eq('id', keyRow.id);
+  const hash = await sha256Hex(key);
+  let keyRow: { id: string; user_id: string } | null = null;
+  const kc = keyCache.get(hash);
+  if (kc && Date.now() - kc.at < KEY_TTL) keyRow = kc;
+  else {
+    const { data } = await db.from('builder_keys').select('id, user_id, revoked_at').eq('key_hash', hash).maybeSingle();
+    if (!data || data.revoked_at) { keyCache.delete(hash); return json(401, { error: 'unknown or revoked key' }); }
+    keyRow = { id: data.id, user_id: data.user_id };
+    keyCache.set(hash, { ...keyRow, at: Date.now(), stamped: kc?.stamped ?? 0 });
+  }
+  // "Last used" only needs to be roughly right: stamp it at most every five minutes.
+  const kh = keyCache.get(hash)!;
+  if (Date.now() - kh.stamped > 300_000) {
+    kh.stamped = Date.now();
+    later(db.from('builder_keys').update({ last_used_at: new Date().toISOString() }).eq('id', keyRow.id).then(() => {}));
+  }
 
-  // The builder's live session. Not live = nothing is shown to anyone.
-  const { data: session } = await db
-    .from('sessions')
-    .select('id, title, visibility, build_id, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark')
-    .eq('builder_id', keyRow.user_id)
-    .eq('live', true)
-    .order('started_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  // The builder's live session. Not live = nothing is shown to anyone. Live frames may use a few-seconds-old answer.
+  const lc = liveCache.get(keyRow.user_id);
+  let session: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (FAST.has(body.event) && lc && Date.now() - lc.at < LIVE_TTL) session = lc.session;
+  else {
+    const { data } = await db
+      .from('sessions')
+      .select('id, title, visibility, build_id, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark')
+      .eq('builder_id', keyRow.user_id)
+      .eq('live', true)
+      .order('started_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    session = data;
+    liveCache.set(keyRow.user_id, { session: data, at: Date.now() });
+  }
 
   if (body.event === 'ping') {
     // The helper's menu offers "Private: <Swarm>" for each Swarm you're in.
@@ -256,6 +289,7 @@ async function handle(req: Request): Promise<Response> {
     }
     const stamp = new Date().toISOString();
     await db.from('sessions').update({ live: false, ended_at: stamp, updated_at: stamp }).eq('builder_id', keyRow.user_id).eq('live', true);
+    forgetLive(keyRow.user_id);
     const { data: made, error } = await db.from('sessions').insert({ builder_id: keyRow.user_id, title, visibility, build_id: buildId }).select('id').single();
     if (error || !made) return json(500, { error: 'could not go on deck' });
     return json(200, { ok: true, live: true, session_id: made.id, build_id: buildId, title, visibility });
@@ -283,6 +317,7 @@ async function handle(req: Request): Promise<Response> {
     return json(200, { ok: true, build: b, chapters: sids.length, prompts, last_answer: last ? String(last).slice(0, 3000) : null, files });
   }
   if (body.event === 'end') {
+    forgetLive(keyRow.user_id);
     if (session) {
       if (session.build_id && mateReady()) later(runMate(db, session.build_id, 0)); // a wrap-up entry when someone leaves the deck
       const stamp = new Date().toISOString();
@@ -295,17 +330,29 @@ async function handle(req: Request): Promise<Response> {
 
   const now = new Date().toISOString();
 
+  const seq = typeof body.seq === 'number' && isFinite(body.seq) ? body.seq : undefined;
+  const t = typeof body.t === 'number' && isFinite(body.t) ? body.t : undefined;
+
   if (body.event === 'draft') {
     if (session.dark) return json(200, { ok: true, live: true, dark: true });
     const pasting = !!body.draft?.pasting;
     const text = pasting ? '' : liveText(String(body.draft?.text ?? '').slice(-2000));
-    await broadcast(session.id, 'draft', { text, pasting, at: Date.now() });
+    later(broadcast(session.id, 'draft', { text, pasting, seq, t, at: Date.now() }));
     return json(200, { ok: true, live: true });
   }
 
   if (body.event === 'activity') {
     const text = liveText(String(body.activity ?? '').slice(0, 200));
-    await broadcast(session.id, 'activity', { text, at: Date.now() });
+    later(broadcast(session.id, 'activity', { text, seq, t, at: Date.now() }));
+    return json(200, { ok: true, live: true });
+  }
+
+  // The moment the message box empties: the prompt is on its way to Claude. Viewers see it land right away;
+  // the real prompt (confirmed in the conversation) replaces it a moment later.
+  if (body.event === 'sending') {
+    if (session.dark) return json(200, { ok: true, live: true, dark: true });
+    const f = scrub(String(body.text ?? '').slice(0, MAX_PROMPT));
+    later(broadcast(session.id, 'sending', { text: f.hold ? '' : f.text, held: f.hold, seq, t, at: Date.now() }));
     return json(200, { ok: true, live: true });
   }
 
@@ -331,6 +378,7 @@ async function handle(req: Request): Promise<Response> {
   }
 
   if (body.event === 'dark') {
+    forgetLive(keyRow.user_id);
     const dark = !!body.dark;
     await db.from('sessions').update({ dark, updated_at: now }).eq('id', session.id);
     await broadcast(session.id, 'draft', { text: '', pasting: false, dark, at: Date.now() });
@@ -376,7 +424,11 @@ async function handle(req: Request): Promise<Response> {
         await db.from('assists').update({ confirmed: true, prompt_id: inserted.id, confirmed_at: now }).eq('id', a.id);
       }
     }
-    await broadcast(session.id, 'draft', { text: '', pasting: false, sent: true, at: Date.now() });
+    await Promise.all([
+      broadcast(session.id, 'draft', { text: '', pasting: false, sent: true, at: Date.now() }),
+      broadcast(session.id, 'prompt', { id: inserted.id, n, text: held ? '' : f.text, held, at: Date.now() }),
+    ]);
+    forgetLive(keyRow.user_id);
     let wpm = session.wpm;
     let wpmSource = session.wpm_source ?? 'estimate';
     if (typeof body.wpm === 'number' && body.wpm > 5 && body.wpm < 220) {
@@ -407,6 +459,14 @@ async function handle(req: Request): Promise<Response> {
     // While Claude is still writing, also hide a trailing fragment that could be the start of a secret.
     const f = body.partial ? { text: liveText(raw) } : scrub(raw);
     const model = body.model ? String(body.model).slice(0, 60) : null;
+    // Viewers get every frame of the answer straight away over the broadcast...
+    later(broadcast(session.id, 'reply', { text: f.text, done: !body.partial, model, n: session.prompt_count, seq, t, at: Date.now() }));
+    // ...and the database (for replays and late arrivals) keeps up at most every 2 seconds while it's being written.
+    if (body.partial) {
+      const lw = lastPartialWrite.get(session.id) ?? 0;
+      if (Date.now() - lw < 2000) return json(200, { ok: true, live: true });
+      lastPartialWrite.set(session.id, Date.now());
+    } else lastPartialWrite.delete(session.id);
     const { data: last } = await db
       .from('prompts')
       .select('id')
@@ -423,7 +483,7 @@ async function handle(req: Request): Promise<Response> {
         // A partial reply that arrives late must not overwrite the finished one.
         .in('status', done ? ['working', 'done'] : ['working']);
     }
-    await db.from('sessions').update({ model: model ?? undefined, updated_at: now }).eq('id', session.id);
+    later(db.from('sessions').update({ model: model ?? undefined, updated_at: now }).eq('id', session.id).then(() => {}));
     // The First Mate catches up at most every few minutes while the crew works.
     if (!body.partial && session.build_id && mateReady()) later(runMate(db, session.build_id, 4));
     return json(200, { ok: true, live: true });

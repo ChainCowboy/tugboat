@@ -18,9 +18,11 @@ import JavaScriptCore
 let DELAY: TimeInterval = 0.0             // extra time viewers are kept behind
 let TICK: TimeInterval = 0.1              // how often the Claude window is read
 let SNAPSHOT_EVERY: TimeInterval = 0.1    // how often a typing snapshot is taken
-let REPLY_READ_EVERY: TimeInterval = 0.75 // how often the conversation is read while Claude replies
-let REPLY_SEND_EVERY: TimeInterval = 0.75 // most often a partial reply is sent
-let REPLY_DONE_AFTER: TimeInterval = 5.0  // reply unchanged this long = Claude has finished
+let REPLY_READ_EVERY: TimeInterval = 0.3  // how often the conversation is read while Claude replies
+let REPLY_SEND_EVERY: TimeInterval = 0.2  // most often a partial reply is sent
+let REPLY_DONE_AFTER: TimeInterval = 2.5  // reply unchanged this long (and Claude not busy) = finished
+let LANE_DEPTH = 3                        // live frames in flight at once per lane (viewers drop late ones by seq)
+let DRAFT_HEARTBEAT: TimeInterval = 1.5   // resend the current draft this often, so people who just arrived see it
 let CONFIRM_WITHIN: TimeInterval = 6.0    // a sent prompt must show up in the conversation within this
 let PASTE_JUMP = 8                        // more characters than this at once = pasted, not typed
 let CLAUDE_APP_IDS: Set<String> = ["com.anthropic.claudefordesktop"]
@@ -114,17 +116,23 @@ final class Filter {
 
 final class Sender {
   var cfg: Config?
-  private var busy = Set<String>()
+  private var inFlight: [String: Int] = [:]
+  private var seq = 0
 
-  /// `lane`: at most one request per lane at a time (typing, partial replies). Returns false when the lane
-  /// is busy, so the caller keeps the newest text and tries again on the next tick.
+  /// `lane`: live frames (typing, partial replies, activity). Up to LANE_DEPTH go out at once, each stamped with
+  /// a sequence number and the time, so viewers can drop any that arrive late. Returns false when the lane is
+  /// full, so the caller keeps the newest text and tries again on the next tick.
   @discardableResult
   func post(_ body: [String: Any], lane: String? = nil, done: (([String: Any]?) -> Void)? = nil) -> Bool {
-    guard let cfg = cfg, let data = try? JSONSerialization.data(withJSONObject: body) else { done?(nil); return false }
+    var body = body
     if let lane = lane {
-      if busy.contains(lane) { return false }
-      busy.insert(lane)
+      if (inFlight[lane] ?? 0) >= LANE_DEPTH { return false }
+      seq += 1
+      body["seq"] = seq
+      body["t"] = Int(Date().timeIntervalSince1970 * 1000)
     }
+    guard let cfg = cfg, let data = try? JSONSerialization.data(withJSONObject: body) else { done?(nil); return false }
+    if let lane = lane { inFlight[lane, default: 0] += 1 }
     var req = URLRequest(url: cfg.url, timeoutInterval: 8)
     req.httpMethod = "POST"
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -133,7 +141,7 @@ final class Sender {
     URLSession.shared.dataTask(with: req) { data, _, _ in
       let obj = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
       DispatchQueue.main.async {
-        if let lane = lane { self.busy.remove(lane) }
+        if let lane = lane { self.inFlight[lane] = max(0, (self.inFlight[lane] ?? 1) - 1) }
         done?(obj)
       }
     }.resume()
@@ -784,6 +792,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   var draftQueue: [(at: Date, text: String, pasting: Bool)] = []
   var lastSnapshotAt = Date.distantPast
   var lastSentDraft: (text: String, pasting: Bool)? = nil
+  var lastDraftSentAt = Date.distantPast
   var source: Source = .app
   var sawBox = false
 
@@ -929,6 +938,9 @@ final class Helper: NSObject, NSApplicationDelegate {
       } else {
         pendingPrompt = (lastDraft, now, wpm)
         Log.note("send detected (\(lastDraft.count) characters)")
+        // Viewers see the prompt land the moment it leaves the box; the confirmed one replaces it.
+        let out = filter.scrub(lastDraft)
+        if !dark && !out.hold { sender.post(["event": "sending", "text": out.text], lane: "sending") }
       }
       pasting = false
       typedChars = 0
@@ -957,10 +969,17 @@ final class Helper: NSObject, NSApplicationDelegate {
     while let first = draftQueue.first, now.timeIntervalSince(first.at) >= DELAY {
       ready = draftQueue.removeFirst()
     }
-    guard let r = ready else { return }
+    guard let r = ready else {
+      // Nothing new: every so often resend what's in the box, so someone who just arrived sees it.
+      if let last = lastSentDraft, !last.text.isEmpty || last.pasting, now.timeIntervalSince(lastDraftSentAt) >= DRAFT_HEARTBEAT {
+        if sender.post(["event": "draft", "draft": ["text": last.text, "pasting": last.pasting]], lane: "draft") { lastDraftSentAt = now }
+      }
+      return
+    }
     if let last = lastSentDraft, last.text == r.text, last.pasting == r.pasting { return }
     if sender.post(["event": "draft", "draft": ["text": r.text, "pasting": r.pasting]], lane: "draft") {
       lastSentDraft = (r.text, r.pasting)
+      lastDraftSentAt = now
     } else {
       draftQueue.insert(r, at: 0)
     }

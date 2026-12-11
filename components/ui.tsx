@@ -16,6 +16,13 @@ export const dur = (t?: string | null) => {
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
 };
 export const pad2 = (n: number) => String(n).padStart(2, '0');
+/** Elapsed time as a stopwatch: 0:07, 3:42, 1:02:10. */
+export const clock = (t?: string | number | null) => {
+  if (!t) return '';
+  const s = Math.max(0, Math.floor((Date.now() - (typeof t === 'number' ? t : new Date(t).getTime())) / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}:${pad2(m)}:${pad2(x)}` : `${m}:${pad2(x)}`;
+};
 export const prettyModel = (m?: string | null) =>
   !m ? '—' : m.replace(/^claude-/, '').replace(/-(\d+)-(\d+).*$/, ' $1.$2').replace(/^\w/, (c) => c.toUpperCase());
 
@@ -23,6 +30,7 @@ export const prettyModel = (m?: string | null) =>
 export function useTick(ms = 30000) {
   const [, set] = useState(0);
   useEffect(() => {
+    if (!ms) return; // 0: don't tick
     const t = setInterval(() => set((n) => n + 1), ms);
     return () => clearInterval(t);
   }, [ms]);

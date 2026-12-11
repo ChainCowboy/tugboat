@@ -283,6 +283,15 @@ export const sound = {
       default: sound.horn();
     }
   },
+  /** A cheer from someone watching: small and quick, never in the way. */
+  cheer(kind: string) {
+    const a = ready();
+    if (!a) return;
+    if (kind === 'bell') bell(a, 1320 + Math.random() * 200, 0, 0.05, 0.9);
+    else if (kind === 'whoosh') noise(a, { dur: 0.35, vol: 0.06, freq: 1400, q: 0.7 });
+    else if (kind === 'clap') for (let i = 0; i < 3; i++) noise(a, { at: i * 0.07 + Math.random() * 0.02, dur: 0.03, vol: 0.09, freq: 1800, q: 1.2 });
+    else noise(a, { dur: 0.5, vol: 0.06, freq: 600, q: 0.4 });
+  },
   /** The sea under the deck, on while you're in a Voyage (and not muted). */
   sea(on: boolean) {
     seaWanted = on;

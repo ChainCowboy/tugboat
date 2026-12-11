@@ -23,43 +23,132 @@ export type Artifact = {
 };
 export type Draft = { text: string; pasting: boolean; dark?: boolean; at: number };
 
+/** Claude's answer as it's being written, straight off the broadcast (faster than the database copy). */
+export type LiveReply = { text: string; done: boolean; model: string | null; n: number; at: number };
+/** One thing Claude did while working ("Searching the web", "Reading index.html"), with when it started. */
+export type Step = { text: string; at: number };
+export type LiveState = {
+  draft: Draft | null;
+  activity: string;
+  /** What Claude has been doing on the current prompt, oldest first. */
+  steps: Step[];
+  reply: LiveReply | null;
+  /** A prompt that just left the message box, before it's confirmed in the conversation. */
+  sending: { text: string; held: boolean; at: number } | null;
+  /** The confirmed prompt, the moment it lands (before the database copy arrives). */
+  landed: { id: string; n: number; text: string; held: boolean; at: number } | null;
+  /** The broadcast link: connecting, live, or reconnecting. */
+  link: 'connecting' | 'live' | 'lost';
+  /** When the last frame arrived (for the "live" pulse). */
+  heard: number;
+};
+const EMPTY: LiveState = { draft: null, activity: '', steps: [], reply: null, sending: null, landed: null, link: 'connecting', heard: 0 };
+
 /**
- * Live typing, and Claude's status line while it works, from the Mac helper,
- * over a private Realtime broadcast (never stored).
- * Scrubbed on the builder's Mac before it is sent, and again on the server.
+ * Everything live from a builder's stream, over one private Realtime broadcast per session, shared by every
+ * component that asks (the lane, the feed, the home page). Typing, Claude's status, Claude's answer as it's
+ * written, and prompts as they land. Frames carry the helper's sequence number: late, out-of-order ones are
+ * dropped. The link reconnects by itself. Scrubbed on the builder's Mac before it's sent, and again on the server.
  */
-export function useTyping(id: string | null) {
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [activity, setActivity] = useState('');
+type Hub = { state: LiveState; subs: Set<(s: LiveState) => void>; stop: () => void };
+const hubs = new Map<string, Hub>();
+
+function openHub(id: string): Hub {
+  const db = sb();
+  const hub: Hub = { state: { ...EMPTY }, subs: new Set(), stop: () => {} };
+  const lastSeq: Record<string, number> = {};
+  let ch: ReturnType<typeof db.channel> | null = null;
+  let alive = true, retry: ReturnType<typeof setTimeout> | null = null, stale: ReturnType<typeof setTimeout> | null = null;
+  const set = (patch: Partial<LiveState>) => {
+    hub.state = { ...hub.state, ...patch, heard: patch.link ? hub.state.heard : Date.now() };
+    hub.subs.forEach((f) => f(hub.state));
+  };
+  // drop frames older than the newest one already shown for that kind
+  const fresh = (kind: string, p: { seq?: number }) => {
+    if (typeof p.seq !== 'number') return true;
+    if (p.seq <= (lastSeq[kind] ?? -1)) return false;
+    lastSeq[kind] = p.seq;
+    return true;
+  };
+  const connect = async () => {
+    if (!alive) return;
+    await db.realtime.setAuth(); // lets Realtime check this viewer may watch the session
+    if (!alive) return;
+    ch = db
+      .channel(`typing:${id}`, { config: { private: true } })
+      .on('broadcast', { event: 'draft' }, ({ payload }) => {
+        const d = payload as Draft & { seq?: number; sent?: boolean };
+        if (!fresh('draft', d)) return;
+        set({ draft: d.text || d.pasting ? d : null });
+        if (stale) clearTimeout(stale);
+        stale = setTimeout(() => set({ draft: null }), 300_000); // the builder walked away mid-sentence
+      })
+      .on('broadcast', { event: 'activity' }, ({ payload }) => {
+        const a = payload as { text?: string; seq?: number };
+        if (!fresh('activity', a)) return;
+        const text = String(a.text ?? '');
+        const steps = hub.state.steps;
+        set({ activity: text, steps: text && steps[steps.length - 1]?.text !== text ? [...steps, { text, at: Date.now() }].slice(-12) : steps });
+      })
+      .on('broadcast', { event: 'sending' }, ({ payload }) => {
+        const p = payload as { text: string; held: boolean; seq?: number };
+        if (!fresh('sending', p)) return;
+        set({ sending: { text: p.text, held: p.held, at: Date.now() }, draft: null });
+      })
+      .on('broadcast', { event: 'prompt' }, ({ payload }) => {
+        const p = payload as { id: string; n: number; text: string; held: boolean };
+        // a new prompt: Claude's steps start over (the previous answer stays, matched by its number)
+        set({ landed: { ...p, at: Date.now() }, sending: null, steps: [], activity: '', draft: null });
+      })
+      .on('broadcast', { event: 'reply' }, ({ payload }) => {
+        const r = payload as { text: string; done: boolean; model: string | null; n: number; seq?: number };
+        if (!fresh('reply', r)) return;
+        set({ reply: { text: r.text, done: r.done, model: r.model, n: r.n, at: Date.now() }, ...(r.done ? { activity: '' } : {}) });
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') set({ link: 'live' });
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          set({ link: 'lost' });
+          if (alive && !retry) retry = setTimeout(() => { retry = null; if (ch) db.removeChannel(ch); ch = null; connect(); }, 1500);
+        }
+      });
+  };
+  connect();
+  // coming back to the tab: make sure the link is still up
+  const wake = () => { if (document.visibilityState === 'visible' && hub.state.link !== 'live' && !retry) { if (ch) db.removeChannel(ch); ch = null; connect(); } };
+  document.addEventListener('visibilitychange', wake);
+  hub.stop = () => {
+    alive = false;
+    if (retry) clearTimeout(retry);
+    if (stale) clearTimeout(stale);
+    document.removeEventListener('visibilitychange', wake);
+    if (ch) db.removeChannel(ch);
+  };
+  return hub;
+}
+
+/** Live state for a session (null id: nothing). Shared: many components, one channel. */
+export function useLive(id: string | null): LiveState {
+  const [state, setState] = useState<LiveState>(() => (id && hubs.get(id)?.state) || EMPTY);
   useEffect(() => {
-    setDraft(null);
-    setActivity('');
-    if (!id || !configured) return;
-    const db = sb();
-    let ch: ReturnType<typeof db.channel> | null = null;
-    let stale: ReturnType<typeof setTimeout> | null = null;
-    let alive = true;
-    (async () => {
-      await db.realtime.setAuth(); // lets Realtime check this viewer may watch the session
-      if (!alive) return;
-      ch = db
-        .channel(`typing:${id}`, { config: { private: true } })
-        .on('broadcast', { event: 'draft' }, ({ payload }) => {
-          const d = payload as Draft;
-          setDraft(d.text || d.pasting ? d : null);
-          if (stale) clearTimeout(stale);
-          stale = setTimeout(() => setDraft(null), 300_000); // the builder walked away mid-sentence
-        })
-        .on('broadcast', { event: 'activity' }, ({ payload }) => setActivity(String((payload as { text?: string }).text ?? '')))
-        .subscribe();
-    })();
+    if (!id || !configured) { setState(EMPTY); return; }
+    let hub = hubs.get(id);
+    if (!hub) { hub = openHub(id); hubs.set(id, hub); }
+    hub.subs.add(setState);
+    setState(hub.state);
     return () => {
-      alive = false;
-      if (stale) clearTimeout(stale);
-      if (ch) db.removeChannel(ch);
+      hub!.subs.delete(setState);
+      // keep the channel a moment in case another component picks it up (page changes, re-renders)
+      setTimeout(() => { if (hub && hub.subs.size === 0 && hubs.get(id) === hub) { hub.stop(); hubs.delete(id); } }, 3000);
     };
   }, [id]);
-  return { draft, activity };
+  return state;
+}
+
+/** Live typing and Claude's status line (the old shape, for the places that only need those). */
+export function useTyping(id: string | null) {
+  const s = useLive(id);
+  return { draft: s.draft, activity: s.activity };
 }
 
 export type Chat = { id: string; session_id: string; user_id: string; body: string; is_suggestion: boolean; used: boolean; created_at: string; pinned?: boolean };

@@ -8,27 +8,40 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import Artifacts, { withoutDupes } from './Artifacts';
-import { poke, useBuild, useRoom, useTyping, type Artifact, type Build, type Crew, type Prompt, type Session } from './data';
+import { poke, useBuild, useLive, useRoom, useTyping, type Artifact, type Build, type Crew, type Prompt, type Session } from './data';
 import Todos from './Todos';
 import { MatePanel, useLastAboard, WhileAway } from './FirstMate';
 import { PickItUp } from './PickItUp';
 import { PublishForm } from './Publish';
 import { Inline } from './RichText';
-import { ChatRail, Entry } from './SessionView';
+import { ChatRail, Entry, Incoming } from './SessionView';
 import { sound } from './sound';
 import { RoleCard, ShipsRoles, type RoleKey } from './Roles';
 import { InviteCard } from './Invite';
 import Mission from './Mission';
+import Cheers from './Cheers';
 import { TugSprite, useTugs } from './TugSprite';
 import { shipFor } from './ships';
-import { ago, Avatar, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
+import { ago, Avatar, clock, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
 
 type Person = { name: string; handle: string | null; avatar: string | null };
 
 /** One crew member on deck: what they're typing, or what Claude is doing for them. */
 export function Lane({ s, who, tone, mine, prompts, tug }: { s: Session; who: Person; tone: number; mine: boolean; prompts: Prompt[]; tug: unknown }) {
-  const { draft, activity } = useTyping(s.id);
+  const live = useLive(s.id);
+  const { draft, activity } = live;
   const cur = prompts.find((p) => p.session_id === s.id && p.status === 'working');
+  // Typing speed right now: characters over the last few seconds of snapshots.
+  const samples = useRef<{ n: number; at: number }[]>([]);
+  const [wpm, setWpm] = useState(0);
+  useEffect(() => {
+    const n = (draft?.text ?? '').length, at = Date.now();
+    const list = [...samples.current.filter((x) => at - x.at < 6000), { n, at }];
+    samples.current = list;
+    const first = list[0], gained = n - first.n, secs = (at - first.at) / 1000;
+    setWpm(secs > 1.5 && gained > 0 ? Math.min(220, Math.round((gained / 5) / (secs / 60))) : 0);
+  }, [draft?.text]);
+  useTick(cur || live.sending ? 1000 : 0);
   const typed = useRef(0);
   useEffect(() => {
     const n = draft?.pasting ? typed.current : (draft?.text ?? '').length;
@@ -38,15 +51,19 @@ export function Lane({ s, who, tone, mine, prompts, tug }: { s: Session; who: Pe
   }, [draft?.text, draft?.pasting, mine]);
   const typing = !!(draft?.text || draft?.pasting);
   // Typing wins: while Claude works on the last prompt, the next one being typed shows here as it's written.
-  const state = s.dark ? 'dark' : typing ? 'typing' : cur ? 'working' : 'idle';
+  const sending = live.sending && Date.now() - live.sending.at < 20_000 && !cur;
+  const state = s.dark ? 'dark' : typing ? 'typing' : sending ? 'sending' : cur ? 'working' : 'idle';
   return (
     <div className={`lane t${tone % 4} ${state}`}>
       <Avatar p={who} size={28} />
       <div className="lane-txt">
-        <span className="lbl">{mine ? 'You' : who.name} · {state === 'typing' ? (cur ? `typing the next prompt · Claude is working · ${dur(cur.created_at)}` : 'typing') : state === 'working' ? `Claude is working · ${dur(cur!.created_at)}` : state === 'dark' ? 'dark: typing hidden' : 'here, not typing'}</span>
+        <span className="lbl lane-status">{mine ? 'You' : who.name} · {state === 'typing' ? (cur ? `typing the next prompt · Claude is working · ${clock(cur.created_at)}` : 'typing') : state === 'sending' ? 'sent! Claude is picking it up…' : state === 'working' ? `Claude is ${live.reply && !live.reply.done ? 'writing the answer' : 'working'} · ${clock(cur!.created_at)}` : state === 'dark' ? 'dark: typing hidden' : 'here, not typing'}
+          {state === 'typing' && wpm > 0 && <span className={`wpm-chip ${wpm >= 90 ? 'hot' : ''}`} title="Typing speed right now">⚡ {wpm} wpm</span>}
+          <span className={`link-dot ${live.link}`} title={live.link === 'live' ? 'Live link: connected' : live.link === 'lost' ? 'Live link: reconnecting…' : 'Live link: connecting…'} /></span>
         <div className="lane-line">
           {/* The prompt just sent is already in the feed: here, only what Claude is doing with it. */}
-          {state === 'working' ? <span className="activity">{activity || 'Thinking…'}</span>
+          {state === 'sending' ? <span className="activity">Sent to Claude ✓</span>
+            : state === 'working' ? <span className="activity">{live.reply && !live.reply.done ? `✍ ${live.reply.text.trim().split(/\s+/).length} words so far` : activity || 'Thinking…'}</span>
             : state === 'typing' ? <>{draft?.pasting ? 'Pasting…' : <Inline text={(draft?.text ?? '').slice(-4000)} />}<span className="caret" aria-hidden="true" /></>
             : <span className="mute">—</span>}
         </div>
@@ -189,6 +206,7 @@ export default function BuildRoom({ id }: { id: string }) {
   const router = useRouter();
   const { modal, toast } = useUI();
   const { build, crew, sessions, prompts, artifacts, chat, todos, flags, mate, loaded, isFresh } = useBuild(id);
+  const lastOf = useMemo(() => new Map<string, string>(), []);
   const lastAboard = useLastAboard(id);
   const [tab, setTab] = useState<'feed' | 'arts' | 'note'>('feed');
   const live = sessions.filter((s) => s.live);
@@ -647,6 +665,7 @@ export default function BuildRoom({ id }: { id: string }) {
         </div>
 
         <div className="screen" ref={screen}>
+          {tab === 'feed' && <Cheers topic={id} />}
           <div className="sbar">
             <div className="stabs" role="tablist">
               <button role="tab" aria-selected={tab === 'feed'} onClick={() => setTab('feed')}>Feed - {prompts.length} <kbd>F</kbd></button>
@@ -684,6 +703,7 @@ export default function BuildRoom({ id }: { id: string }) {
               )}
               {prompts.map((p, k) => {
                 const s = bySession.get(p.session_id);
+                if (k === 0) { lastOf.clear(); prompts.forEach((x) => lastOf.set(x.session_id, x.id)); }
                 const prev = prompts[k - 1];
                 const who = people(s?.builder_id);
                 const newChapter = !prev || prev.session_id !== p.session_id;
@@ -693,7 +713,7 @@ export default function BuildRoom({ id }: { id: string }) {
                     {newChapter && k === prompts.findIndex((x) => x.session_id === p.session_id) && s && (
                       <div className="chapter"><span className="lbl">{who.name} set out · {s.title} · {ago(s.started_at)}</span></div>
                     )}
-                    <Entry p={p} tone={tones(s?.builder_id ?? '')}
+                    <Entry p={p} tone={tones(s?.builder_id ?? '')} watch={!!s?.live && lastOf.get(p.session_id) === p.id}
                       arts={artsByPrompt.get(`${p.session_id}:${p.n}`)} onOpenArt={openArt}
                       flag={(() => { const f = openFlags.find((x) => x.prompt_id === p.id); return f ? { note: f.note, by: people(f.created_by).name, quote: f.quote } : null; })()}
                       onFlag={canSpot ? () => flagPrompt(p) : undefined}
@@ -701,6 +721,11 @@ export default function BuildRoom({ id }: { id: string }) {
                   </Fragment>
                 );
               })}
+              {/* prompts on their way to Claude, from anyone on deck */}
+              {live.map((s) => (
+                <Incoming key={'in' + s.id} sessionId={s.id} lastN={Math.max(0, ...prompts.filter((p) => p.session_id === s.id).map((p) => p.n))}
+                  tone={tones(s.builder_id)} by={<><Avatar p={people(s.builder_id)} size={20} /> <b>{s.builder_id === me?.id ? 'You' : people(s.builder_id).name}</b></>} />
+              ))}
             </div>
           )}
           {tab === 'arts' && (

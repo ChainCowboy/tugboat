@@ -742,7 +742,7 @@ var LANG = {
   txt: "plaintext"
 };
 var later = (p) => {
-  const safe = p.catch((e) => console.log("background task failed:", e instanceof Error ? e.message : "unknown"));
+  const safe = Promise.resolve(p).catch((e) => console.log("background task failed:", e instanceof Error ? e.message : "unknown"));
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(safe);
 };
 async function broadcast(sessionId, event, payload) {
@@ -760,6 +760,13 @@ async function broadcast(sessionId, event, payload) {
 }
 var SITES = (Deno.env.get("SITE_ORIGINS") ?? "https://tugboat-topaz.vercel.app,http://localhost:3000").split(",").map((x) => x.trim());
 var json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+var keyCache = /* @__PURE__ */ new Map();
+var liveCache = /* @__PURE__ */ new Map();
+var lastPartialWrite = /* @__PURE__ */ new Map();
+var KEY_TTL = 6e4;
+var LIVE_TTL = 4e3;
+var FAST = /* @__PURE__ */ new Set(["draft", "activity", "sending"]);
+var forgetLive = (userId) => liveCache.delete(userId);
 async function sha256Hex(s) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -813,10 +820,33 @@ async function handle(req) {
     return json(200, r.ok ? { ok: true } : { ok: false, reason: r.reason });
   }
   if (!/^tug_[0-9a-f]{48}$/.test(key)) return json(401, { error: "missing or malformed Tugboat key" });
-  const { data: keyRow } = await db.from("builder_keys").select("id, user_id, revoked_at").eq("key_hash", await sha256Hex(key)).maybeSingle();
-  if (!keyRow || keyRow.revoked_at) return json(401, { error: "unknown or revoked key" });
-  await db.from("builder_keys").update({ last_used_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", keyRow.id);
-  const { data: session } = await db.from("sessions").select("id, title, visibility, build_id, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark").eq("builder_id", keyRow.user_id).eq("live", true).order("started_at", { ascending: false }).limit(1).maybeSingle();
+  const hash = await sha256Hex(key);
+  let keyRow = null;
+  const kc = keyCache.get(hash);
+  if (kc && Date.now() - kc.at < KEY_TTL) keyRow = kc;
+  else {
+    const { data } = await db.from("builder_keys").select("id, user_id, revoked_at").eq("key_hash", hash).maybeSingle();
+    if (!data || data.revoked_at) {
+      keyCache.delete(hash);
+      return json(401, { error: "unknown or revoked key" });
+    }
+    keyRow = { id: data.id, user_id: data.user_id };
+    keyCache.set(hash, { ...keyRow, at: Date.now(), stamped: kc?.stamped ?? 0 });
+  }
+  const kh = keyCache.get(hash);
+  if (Date.now() - kh.stamped > 3e5) {
+    kh.stamped = Date.now();
+    later(db.from("builder_keys").update({ last_used_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", keyRow.id).then(() => {
+    }));
+  }
+  const lc = liveCache.get(keyRow.user_id);
+  let session = null;
+  if (FAST.has(body.event) && lc && Date.now() - lc.at < LIVE_TTL) session = lc.session;
+  else {
+    const { data } = await db.from("sessions").select("id, title, visibility, build_id, prompt_count, held_count, wpm, wpm_source, claude_session_id, dark").eq("builder_id", keyRow.user_id).eq("live", true).order("started_at", { ascending: false }).limit(1).maybeSingle();
+    session = data;
+    liveCache.set(keyRow.user_id, { session: data, at: Date.now() });
+  }
   if (body.event === "ping") {
     const { data: sw } = await db.from("swarm_members").select("swarms(slug, name)").eq("user_id", keyRow.user_id);
     const swarms = (sw ?? []).map((x) => x.swarms).filter(Boolean);
@@ -850,8 +880,8 @@ async function handle(req) {
   }
   if (body.event === "listen") {
     const { data } = await db.rpc("listen_target", { p_user: keyRow.user_id });
-    const t = data?.[0];
-    return json(200, t ? { ok: true, session_id: t.session_id, builder: t.builder_name, ...t.now_playing, age_ms: t.age_ms } : { ok: true, session_id: null });
+    const t2 = data?.[0];
+    return json(200, t2 ? { ok: true, session_id: t2.session_id, builder: t2.builder_name, ...t2.now_playing, age_ms: t2.age_ms } : { ok: true, session_id: null });
   }
   if (body.event === "go_live") {
     const title = scrub(String(body.title ?? "").trim()).text.slice(0, 120);
@@ -881,6 +911,7 @@ async function handle(req) {
     }
     const stamp = (/* @__PURE__ */ new Date()).toISOString();
     await db.from("sessions").update({ live: false, ended_at: stamp, updated_at: stamp }).eq("builder_id", keyRow.user_id).eq("live", true);
+    forgetLive(keyRow.user_id);
     const { data: made, error } = await db.from("sessions").insert({ builder_id: keyRow.user_id, title, visibility, build_id: buildId }).select("id").single();
     if (error || !made) return json(500, { error: "could not go on deck" });
     return json(200, { ok: true, live: true, session_id: made.id, build_id: buildId, title, visibility });
@@ -904,6 +935,7 @@ async function handle(req) {
     return json(200, { ok: true, build: b, chapters: sids.length, prompts, last_answer: last ? String(last).slice(0, 3e3) : null, files });
   }
   if (body.event === "end") {
+    forgetLive(keyRow.user_id);
     if (session) {
       if (session.build_id && mateReady()) later(runMate(db, session.build_id, 0));
       const stamp = (/* @__PURE__ */ new Date()).toISOString();
@@ -914,16 +946,24 @@ async function handle(req) {
   }
   if (!session) return json(202, { ok: true, live: false, note: "not live on Tugboat; nothing was shown" });
   const now = (/* @__PURE__ */ new Date()).toISOString();
+  const seq = typeof body.seq === "number" && isFinite(body.seq) ? body.seq : void 0;
+  const t = typeof body.t === "number" && isFinite(body.t) ? body.t : void 0;
   if (body.event === "draft") {
     if (session.dark) return json(200, { ok: true, live: true, dark: true });
     const pasting = !!body.draft?.pasting;
     const text = pasting ? "" : liveText(String(body.draft?.text ?? "").slice(-2e3));
-    await broadcast(session.id, "draft", { text, pasting, at: Date.now() });
+    later(broadcast(session.id, "draft", { text, pasting, seq, t, at: Date.now() }));
     return json(200, { ok: true, live: true });
   }
   if (body.event === "activity") {
     const text = liveText(String(body.activity ?? "").slice(0, 200));
-    await broadcast(session.id, "activity", { text, at: Date.now() });
+    later(broadcast(session.id, "activity", { text, seq, t, at: Date.now() }));
+    return json(200, { ok: true, live: true });
+  }
+  if (body.event === "sending") {
+    if (session.dark) return json(200, { ok: true, live: true, dark: true });
+    const f = scrub(String(body.text ?? "").slice(0, MAX_PROMPT));
+    later(broadcast(session.id, "sending", { text: f.hold ? "" : f.text, held: f.hold, seq, t, at: Date.now() }));
     return json(200, { ok: true, live: true });
   }
   if (body.event === "music") {
@@ -943,6 +983,7 @@ async function handle(req) {
     return json(200, { ok: true, shared });
   }
   if (body.event === "dark") {
+    forgetLive(keyRow.user_id);
     const dark = !!body.dark;
     await db.from("sessions").update({ dark, updated_at: now }).eq("id", session.id);
     await broadcast(session.id, "draft", { text: "", pasting: false, dark, at: Date.now() });
@@ -967,7 +1008,11 @@ async function handle(req) {
         await db.from("assists").update({ confirmed: true, prompt_id: inserted.id, confirmed_at: now }).eq("id", a.id);
       }
     }
-    await broadcast(session.id, "draft", { text: "", pasting: false, sent: true, at: Date.now() });
+    await Promise.all([
+      broadcast(session.id, "draft", { text: "", pasting: false, sent: true, at: Date.now() }),
+      broadcast(session.id, "prompt", { id: inserted.id, n, text: held ? "" : f.text, held, at: Date.now() })
+    ]);
+    forgetLive(keyRow.user_id);
     let wpm = session.wpm;
     let wpmSource = session.wpm_source ?? "estimate";
     if (typeof body.wpm === "number" && body.wpm > 5 && body.wpm < 220) {
@@ -992,12 +1037,19 @@ async function handle(req) {
     const raw2 = String(body.response ?? "").slice(0, MAX_RESPONSE);
     const f = body.partial ? { text: liveText(raw2) } : scrub(raw2);
     const model = body.model ? String(body.model).slice(0, 60) : null;
+    later(broadcast(session.id, "reply", { text: f.text, done: !body.partial, model, n: session.prompt_count, seq, t, at: Date.now() }));
+    if (body.partial) {
+      const lw = lastPartialWrite.get(session.id) ?? 0;
+      if (Date.now() - lw < 2e3) return json(200, { ok: true, live: true });
+      lastPartialWrite.set(session.id, Date.now());
+    } else lastPartialWrite.delete(session.id);
     const { data: last } = await db.from("prompts").select("id").eq("session_id", session.id).order("n", { ascending: false }).limit(1).maybeSingle();
     if (last) {
       const done = !body.partial;
       await db.from("prompts").update(done ? { response: f.text, model, status: "done", responded_at: now } : { response: f.text, ...model ? { model } : {} }).eq("id", last.id).in("status", done ? ["working", "done"] : ["working"]);
     }
-    await db.from("sessions").update({ model: model ?? void 0, updated_at: now }).eq("id", session.id);
+    later(db.from("sessions").update({ model: model ?? void 0, updated_at: now }).eq("id", session.id).then(() => {
+    }));
     if (!body.partial && session.build_id && mateReady()) later(runMate(db, session.build_id, 4));
     return json(200, { ok: true, live: true });
   }
