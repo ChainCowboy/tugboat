@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbor Tag</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b2236; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; outline: none; background: #1a5f8f; }
+</style>
+</head>
+<body>
+<canvas id="c" width="480" height="300" tabindex="0"></canvas>
+<script>
+(() => {
+'use strict';
+// ---------------------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------------------
+const W = 480, H = 300;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+function fit() {
+  const s = Math.max(1, Math.min(innerWidth / W, innerHeight / H));
+  cv.style.width = Math.floor(W * s) + 'px';
+  cv.style.height = Math.floor(H * s) + 'px';
+}
+addEventListener('resize', fit); fit();
+try { cv.focus({ preventScroll: true }); } catch (e) {}
+
+const ROUND_MS = 60000, COUNT_MS = 3000, RESULTS_MS = 5000, GRACE_MS = 1000;
+const TAG_DIST = 14, R = 7;
+
+// The harbor: docks (rectangles) and buoys (circles).
+const DOCKS = [
+  { x: 0, y: 120, w: 70, h: 14 }, { x: 410, y: 60, w: 70, h: 14 }, { x: 410, y: 210, w: 70, h: 14 },
+  { x: 200, y: 0, w: 14, h: 60 }, { x: 260, y: 240, w: 14, h: 60 }, { x: 150, y: 140, w: 60, h: 12 },
+];
+const BUOYS = [{ x: 120, y: 60 }, { x: 330, y: 130 }, { x: 110, y: 230 }, { x: 360, y: 40 }, { x: 300, y: 200 }];
+
+// ---------------------------------------------------------------------------
+// Tugboat room (or a stand-in when played outside Tugboat: just you and the bots)
+// ---------------------------------------------------------------------------
+const TB = window.Tugboat;
+const room = TB ? window.Tugboat.room() : {
+  players: [], states: {}, me: null, isHost: () => true, send() {}, setState() {}, on() { return this; },
+};
+const meId = () => (room.me || (TB && TB.me) || { id: 'me' }).id;
+const meName = () => (room.me || (TB && TB.me) || { name: 'You' }).name;
+const meColor = () => (room.me || (TB && TB.me) || { color: '#e0533f' }).color;
+const report = {
+  score: (n) => window.Tugboat?.score(n),
+  died: (note) => window.Tugboat?.died(note),
+  over: (n) => window.Tugboat?.over(n),
+};
+
+let players = [];               // everyone in the room, from Tugboat
+const remotes = {};             // id -> { x, y, a, tx, ty, ta, vx, vy, at }
+function solo() { return players.filter((p) => p.id !== meId()).length === 0; }
+
+// ---------------------------------------------------------------------------
+// Tugs
+// ---------------------------------------------------------------------------
+function freeSpot() {
+  for (let i = 0; i < 200; i++) {
+    const x = 20 + Math.random() * (W - 40), y = 20 + Math.random() * (H - 40);
+    if (DOCKS.some((d) => x > d.x - 14 && x < d.x + d.w + 14 && y > d.y - 14 && y < d.y + d.h + 14)) continue;
+    if (BUOYS.some((b) => Math.hypot(b.x - x, b.y - y) < 20)) continue;
+    return { x, y };
+  }
+  return { x: W / 2, y: H / 2 };
+}
+function newTug(extra) { const p = freeSpot(); return Object.assign({ x: p.x, y: p.y, a: Math.random() * 6.28, vx: 0, vy: 0, turn: 0 }, extra); }
+
+const me = newTug({});
+const BOTS = [
+  newTug({ id: 'bot-barnacle', name: 'Barnacle', color: '#8a5b06', bot: 'chase' }),
+  newTug({ id: 'bot-driftwood', name: 'Driftwood', color: '#6b4fbb', bot: 'wander', wander: 0 }),
+];
+
+// Boaty physics: throttle pushes along the bow, the hull slides sideways a little (drift), water drags.
+function steer(t, throttle, turn, dt, maxSpeed) {
+  t.turn += (turn - t.turn) * Math.min(1, dt * 6);
+  const speed = Math.hypot(t.vx, t.vy);
+  t.a += t.turn * dt * (1.6 + speed / 60) * (throttle < 0 ? -0.7 : 1);
+  const fx = Math.cos(t.a), fy = Math.sin(t.a);
+  const acc = throttle >= 0 ? 110 * throttle : 70 * throttle;
+  t.vx += fx * acc * dt; t.vy += fy * acc * dt;
+  // split into forward and sideways: sideways dies off faster (that's the drift)
+  const fwd = t.vx * fx + t.vy * fy, side = -t.vx * fy + t.vy * fx;
+  const f2 = fwd * Math.pow(0.55, dt), s2 = side * Math.pow(0.06, dt);
+  t.vx = fx * f2 - fy * s2; t.vy = fy * f2 + fx * s2;
+  const sp = Math.hypot(t.vx, t.vy);
+  if (sp > maxSpeed) { t.vx *= maxSpeed / sp; t.vy *= maxSpeed / sp; }
+  t.x += t.vx * dt; t.y += t.vy * dt;
+  collide(t);
+}
+function collide(t) {
+  if (t.x < R) { t.x = R; t.vx = Math.abs(t.vx) * 0.4; }
+  if (t.x > W - R) { t.x = W - R; t.vx = -Math.abs(t.vx) * 0.4; }
+  if (t.y < R) { t.y = R; t.vy = Math.abs(t.vy) * 0.4; }
+  if (t.y > H - R) { t.y = H - R; t.vy = -Math.abs(t.vy) * 0.4; }
+  for (const d of DOCKS) {
+    const cx = Math.max(d.x, Math.min(t.x, d.x + d.w)), cy = Math.max(d.y, Math.min(t.y, d.y + d.h));
+    const dx = t.x - cx, dy = t.y - cy, dist = Math.hypot(dx, dy);
+    if (dist < R) {
+      const nx = dist ? dx / dist : 0, ny = dist ? dy / dist : -1;
+      t.x = cx + nx * R; t.y = cy + ny * R;
+      const vn = t.vx * nx + t.vy * ny;
+      if (vn < 0) { t.vx -= 1.5 * vn * nx; t.vy -= 1.5 * vn * ny; }
+    }
+  }
+  for (const b of BUOYS) {
+    const dx = t.x - b.x, dy = t.y - b.y, dist = Math.hypot(dx, dy), min = R + 4;
+    if (dist < min && dist > 0) {
+      t.x = b.x + dx / dist * min; t.y = b.y + dy / dist * min;
+      const vn = (t.vx * dx + t.vy * dy) / dist;
+      if (vn < 0) { t.vx -= 1.5 * vn * dx / dist; t.vy -= 1.5 * vn * dy / dist; }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Input: arrows / WASD, or drag to steer on touch screens
+// ---------------------------------------------------------------------------
+const keys = {};
+addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); unlockAudio(); });
+addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+let drag = null;
+cv.addEventListener('pointerdown', (e) => { cv.focus(); unlockAudio(); drag = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', (e) => { if (drag) { drag.x = e.clientX; drag.y = e.clientY; } });
+cv.addEventListener('pointerup', () => { drag = null; });
+cv.addEventListener('pointercancel', () => { drag = null; });
+function myControls() {
+  let throttle = 0, turn = 0;
+  if (keys.arrowup || keys.w) throttle += 1;
+  if (keys.arrowdown || keys.s) throttle -= 0.6;
+  if (keys.arrowleft || keys.a) turn -= 1;
+  if (keys.arrowright || keys.d) turn += 1;
+  if (drag) {
+    const dx = drag.x - drag.sx, dy = drag.y - drag.sy, len = Math.hypot(dx, dy);
+    if (len > 8) {
+      const want = Math.atan2(dy, dx);
+      let diff = want - me.a; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      turn = Math.max(-1, Math.min(1, diff * 2));
+      throttle = Math.min(1, len / 60);
+    }
+  }
+  return { throttle, turn };
+}
+
+// ---------------------------------------------------------------------------
+// Sound: a little foghorn, and countdown pips
+// ---------------------------------------------------------------------------
+let ac = null;
+function unlockAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } else if (ac.state === 'suspended') ac.resume(); }
+function tone(freq, dur, type, vol, when) {
+  if (!ac) return;
+  const t = ac.currentTime + (when || 0);
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol || 0.08, t + 0.02); g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+const honk = () => { tone(110, 0.55, 'sawtooth', 0.07); tone(138, 0.55, 'square', 0.04); tone(82, 0.55, 'square', 0.04); };
+const pip = (hi) => tone(hi ? 880 : 440, 0.12, 'square', 0.05);
+
+// ---------------------------------------------------------------------------
+// The game: the host is the referee; everyone else shows what the host sends
+// ---------------------------------------------------------------------------
+const G = { phase: 'wait', endsAt: 0, it: null, scores: {}, grace: 0, round: 0 };
+let lastSync = 0, splash = null, lastPip = -1, lastReported = -1, myLastRoundSeen = -1;
+
+function participants() {
+  const ids = players.map((p) => p.id);
+  if (!ids.includes(meId())) ids.unshift(meId());
+  if (solo()) BOTS.forEach((b) => ids.push(b.id));
+  return ids;
+}
+function who(id) {
+  if (id === meId()) return { name: meName(), color: meColor() };
+  const b = BOTS.find((x) => x.id === id); if (b) return b;
+  return players.find((p) => p.id === id) || { name: 'Sailor', color: '#ccc' };
+}
+function posOf(id) {
+  if (id === meId()) return me;
+  const b = BOTS.find((x) => x.id === id); if (b) return solo() ? b : null;
+  return remotes[id] || null;
+}
+function payload(now) { return { phase: G.phase, remaining: Math.max(0, G.endsAt - now), it: G.it, scores: G.scores, round: G.round, grace: Math.max(0, G.grace - now) }; }
+function applySync(p, now) {
+  const newRound = p.round !== G.round;
+  G.phase = p.phase; G.endsAt = now + p.remaining; G.it = p.it; G.scores = p.scores || {}; G.round = p.round; G.grace = now + (p.grace || 0);
+  if (newRound) onRoundStart();
+}
+function onRoundStart() {
+  if (myLastRoundSeen === G.round) return;
+  myLastRoundSeen = G.round;
+  Object.assign(me, newTug({})); // everyone starts somewhere new
+  BOTS.forEach((b) => Object.assign(b, newTug({ id: b.id, name: b.name, color: b.color, bot: b.bot })));
+  lastReported = -1;
+}
+function startCountdown(now) {
+  G.round += 1; G.phase = 'count'; G.endsAt = now + COUNT_MS;
+  const ids = participants();
+  G.scores = {}; ids.forEach((id) => (G.scores[id] = 0));
+  G.it = ids[Math.floor(Math.random() * ids.length)];
+  G.grace = now + COUNT_MS + GRACE_MS;
+  onRoundStart();
+  room.send('round', payload(now));
+}
+function setIt(from, to, now) {
+  G.it = to; G.grace = now + GRACE_MS;
+  splash = { text: 'HONK!', sub: `${who(to).name} has the foghorn`, until: now + 1100 };
+  honk();
+  if (to === meId() && from) report.died(`tagged by ${who(from).name}`);
+}
+
+function hostTick(now, dt) {
+  const ids = participants();
+  // make sure everyone has a score line and the foghorn is with someone who's here
+  ids.forEach((id) => { if (G.scores[id] == null) G.scores[id] = 0; });
+  // the foghorn always belongs to someone in the harbor (its holder may have left, or was a bot that just sailed off)
+  if (G.phase !== 'wait' && (!G.it || !ids.includes(G.it))) {
+    const from = G.it; G.it = ids[Math.floor(Math.random() * ids.length)]; G.grace = now + GRACE_MS;
+    splash = { text: 'HONK!', sub: `${who(G.it).name} has the foghorn`, until: now + 1100 }; honk();
+    room.send('tag', { from, to: G.it });
+  }
+  if (G.phase === 'wait') startCountdown(now);
+  else if (G.phase === 'count' && now >= G.endsAt) { G.phase = 'play'; G.endsAt = now + ROUND_MS; room.send('round', payload(now)); }
+  else if (G.phase === 'play') {
+    ids.forEach((id) => { if (id !== G.it) G.scores[id] += dt; });
+    // tags: the foghorn holder touches someone (after the grace)
+    const it = posOf(G.it);
+    if (it && now > G.grace) {
+      for (const id of ids) {
+        if (id === G.it) continue;
+        const p = posOf(id);
+        if (p && Math.hypot(p.x - it.x, p.y - it.y) < TAG_DIST) { const from = G.it; setIt(from, id, now); room.send('tag', { from, to: id }); break; }
+      }
+    }
+    if (now >= G.endsAt) { G.phase = 'results'; G.endsAt = now + RESULTS_MS; room.send('round', payload(now)); onResults(); }
+  } else if (G.phase === 'results' && now >= G.endsAt) startCountdown(now);
+  if (now - lastSync > 500) { lastSync = now; room.send('scores', payload(now)); }
+}
+function onResults() { report.over(Math.floor(G.scores[meId()] || 0)); }
+
+room.on('players', (list) => {
+  players = list.slice();
+  for (const id in remotes) if (!players.some((p) => p.id === id)) delete remotes[id];
+});
+room.on('state', (st, from) => {
+  if (!st || from.id === meId()) return;
+  const r = remotes[from.id] || (remotes[from.id] = { x: st.x, y: st.y, a: st.angle, vx: 0, vy: 0 });
+  r.tx = st.x; r.ty = st.y; r.ta = st.angle; r.vx = st.vx || 0; r.vy = st.vy || 0; r.at = performance.now();
+});
+room.on('round', (p) => { if (room.isHost()) return; const was = G.phase; applySync(p, performance.now()); if (p.phase === 'results' && was !== 'results') onResults(); });
+room.on('scores', (p) => { if (room.isHost()) return; const was = G.phase; applySync(p, performance.now()); if (p.phase === 'results' && was !== 'results') onResults(); });
+room.on('tag', (t) => { if (room.isHost()) return; setIt(t.from, t.to, performance.now()); });
+
+// ---------------------------------------------------------------------------
+// Bots (only when you're alone): Barnacle chases the foghorn, Driftwood wanders; with the foghorn, both hunt
+// ---------------------------------------------------------------------------
+function botTick(b, dt, now) {
+  let target = null;
+  if (G.it === b.id) {
+    let best = 1e9;
+    for (const id of participants()) { if (id === b.id) continue; const p = posOf(id); if (!p) continue; const d = Math.hypot(p.x - b.x, p.y - b.y); if (d < best) { best = d; target = p; } }
+  } else if (b.bot === 'chase') {
+    target = posOf(G.it);
+  } else {
+    b.wander += (Math.random() - 0.5) * dt * 3;
+    const it = posOf(G.it);
+    if (it && Math.hypot(it.x - b.x, it.y - b.y) < 70) target = { x: b.x * 2 - it.x, y: b.y * 2 - it.y }; // flee
+    else target = { x: b.x + Math.cos(b.a + b.wander) * 50, y: b.y + Math.sin(b.a + b.wander) * 50 };
+  }
+  let turn = 0, throttle = G.phase === 'play' ? 0.75 : 0.3;
+  if (target) { let diff = Math.atan2(target.y - b.y, target.x - b.x) - b.a; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); turn = Math.max(-1, Math.min(1, diff * 2)); }
+  steer(b, throttle, turn, dt, 62);
+}
+
+// ---------------------------------------------------------------------------
+// Drawing: 8-bit harbor
+// ---------------------------------------------------------------------------
+function drawWater(now) {
+  ctx.fillStyle = '#1a5f8f'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#2a76a8';
+  const off = (now / 90) | 0;
+  for (let y = 4; y < H; y += 14) for (let x = ((y * 7 + off) % 28) - 28; x < W; x += 28) ctx.fillRect(x, y, 6, 1);
+}
+function drawHarbor(now) {
+  for (const d of DOCKS) {
+    ctx.fillStyle = '#6b4423'; ctx.fillRect(d.x, d.y, d.w, d.h);
+    ctx.fillStyle = '#8a5a2f';
+    if (d.w > d.h) for (let x = d.x + 2; x < d.x + d.w; x += 6) ctx.fillRect(x, d.y + 1, 4, d.h - 2);
+    else for (let y = d.y + 2; y < d.y + d.h; y += 6) ctx.fillRect(d.x + 1, y, d.w - 2, 4);
+  }
+  for (const b of BUOYS) {
+    ctx.fillStyle = '#f2f2f2'; ctx.fillRect(b.x - 4, b.y - 4, 8, 8);
+    ctx.fillStyle = '#d23a2a'; ctx.fillRect(b.x - 4, b.y - 1, 8, 3);
+    if (((now / 600) | 0) % 2) { ctx.fillStyle = '#ffe36b'; ctx.fillRect(b.x - 1, b.y - 7, 2, 2); }
+  }
+}
+function drawTug(t, color, name, isIt, isMe, now) {
+  ctx.save();
+  ctx.translate(Math.round(t.x), Math.round(t.y));
+  // the foghorn holder flashes
+  if (isIt) {
+    const pulse = 9 + ((now / 80) | 0) % 4;
+    ctx.fillStyle = ((now / 150) | 0) % 2 ? 'rgba(255,227,107,.55)' : 'rgba(255,255,255,.35)';
+    ctx.beginPath(); ctx.arc(0, 0, pulse, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.rotate(t.a);
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(-12, -1, 4, 2);                  // wake
+  ctx.fillStyle = '#10283d'; ctx.fillRect(-8, -5, 16, 10);                                 // outline
+  ctx.fillStyle = color; ctx.fillRect(-7, -4, 13, 8); ctx.fillRect(6, -3, 2, 6);           // hull
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(-4, -2, 6, 4);                                   // cabin
+  ctx.fillStyle = isIt && ((now / 150) | 0) % 2 ? '#ffe36b' : '#222'; ctx.fillRect(-6, -1, 2, 2); // stack
+  ctx.restore();
+  ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center';
+  const label = (isMe ? '▶' : '') + name + (isIt ? ' 📯' : '');
+  ctx.fillStyle = '#10283d'; ctx.fillText(label, Math.round(t.x) + 1, Math.round(t.y) - 10);
+  ctx.fillStyle = isMe ? '#ffe36b' : '#fff'; ctx.fillText(label, Math.round(t.x), Math.round(t.y) - 11);
+}
+function text(s, x, y, size, color, align) {
+  ctx.font = `bold ${size}px monospace`; ctx.textAlign = align || 'center';
+  ctx.fillStyle = '#10283d'; ctx.fillText(s, x + 1, y + 1);
+  ctx.fillStyle = color || '#fff'; ctx.fillText(s, x, y);
+}
+function drawHud(now) {
+  const left = Math.max(0, G.endsAt - now);
+  if (G.phase === 'play') text(String(Math.ceil(left / 1000)), W / 2, 22, 20, left < 10000 ? '#ffb4a8' : '#fff');
+  // scoreboard
+  const rows = participants().map((id) => ({ id, s: G.scores[id] || 0 })).sort((a, b) => b.s - a.s);
+  ctx.fillStyle = 'rgba(16,40,61,.55)'; ctx.fillRect(W - 112, 4, 108, 10 + rows.length * 10);
+  rows.forEach((r, i) => {
+    const w = who(r.id);
+    ctx.fillStyle = w.color; ctx.fillRect(W - 108, 9 + i * 10, 6, 6);
+    ctx.font = 'bold 8px monospace'; ctx.textAlign = 'left';
+    ctx.fillStyle = r.id === meId() ? '#ffe36b' : '#fff';
+    ctx.fillText((r.id === G.it ? '📯' : '') + w.name.slice(0, 9), W - 99, 15 + i * 10);
+    ctx.textAlign = 'right'; ctx.fillText(String(Math.floor(r.s)), W - 8, 15 + i * 10);
+  });
+  if (G.phase === 'count') {
+    const n = Math.ceil(left / 1000);
+    if (n !== lastPip) { lastPip = n; pip(false); }
+    text(n > 0 ? String(n) : 'GO!', W / 2, H / 2 + 14, 48, '#ffe36b');
+    text(`${who(G.it).name} starts with the foghorn`, W / 2, H / 2 + 40, 10);
+  } else if (G.phase === 'play' && lastPip !== 0) { lastPip = 0; pip(true); }
+  if (G.phase === 'results') {
+    ctx.fillStyle = 'rgba(16,40,61,.8)'; ctx.fillRect(110, 50, 260, 200);
+    text('ROUND OVER', W / 2, 78, 20, '#ffe36b');
+    rows.slice(0, 8).forEach((r, i) => {
+      const w = who(r.id);
+      text(`${i === 0 ? '🏆' : i + 1 + '.'} ${w.name.slice(0, 12)}`, 140, 104 + i * 16, 11, r.id === meId() ? '#ffe36b' : '#fff', 'left');
+      text(`${Math.floor(r.s)}s free`, 340, 104 + i * 16, 11, '#fff', 'right');
+    });
+    text(`next round in ${Math.ceil(left / 1000)}`, W / 2, 240, 9, '#cfeaf8');
+  }
+  if (splash && now < splash.until) {
+    const k = 1 - (splash.until - now) / 1100;
+    text(splash.text, W / 2, H / 2 - 20 - k * 10, 36, '#ffe36b');
+    text(splash.sub, W / 2, H / 2 + 2, 10);
+  }
+  if (G.phase !== 'results') {
+    const others = players.filter((p) => p.id !== meId()).length;
+    ctx.font = 'bold 8px monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#cfeaf8';
+    ctx.fillText(others ? `${others + 1} tugs in the harbor` : 'Solo with bots: invite a friend!', 6, H - 6);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The loop
+// ---------------------------------------------------------------------------
+let last = performance.now(), lastSent = 0;
+const bootAt = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  // wait a moment for the room to say who's here, so a late joiner doesn't start a round of its own
+  const host = room.isHost() && (players.length > 0 || now - bootAt > 1500);
+
+  // my tug (frozen during the countdown and results)
+  const c = myControls();
+  const moving = G.phase === 'play';
+  steer(me, moving ? c.throttle : 0, c.turn, dt, G.it === meId() ? 74 : 70);
+  // don't sail through other tugs
+  for (const id in remotes) { const r = remotes[id]; const dx = me.x - r.x, dy = me.y - r.y, d = Math.hypot(dx, dy); if (d > 0 && d < R * 2) { me.x = r.x + dx / d * R * 2; me.y = r.y + dy / d * R * 2; } }
+  if (now - lastSent > 66) { lastSent = now; room.setState({ x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, angle: Math.round(me.a * 100) / 100, vx: Math.round(me.vx), vy: Math.round(me.vy) }); }
+
+  // everyone else, smoothed between updates (and nudged forward by their speed)
+  for (const id in remotes) {
+    const r = remotes[id]; if (r.tx == null) continue;
+    const age = Math.min(0.25, (now - r.at) / 1000);
+    const k = 1 - Math.exp(-dt * 12);
+    r.x += (r.tx + r.vx * age - r.x) * k; r.y += (r.ty + r.vy * age - r.y) * k;
+    let da = r.ta - r.a; da = Math.atan2(Math.sin(da), Math.cos(da)); r.a += da * k;
+  }
+  if (solo()) BOTS.forEach((b) => botTick(b, dt, now)); else if (host && BOTS.some((b) => b.id === G.it)) G.it = null;
+  if (host) hostTick(now, dt);
+
+  // tell Tugboat my score as it climbs
+  const mine = Math.floor(G.scores[meId()] || 0);
+  if (G.phase === 'play' && mine !== lastReported) { lastReported = mine; report.score(mine); }
+
+  drawWater(now); drawHarbor(now);
+  if (solo()) BOTS.forEach((b) => drawTug(b, b.color, b.name, G.it === b.id, false, now));
+  for (const id in remotes) { const p = players.find((x) => x.id === id); if (p) drawTug(remotes[id], p.color, p.name, G.it === id, false, now); }
+  drawTug(me, meColor(), meName(), G.it === meId(), true, now);
+  drawHud(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
