@@ -57,10 +57,17 @@ export default function Mission({ build, todos, captain, canEdit }: { build: Bui
 
 function HeadingForm({ build, close }: { build: Build; close: () => void }) {
   const { toast } = useUI();
+  const [title, setTitle] = useState(build.title ?? '');
   const [mission, setMission] = useState(build.mission ?? '');
   const [course, setCourse] = useState(build.course ?? 'on_course');
   const [eta, setEta] = useState(build.eta ?? '');
   const save = async () => {
+    const name = title.trim();
+    if (!name) return toast('Give the Voyage a name');
+    if (name !== build.title) {
+      const { error: e } = await sb().from('builds').update({ title: name }).eq('id', build.id);
+      if (e) return toast(`Couldn’t rename it: ${e.message}`);
+    }
     const { error } = await sb().rpc('set_voyage_heading', { p_build: build.id, p_mission: mission, p_course: course, p_eta: eta || null });
     if (error) return toast(error.message.includes('function') ? 'Run project_management.sql in Supabase first' : 'Could not set the heading');
     toast('Heading set ⚓'); close();
@@ -68,9 +75,10 @@ function HeadingForm({ build, close }: { build: Build; close: () => void }) {
   return (
     <form className="heading-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <span className="lbl">Set the heading</span>
-      <h3>{build.title}</h3>
+      <label className="lbl" htmlFor="voyage-name">Voyage name</label>
+      <input id="voyage-name" className="field heading-name" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} autoFocus placeholder="Name this Voyage" />
       <label className="lbl" htmlFor="mission">Mission: what is this Voyage setting out to accomplish?</label>
-      <textarea id="mission" className="field" rows={3} maxLength={600} value={mission} onChange={(e) => setMission(e.target.value)} autoFocus
+      <textarea id="mission" className="field" rows={3} maxLength={600} value={mission} onChange={(e) => setMission(e.target.value)}
         placeholder="e.g. Ship a sign-up flow new teammates can finish in under a minute, live by Friday." />
       <span className="lbl">Course</span>
       <div className="course-pick">

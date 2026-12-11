@@ -1958,3 +1958,4 @@ a.vb-row:hover { background: #fff; }
 .log-tag { font-size: 12px; color: var(--mute); }
 .log-new { position: absolute; top: 14px; right: 14px; padding: 3px 7px; border-radius: 6px; background: #e2553f; color: #fff; font: 400 10px/1 var(--pixel); letter-spacing: .1em; }
 .log-bullets { margin: 0 0 10px; padding-left: 18px; color: var(--ink); line-height: 1.5; }
+.heading-name { font: 600 24px/1.2 var(--display); color: var(--ink-strong); }

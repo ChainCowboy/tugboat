@@ -28,6 +28,11 @@ export const TAGS: Record<Tag, { label: string; icon: string }> = {
 
 export const LOG: LogEntry[] = [
   {
+    id: '2026-12-11-rename-voyage', date: '2026-12-11', tag: 'build',
+    title: 'Rename a Voyage',
+    blurb: 'Change a Voyage’s name right where you set its heading (press . on the Voyage page).',
+  },
+  {
     id: '2026-12-11-whats-new', date: '2026-12-11', tag: 'look',
     title: 'This page',
     blurb: 'A ship’s log of everything that changes on Tugboat. Press N from the front page to check in; the button tells you when there’s something you haven’t seen.',
