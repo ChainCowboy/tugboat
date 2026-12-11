@@ -7,13 +7,13 @@ export type RoleKey = 'captain' | 'helm' | 'crew' | 'spotter' | 'passenger' | 'm
 
 export const ROLES: { key: RoleKey; icon: string; name: string; one: string; does: string[]; how: string }[] = [
   { key: 'captain', icon: '🧭', name: 'Captain', one: 'Owns the Voyage and sets its course.',
-    does: ['Starts the Voyage and decides what it’s for', 'Publishes the Voyage Map and chooses which prompts it shows', 'Releases games for the whole crew to see'],
+    does: ['Starts the Voyage and decides what it’s for', 'Publishes the Voyage Map and chooses which prompts it shows', 'Launches games for the whole crew to see'],
     how: 'Whoever starts the Voyage is its Captain.' },
   { key: 'helm', icon: '🪝', name: 'Tug on the line', one: 'The one tug attached right now, pulling the Voyage forward: their Claude streams into the room.',
     does: ['Prompts Claude while everyone watches live', 'Passes the towline to a crewmate when it’s their turn', 'Gets nudged when the crew sees something'],
     how: 'Any crewmate can attach their tug (G) when the towline is free.' },
   { key: 'crew', icon: '🪢', name: 'Crew', one: 'Builders on this Voyage. Any of them can take a turn on the line.',
-    does: ['Attach your tug and build', 'Nudge whoever’s steering', 'Release the games they make'],
+    does: ['Attach your tug and build', 'Nudge whoever’s steering', 'Launch the games they make'],
     how: 'Join the crew (J) on any Voyage you can see.' },
   { key: 'spotter', icon: '🔭', name: 'Spotter', one: 'Watches the water so the tug on the line can keep its eyes on the work.',
     does: ['Pin good ideas so they don’t scroll away (I)', 'Flag a reply that looks wrong: it shows as rough water on the map (Q)', 'Keep the log and the to-do list (W)', 'Nudge whoever’s on the line (Y)'],

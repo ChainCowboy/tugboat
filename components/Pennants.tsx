@@ -11,9 +11,9 @@ import { useEarned } from './earned';
 import { NotConfigured, useMe, useUI } from './ui';
 
 const GROUPS: { title: string; blurb: string; ids: string[] }[] = [
-  { title: 'Launching', blurb: 'Ship releases and earn stars from the crew who watched them get built.', ids: ['first-light', 'marquee', 'headliner', 'hot-streak'] },
+  { title: 'Launching', blurb: 'Launch games and earn stars from the crew who watched them get built.', ids: ['first-light', 'marquee', 'headliner', 'hot-streak'] },
   { title: 'Crewing', blurb: 'Help whoever is on the line: suggestions they use, and suggestions you take.', ids: ['wingman', 'playmaker', 'good-ears'] },
-  { title: 'Inspecting', blurb: 'Play releases and sign off on them. Big-name Captains count for more.', ids: ['inspector', 'harbor-pilot', 'admirals-eye'] },
+  { title: 'Inspecting', blurb: 'Play games before they launch and sign off on them. Big-name Captains count for more.', ids: ['inspector', 'harbor-pilot', 'admirals-eye'] },
   { title: 'Seamanship', blurb: 'Time on the line, quick hands, and starting a Harbor of your own.', ids: ['regular', 'fast-hands', 'founder'] },
 ];
 

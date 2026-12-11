@@ -307,7 +307,7 @@ export default function VoyageMap({ id }: { id: string }) {
             <div><dt>Legs</dt><dd>{doc.voyages.length}</dd></div>
             <div><dt>Prompts</dt><dd>{prompts.length}</dd></div>
             <div><dt>Lines written</dt><dd>{lines.toLocaleString()}</dd></div>
-            <div><dt>Releases</dt><dd>{doc.launched.length}</dd></div>
+            <div><dt>Launched</dt><dd>{doc.launched.length}</dd></div>
             <div><dt>Suggestions used</dt><dd>{doc.assists.length}<small> of {doc.suggestions}</small></dd></div>
             <div><dt>Forks</dt><dd>{doc.forks.length}</dd></div>
             <div><dt>Stars</dt><dd>★ {stars}</dd></div>
@@ -589,14 +589,14 @@ function VesselView({ buildId, id, close }: { buildId: string; id: string; close
         <img src={`/art/fleet/${ship.file}.svg`} alt="" width={72} height={43} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <span className="lbl">{v === undefined ? 'Bringing it alongside…' : v ? `${ship.name}${lines && !v.link ? ` · ${lines.toLocaleString()} lines` : ''}` : ''}</span>
-          <h3>{v === null ? 'This release isn’t open to you' : name}</h3>
+          <h3>{v === null ? 'This launch isn’t open to you' : name}</h3>
         </div>
         {v?.link && <a className="btn pri" href={v.link} target="_blank" rel="noreferrer" data-key="o">Open on claude.ai ↗ <kbd>O</kbd></a>}
         <button className="btn" onClick={close}>Close <kbd>Esc</kbd></button>
       </header>
       <div className="vessel-body">
         {v === undefined ? <p className="note">…</p>
-          : v === null ? <p className="note">Either the map isn’t published yet, or this release came after it was.</p>
+          : v === null ? <p className="note">Either the map isn’t published yet, or this launch came after it was.</p>
           : kind === 'html' ? <iframe title={`${name}, rendered`} sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock" srcDoc={v.content ?? ''} />
           : kind === 'md' ? <div className="vessel-md rich"><RichText text={v.content ?? ''} /></div>
           : kind === 'link' ? <div className="vessel-link"><p>Made in the Claude app. Its contents live on claude.ai, so it opens there. If it isn’t shared yet, only its maker can open it.</p></div>

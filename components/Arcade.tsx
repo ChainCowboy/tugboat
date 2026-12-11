@@ -34,7 +34,7 @@ export function useArcade(limit = 24) {
 }
 
 /** The game running small, as a preview: loads when the booth is on screen, stops when it isn't. */
-function MiniScreen({ g }: { g: ArcadeGame }) {
+export function MiniScreen({ g }: { g: Pick<ArcadeGame, "kind" | "id" | "title"> }) {
   const box = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
   const [html, setHtml] = useState<string | null>(null);
@@ -79,7 +79,7 @@ function Booth({ g, who }: { g: ArcadeGame; who: ReturnType<typeof usePeople> })
           : best ? <>HI {best}{champ ? ` · ${champ.name.split(' ')[0]}` : ''}</>
           : 'Be the first on the board'}
       </span>
-      <span className="booth-by" title={`${maker.name} · ${g.kind === 'p' ? 'released' : 'still being built'} · ${ago(g.updated_at)}`}><Avatar p={maker} size={18} /> {maker.name.split(' ')[0]} · {g.kind === 'p' ? (g.edits > 1 ? `release v${g.edits}` : 'released') : g.edits > 1 ? `v${g.edits}` : 'new'} · {ago(g.updated_at)}{g.multiplayer ? ' · 👥' : ''}</span>
+      <span className="booth-by" title={`${maker.name} · ${g.kind === 'p' ? 'launched' : 'still being built'} · ${ago(g.updated_at)}`}><Avatar p={maker} size={18} /> {maker.name.split(' ')[0]} · {g.kind === 'p' ? (g.edits > 1 ? `launch v${g.edits}` : 'launched') : g.edits > 1 ? `v${g.edits}` : 'new'} · {ago(g.updated_at)}{g.multiplayer ? ' · 👥' : ''}</span>
       <span className="booth-acts">
         <Link href={href} className="booth-ticket">▶ Play</Link>
         <button className="booth-fork" onClick={() => fork(g.kind, g.id, nice(g.title))} title="Make your own version of this game">⑂ Fork{forks ? <span className="booth-forks"> {forks}</span> : null}</button>

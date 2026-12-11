@@ -423,7 +423,7 @@ export default function BuildRoom({ id }: { id: string }) {
     if (build && me && build.created_by === me.id) modal(
       <>
         <h3>Your Voyage Map is drafted</h3>
-        <p className="note" style={{ margin: 0 }}>A chart of this Voyage, prompt by prompt, with the crew, the log and the releases. Nothing leaves your team until you publish it, and you can leave any prompt off first.</p>
+        <p className="note" style={{ margin: 0 }}>A chart of this Voyage, prompt by prompt, with the crew, the log and the launches. Nothing leaves your team until you publish it, and you can leave any prompt off first.</p>
         <div style={{ display: 'flex', gap: 8 }}>
           <Link className="btn pri" href={`/map/${id}`} onClick={() => modal(null)} data-key="Enter" autoFocus>Review the map <kbd>Enter</kbd></Link>
           <button className="btn" onClick={() => modal(null)}>Later <kbd>Esc</kbd></button>
@@ -582,7 +582,7 @@ export default function BuildRoom({ id }: { id: string }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/art/fleet/${shipFor(l.kind === 'link' ? null : l.lines).file}.svg`} alt="" width={84} height={50} />
               <span className="launch-txt">
-                <span className="lbl">⚓ {l.builder_id === me?.id ? 'You' : people(l.builder_id).name} shipped a release</span>
+                <span className="lbl">⚓ {l.builder_id === me?.id ? 'You' : people(l.builder_id).name} launched one</span>
                 <b>{l.title}</b>
                 <span className="launch-acts">
                   <Link className="btn sm pri" href={`/a/${l.id}`} data-key={i === 0 ? 'Enter' : undefined}>Go see it {i === 0 && <kbd>⏎</kbd>}</Link>
@@ -760,8 +760,8 @@ export default function BuildRoom({ id }: { id: string }) {
               isFresh={isFresh}
               focus={artFocus}
               sub={(a) => people(bySession.get(a.session_id)?.builder_id).name}
-              onPublish={isCrew ? (a) => modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={build.visibility === 'private'} onLaunched={launched} crewSize={crew.length} onInvite={() => invite('Releases get starred by the crew who watched them being built. Bring two teammates aboard and your launches land with an audience.')} />) : undefined}
-              onPublishLink={isCrew ? () => modal(<PublishForm sessionId={myLive?.id ?? null} defaultPrivate={build.visibility === 'private'} onLaunched={launched} crewSize={crew.length} onInvite={() => invite('Releases get starred by the crew who watched them being built. Bring two teammates aboard and your launches land with an audience.')} />) : undefined}
+              onPublish={isCrew ? (a) => modal(<PublishForm file={a} sessionId={a.session_id} defaultPrivate={build.visibility === 'private'} onLaunched={launched} crewSize={crew.length} onInvite={() => invite('Launches get starred by the crew who watched them being built. Bring two teammates aboard and your launches land with an audience.')} />) : undefined}
+              onPublishLink={isCrew ? () => modal(<PublishForm sessionId={myLive?.id ?? null} defaultPrivate={build.visibility === 'private'} onLaunched={launched} crewSize={crew.length} onInvite={() => invite('Launches get starred by the crew who watched them being built. Bring two teammates aboard and your launches land with an audience.')} />) : undefined}
               empty="Files Claude writes on any leg of this Voyage show up here."
               onFlag={canSpot ? flagFile : undefined}
               flagged={(a) => { const f = openFlags.find((x) => x.artifact_id === a.id); return f ? (f.note || 'look here') : null; }}

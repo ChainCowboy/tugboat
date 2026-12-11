@@ -9,6 +9,8 @@ import { PublishForm } from './Publish';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
 import { shipFor } from './ships';
 import { TugSprite, useTugs } from './TugSprite';
+import ProfileGames, { useProfileGames } from './ProfileGames';
+import { isGame, isTugboatReady } from './SeaTrial';
 
 type Prof = { id: string; display_name: string; handle: string; bio: string | null; website: string | null; avatar_url: string | null; created_at: string };
 export type Stats = {
@@ -47,8 +49,8 @@ export const BADGES: Badge[] = [
 // a compass, a pier. Not yet earned: an empty pennant, outlined.
 // What each pennant means, and how far along you are.
 export const LORE: Record<string, { gear: string; story: string; goal: (s: Stats) => [number, number] }> = {
-  'first-light': { gear: 'A lighthouse', story: 'A lighthouse’s first lit night tells every ship the harbor is open. This is yours: your first release launched.', goal: (s) => [s.published, 1] },
-  marquee: { gear: 'A nautical star', story: 'Sailors steered by the stars. One of your releases has three stars from the crew who watched it being built.', goal: (s) => [s.top_artifact_stars, 3] },
+  'first-light': { gear: 'A lighthouse', story: 'A lighthouse’s first lit night tells every ship the harbor is open. This is yours: your first launch.', goal: (s) => [s.published, 1] },
+  marquee: { gear: 'A nautical star', story: 'Sailors steered by the stars. One of your launches has three stars from the crew who watched it being built.', goal: (s) => [s.top_artifact_stars, 3] },
   headliner: { gear: 'A crowned anchor', story: 'A crown on the anchor marks the flagship. Twenty-five stars across everything you’ve launched.', goal: (s) => [s.stars_received, 25] },
   wingman: { gear: 'A message in a bottle', story: 'A message in a bottle that someone actually read: whoever was on the line used your suggestion as their prompt.', goal: (s) => [s.assists_given, 1] },
   playmaker: { gear: 'The ship’s wheel', story: 'Ten of your suggestions have steered the ship. You’re practically at the wheel already.', goal: (s) => [s.assists_given, 10] },
@@ -56,9 +58,9 @@ export const LORE: Record<string, { gear: string; story: string; goal: (s: Stats
   'hot-streak': { gear: 'A lantern', story: 'A lantern kept burning five nights running: you launched something five days in a row.', goal: (s) => [s.longest_streak, 5] },
   'fast-hands': { gear: 'A knot', story: 'Speed at sea is measured in knots. Yours: 90 words a minute or more, measured from your keystrokes.', goal: (s) => [s.wpm_measured ? s.wpm ?? 0 : 0, 90] },
   regular: { gear: 'A compass', story: 'A compass you know by heart: ten legs on the line.', goal: (s) => [s.sessions, 10] },
-  inspector: { gear: 'A spyglass', story: 'Before a ship leaves port, someone looks her over. You signed off on a launch: your name sails with that release for good.', goal: (s) => [s.inspections ?? 0, 1] },
+  inspector: { gear: 'A spyglass', story: 'Before a ship leaves port, someone looks her over. You signed off on a launch: your name sails with that launch for good.', goal: (s) => [s.inspections ?? 0, 1] },
   'harbor-pilot': { gear: 'The pilot’s flag', story: 'A harbor pilot brings ships safely out to sea. Ten launches have gone out with your sign-off.', goal: (s) => [s.inspections ?? 0, 10] },
-  'admirals-eye': { gear: 'The admiral’s eye', story: 'You inspected and shipped a release for a big-name Captain, one with 25 or more stars to their name.', goal: (s) => [s.top_captain_stars ?? 0, 25] },
+  'admirals-eye': { gear: 'The admiral’s eye', story: 'You sea-trialed and signed off a launch for a big-name Captain, one with 25 or more stars to their name.', goal: (s) => [s.top_captain_stars ?? 0, 25] },
   founder: { gear: 'A pier', story: 'Every harbor starts with one pier. You started a Harbor of your own.', goal: (s) => [s.swarms_founded, 1] },
 };
 
@@ -161,6 +163,7 @@ export default function Profile({ handle }: { handle: string }) {
   const [days, setDays] = useState<Day[]>([]);
   const [pubs, setPubs] = useState<PublishedRow[]>([]);
   const [gameIds, setGameIds] = useState<Set<string>>(new Set());
+  const myGames = useProfileGames(prof?.id ?? null);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [swarms, setSwarms] = useState<{ slug: string; name: string }[]>([]);
   const [following, setFollowing] = useState(false);
@@ -205,6 +208,9 @@ export default function Profile({ handle }: { handle: string }) {
   useEffect(() => { if (configured) load(); }, [load]);
 
   const isMe = !!me && prof?.id === me.id;
+  // Games live on their own shelves above; everything else stays down here.
+  const otherPubs = pubs.filter((a) => !gameIds.has(a.id));
+  const otherArts = arts.filter((a) => !(isGame(a.path) && isTugboatReady(a.content ?? '')));
   const toggleFollow = async () => {
     if (!me || !prof || isMe) return;
     if (following) await sb().from('follows').delete().eq('follower_id', me.id).eq('followee_id', prof.id);
@@ -267,44 +273,35 @@ export default function Profile({ handle }: { handle: string }) {
 
         <VesselHighlight ready={pubs.length} />
         <WaitingLaunches userId={prof.id} isMe={isMe} />
+        <ProfileGames games={myGames} isMe={isMe} name={prof.display_name.split(' ')[0]} />
+
         <div className="band-row" id="vessels">
-          <h2 className="band-h" data-flag="vessels">Releases</h2>
+          <h2 className="band-h" data-flag="log">Everything else</h2>
           <div className="stabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Released - {pubs.length} <kbd>A</kbd></button>
-            <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>Everything Claude made - {arts.length} <kbd>A</kbd></button>
+            <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Launched - {otherPubs.length} <kbd>A</kbd></button>
+            <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>Everything Claude made - {otherArts.length} <kbd>A</kbd></button>
           </div>
         </div>
-        {tab === 'published' && isMe && pubs.length > 1 && (
+        {tab === 'published' && isMe && otherPubs.length > 1 && (
           <div className="arrange-bar">
-            {arranging ? <><span className="note">Pin releases to the front in your order, or hide them from your profile. Hidden ones still count.</span><button className="btn sm pri" onClick={() => setArranging(false)} data-key="r">Done <kbd>R</kbd></button></>
-              : <button className="btn sm" onClick={() => setArranging(true)} data-key="r">Arrange my releases <kbd>R</kbd></button>}
+            {arranging ? <><span className="note">Pin launches to the front in your order, or hide them from your profile. Hidden ones still count.</span><button className="btn sm pri" onClick={() => setArranging(false)} data-key="r">Done <kbd>R</kbd></button></>
+              : <button className="btn sm" onClick={() => setArranging(true)} data-key="r">Arrange my launches <kbd>R</kbd></button>}
           </div>
         )}
         {tab === 'published' ? (
-          pubs.length ? (arranging
-            ? <ArrangeList pubs={pubs} onChange={setPubs} />
-            : (() => {
-              const shown = shownPubs(pubs, isMe);
-              const games = shown.filter((a) => gameIds.has(a.id)), other = shown.filter((a) => !gameIds.has(a.id));
-              return (
-                <>
-                  {games.length > 0 && <><span className="lbl prof-sub">Games released · {games.length}</span>
-                    <div className="art-grid">{games.map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div></>}
-                  {other.length > 0 && <><span className="lbl prof-sub">{games.length ? 'Other launches' : 'Launched'} · {other.length}</span>
-                    <div className="art-grid">{other.map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div></>}
-                </>
-              );
-            })())
-            : <p className="note">{isMe ? <>Nothing launched yet. Open <button className="btn sm" onClick={() => setTab('all')}>Everything Claude made <kbd>A</kbd></button>, pick a file and press Launch.</> : 'Nothing published yet.'}</p>
+          otherPubs.length ? (arranging
+            ? <ArrangeList pubs={otherPubs} onChange={(next) => setPubs([...pubs.filter((x) => gameIds.has(x.id)), ...next])} />
+            : <div className="art-grid">{shownPubs(otherPubs, isMe).map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div>)
+            : <p className="note">{isMe ? <>Nothing else launched. Pages, tools and docs you launch land here; games go to Launched games above.</> : 'Nothing else launched yet.'}</p>
         ) : (
           <div className="prof-arts">
             <Artifacts
-              items={arts}
+              items={otherArts}
               isFresh={() => false}
               sub={(a) => arts.find((x) => x.id === a.id)?.sessions.title ?? ''}
               onPublish={isMe ? publishFile : undefined}
               onPublishLink={isMe ? () => modal(<PublishForm />) : undefined}
-              empty={isMe ? 'Files Claude writes while you’re live on Tugboat land here, from every leg.' : 'Nothing here yet.'}
+              empty={isMe ? 'Everything Claude writes that isn’t a game lands here: pages, tools, notes and code.' : 'Nothing here yet.'}
             />
           </div>
         )}
@@ -438,7 +435,7 @@ function InspectorLog({ log, name, isMe }: { log: Inspection[]; name: string; is
     <section className="ilog">
       <div className="band-row">
         <h2 className="band-h" data-flag="inspected">Sea-trialed and signed off</h2>
-        <span className="lbl">{log.length} release{log.length === 1 ? '' : 's'} {isMe ? 'you' : name} played and signed off{top.captain_stars ? ` · biggest Captain: ${top.captain_name} (★ ${top.captain_stars})` : ''}</span>
+        <span className="lbl">{log.length} launch{log.length === 1 ? '' : 'es'} {isMe ? 'you' : name} played and signed off{top.captain_stars ? ` · biggest Captain: ${top.captain_name} (★ ${top.captain_stars})` : ''}</span>
       </div>
       <div className="ilog-grid">
         {log.slice(0, 12).map((x) => (

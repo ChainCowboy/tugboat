@@ -23,20 +23,20 @@ export function SignoffStatus({ id, title, signed, close }: { id: string; title:
   const { toast } = useUI();
   const people = usePeople(signed);
   const url = launchUrl(id);
-  const text = `Can you sign off on my release “${title}” on Tugboat? Two sign-offs and it’s released.`;
+  const text = `Can you sign off on my launch “${title}” on Tugboat? Two sign-offs and it launches.`;
   const copy = async () => { try { await navigator.clipboard.writeText(url); toast('Sign-off link copied'); } catch { toast('Copy the link above'); } };
   return (
     <div className="signoff-card">
       <span className="lbl">Ready for sign-off</span>
       <h3>Two crewmates launch it</h3>
-      <p className="note" style={{ margin: 0 }}>A release goes out once two other people have looked it over and signed off. Ask your followers or anyone on Tugboat: they get it in their Crow’s Nest and can sign straight away.</p>
+      <p className="note" style={{ margin: 0 }}>It launches once two other people have looked it over and signed off. Ask your followers or anyone on Tugboat: they get it in their Crow’s Nest and can sign straight away.</p>
       <SignoffMeter signed={signed} who={people} />
       <AskPeople id={id} />
       <span className="lbl">Or send the link yourself</span>
       <div className="invite-link"><input className="field" readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Sign-off link" />
         <button className="btn pri" onClick={copy} data-key="Enter" autoFocus>Copy link <kbd>⏎</kbd></button></div>
       <div className="invite-ways">
-        <a className="btn" href={`mailto:?subject=${encodeURIComponent('Sign off on my release?')}&body=${encodeURIComponent(`${text}\n\n${url}`)}`} data-key="m">✉️ Email <kbd>M</kbd></a>
+        <a className="btn" href={`mailto:?subject=${encodeURIComponent('Sign off on my launch?')}&body=${encodeURIComponent(`${text}\n\n${url}`)}`} data-key="m">✉️ Email <kbd>M</kbd></a>
         <button className="btn" onClick={() => (navigator.share ? navigator.share({ title: 'Tugboat', text, url }).catch(() => {}) : (window.location.href = `sms:?&body=${encodeURIComponent(`${text} ${url}`)}`))} data-key="t">💬 Text or share <kbd>T</kbd></button>
         <Link className="btn" href={`/launch/${id}`} data-key="o">Open it <kbd>O</kbd></Link>
       </div>
@@ -110,7 +110,7 @@ export default function LaunchReview({ id }: { id: string }) {
     setBusy(true);
     const { data, error } = await sb().rpc('sign_off_launch', { p_request: id, p_note: note || null });
     setBusy(false);
-    if (error) return toast(/play it first/i.test(error.message) ? 'Play it first: a game’s release is signed off by people who played it.' : error.message);
+    if (error) return toast(/play it first/i.test(error.message) ? 'Play it first: a game’s launch is signed off by people who played it.' : error.message);
     if ((data as { launched: boolean }).launched) { sound.launch(); toast('Your sign-off launched it! ⚓'); router.push(`/a/${id}`); return; }
     sound.star(); toast('Signed off. One more and it launches.'); load();
   };
@@ -123,7 +123,7 @@ export default function LaunchReview({ id }: { id: string }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`/art/fleet/${ship.file}.svg`} alt="" width={120} height={72} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <span className="kicker">⚓ {gameFile ? 'Release waiting for sign-off' : 'Waiting to launch'} · {ship.name}{lines && req.kind === 'file' ? ` · ${lines.toLocaleString()} lines` : ''} · asked {ago(req.created_at)}</span>
+          <span className="kicker">⚓ {gameFile ? 'Launch waiting for sign-off' : 'Waiting to launch'} · {ship.name}{lines && req.kind === 'file' ? ` · ${lines.toLocaleString()} lines` : ''} · asked {ago(req.created_at)}</span>
           <h1>{req.title}</h1>
           <span className="lr-by"><Avatar p={people(req.builder_id)} size={24} /> {mine ? 'You' : people(req.builder_id).name} built it{req.description ? ` · ${req.description}` : ''}</span>
         </div>
@@ -152,8 +152,8 @@ export default function LaunchReview({ id }: { id: string }) {
             )}
             <input className="field" style={{ maxWidth: 360 }} placeholder={gameFile ? 'How did it play? (optional)' : 'A note for the builder (optional)'} value={note} onChange={(e) => setNote(e.target.value)} maxLength={280} />
             <button className="btn pri" onClick={sign} disabled={busy || (!!gameFile && !played)} data-key="s"
-              title={gameFile && !played ? 'Play it first: a game’s release is signed off by people who played it' : undefined}>
-              {busy ? 'Signing…' : `Sign off${signed.length === SIGNOFFS_NEEDED - 1 ? ' and release' : ''}`} <kbd>S</kbd></button>
+              title={gameFile && !played ? 'Play it first: a game’s launch is signed off by people who played it' : undefined}>
+              {busy ? 'Signing…' : `Sign off${signed.length === SIGNOFFS_NEEDED - 1 ? ' and launch' : ''}`} <kbd>S</kbd></button>
             {gameFile && !played && <span className="note">Games are signed off by people who played them.</span>}
           </>
         )}

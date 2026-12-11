@@ -210,8 +210,8 @@ export default function Explore() {
         <ShippedSea
           arts={launches.filter((l) => l.game).map((l) => ({ ...l, language: null, stars: [{ count: Number(l.stars) }], players: Number(l.players) }))}
           who={people}
-          title="Just released"
-          blurb="Every ship is a game someone released. The more people play it, the bigger it sails. Click one to play it."
+          title="Just launched"
+          blurb="Every ship is a game someone launched. The more people play it, the bigger it sails. Click one to play it."
         />
       ) : arts && <ShippedSea arts={arts} who={people} />}
       <Arcade games={games} />
@@ -294,7 +294,7 @@ export default function Explore() {
 
       <section className="band">
         <div className="band-row">
-          <h2 className="band-h" data-flag="vessels">Releases</h2>
+          <h2 className="band-h" data-flag="vessels">Launched</h2>
           <div className="stabs" role="tablist">
             <button role="tab" aria-selected={sort === 'popular'} onClick={() => setSort('popular')}>Popular <kbd>P</kbd></button>
             <button role="tab" aria-selected={sort === 'recent'} onClick={() => setSort('recent')}>Recent <kbd>R</kbd></button>

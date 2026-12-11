@@ -24,12 +24,12 @@ export default function ShippedSea({ arts, who, title = 'Just shipped', blurb }:
     <section className="band">
       <div className="band-row">
         <h2 className="band-h" data-flag="vessels">{title}</h2>
-        <span className="lbl">{blurb ?? <>Every ship is something someone released. The bigger it is, the bigger the ship. <kbd>Tab</kbd> to sail through, <kbd>⏎</kbd> to visit the builder’s releases.</>}</span>
+        <span className="lbl">{blurb ?? <>Every ship is something someone launched. The bigger it is, the bigger the ship. <kbd>Tab</kbd> to sail through, <kbd>⏎</kbd> to visit the builder’s releases.</>}</span>
       </div>
-      <div className="sea" role="list" aria-label="Recently launched releases">
+      <div className="sea" role="list" aria-label="Recently launched">
         <span className="sea-cloud c1" /><span className="sea-cloud c2" /><span className="sea-cloud c3" />
         <span className="sea-isle" />
-        {!fleet.length && <p className="sea-empty">No releases on the water yet. Release a game from a Voyage and it sails in here.</p>}
+        {!fleet.length && <p className="sea-empty">Nothing on the water yet. Launch a game from a Voyage and it sails in here.</p>}
         {fleet.map((a, i) => {
           const ship = a.game ? shipForPlayers(a.players ?? 0) : shipFor(a.kind === 'link' ? null : a.lines ?? null), w = WIDTH[ship.file] ?? 90;
           const left = lane * i + lane / 2 + (HASH(a.id) - 0.5) * lane * 0.5, row = i % 2;
@@ -44,7 +44,7 @@ export default function ShippedSea({ arts, who, title = 'Just shipped', blurb }:
               <span className="sea-tag">
                 <b>{a.title}</b>
                 <span className="lbl">{a.game
-                  ? <>{p.name}{a.version && a.version > 1 ? ` · v${a.version}` : ''} · {a.players ? `${a.players} ${a.players === 1 ? 'player' : 'players'}` : 'new release'} · ▶ play</>
+                  ? <>{p.name}{a.version && a.version > 1 ? ` · v${a.version}` : ''} · {a.players ? `${a.players} ${a.players === 1 ? 'player' : 'players'}` : 'just launched'} · ▶ play</>
                   : <>{p.name} · {ship.name}{a.lines ? ` · ${a.lines.toLocaleString()} lines` : ''}</>}{stars ? ` · ★ ${stars}` : ''}</span>
               </span>
             </Link>

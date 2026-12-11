@@ -77,7 +77,7 @@ export default function PublishedView({ id }: { id: string }) {
     <main className="page">
       <div className="pub-head">
         <div style={{ flex: 1, minWidth: 260 }}>
-          <span className="kicker">{rel?.game ? <><span className="rel-badge">Release v{rel.version}</span> · released {ago(p.created_at)}</> : <>{p.kind === 'link' ? 'Claude artifact' : p.path} · launched {ago(p.created_at)}</>}{p.visibility === 'private' ? ' · private' : ''}</span>
+          <span className="kicker">{rel?.game ? <><span className="rel-badge">Launch v{rel.version}</span> · launched {ago(p.created_at)}</> : <>{p.kind === 'link' ? 'Claude artifact' : p.path} · launched {ago(p.created_at)}</>}{p.visibility === 'private' ? ' · private' : ''}</span>
           <h1>{p.title}</h1>
           {p.description && <p className="mute" style={{ margin: '4px 0 0' }}>{p.description}</p>}
           <p style={{ margin: '10px 0 0', display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -100,12 +100,12 @@ export default function PublishedView({ id }: { id: string }) {
       </div>
 
       {rel && rel.latest !== p.id && (
-        <div className="rel-newer">⚓ This is v{rel.version}. A newer release is out (v{rel.releases}). <Link className="btn sm pri" href={`/a/${rel.latest}`}>Go to the newest</Link></div>
+        <div className="rel-newer">⚓ This is v{rel.version}. A newer launch is out (v{rel.releases}). <Link className="btn sm pri" href={`/a/${rel.latest}`}>Go to the newest</Link></div>
       )}
       {isHtml && (
         <section className="game-hero">
           <div className="gh-cab">
-            <span className="cab-marquee"><span className="cab-badge">{rel?.game ? `Release v${rel.version}` : 'Launched'}</span>{isMultiplayer(p.content ?? '') && <span className="cab-badge mp">Multiplayer</span>}</span>
+            <span className="cab-marquee"><span className="cab-badge">{rel?.game ? `Launch v${rel.version}` : 'Launched'}</span>{isMultiplayer(p.content ?? '') && <span className="cab-badge mp">Multiplayer</span>}</span>
             <span className="gh-title">{p.title}</span>
             <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
               <button className="btn play big" onClick={play}>▶ Play <kbd>Y</kbd></button>
