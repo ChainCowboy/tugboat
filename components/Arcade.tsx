@@ -1,6 +1,6 @@
 'use client';
 /**
- * The boardwalk arcade: a wooden pier under the Just Shipped sea, with a booth for every game your crews made.
+ * The Boardwalk: a wooden pier under the Just Shipped sea, with a booth for every game your crews made.
  * Each booth runs its game in miniature (attract mode: no sound, no input) once it scrolls into view, and stops
  * when it scrolls away. The chalkboard has the score to beat; the ticket takes you to play.
  */
@@ -81,26 +81,40 @@ function Booth({ g, who }: { g: ArcadeGame; who: ReturnType<typeof usePeople> })
   );
 }
 
-/** The pier: a row of booths. Shows six; the rest are a click away. */
+/** The Boardwalk: one long pier of booths. Lots of games scroll sideways (arrows, wheel, swipe). */
 export default function Arcade({ games }: { games: ArcadeGame[] | null }) {
   const who = usePeople((games ?? []).flatMap((g) => [g.builder_id, g.best_user]));
-  const [all, setAll] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ left: false, right: false });
+  const measure = () => {
+    const el = row.current; if (!el) return;
+    setEdge({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  };
+  useEffect(() => {
+    measure();
+    const el = row.current; if (!el) return;
+    const ro = new ResizeObserver(measure); ro.observe(el);
+    return () => ro.disconnect();
+  }, [games?.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!games || !games.length) return null;
   const now = games.reduce((n, g) => n + g.playing_now, 0);
-  const shown = all ? games : games.slice(0, 6);
+  const slide = (d: number) => row.current?.scrollBy({ left: d * (row.current.clientWidth - 120), behavior: 'smooth' });
   return (
     <section className="band arcade" id="arcade">
       <div className="band-row">
-        <h2 className="band-h" data-flag="vessels">The boardwalk arcade</h2>
-        <span className="lbl">{now ? <><span className="live" /> {now} playing now · </> : null}Games your crews made. Play one, then tell the captain what to fix.</span>
+        <h2 className="band-h" data-flag="vessels">The Boardwalk</h2>
+        <span className="lbl">{now ? <><span className="live" /> {now} playing now · </> : null}{games.length} {games.length === 1 ? 'game' : 'games'} your crews made. Play one, then tell the captain what to fix.</span>
       </div>
-      <div className="pier">
-        <div className="booths">
-          {shown.map((g) => <Booth key={`${g.kind}${g.id}`} g={g} who={who} />)}
+      <div className={`pier ${edge.left ? 'more-left' : ''} ${edge.right ? 'more-right' : ''}`}>
+        <span className="pier-lights" aria-hidden />
+        <div className="booths" ref={row} onScroll={measure}>
+          {games.map((g) => <Booth key={`${g.kind}${g.id}`} g={g} who={who} />)}
         </div>
+        {edge.left && <button className="pier-arrow l" onClick={() => slide(-1)} aria-label="Earlier games">◀</button>}
+        {edge.right && <button className="pier-arrow r" onClick={() => slide(1)} aria-label="More games">▶</button>}
         <span className="pier-posts" aria-hidden />
       </div>
-      {games.length > 6 && <button className="btn sm" style={{ alignSelf: 'center' }} onClick={() => setAll(!all)}>{all ? 'Fewer games' : `All ${games.length} games`}</button>}
+      <span className="pier-water" aria-hidden />
     </section>
   );
 }
