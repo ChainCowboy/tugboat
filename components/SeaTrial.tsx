@@ -8,7 +8,14 @@
  *   Tugboat.event('level', 'reached 3')   anything else worth knowing
  *   Tugboat.over(finalScore)              game over
  * Crashes and errors are caught on their own, so even a game that calls none of these sends useful notes.
- * (Coming next: Tugboat.room(), a shared live room so friends can play the same match.)
+ *
+ * Multiplayer: everyone who presses Play on the same game can share a live room (see MULTIPLAYER_PROMPT).
+ *   const room = Tugboat.room()           join the game's room (Tugboat.room('red-team') for another one)
+ *   room.on('players', list => …)         who's in: [{ id, name, color, host }], first in is the host
+ *   room.send('move', { x, y })           to everyone else; they get room.on('move', (data, from) => …)
+ *   room.setState({ x, y })               your own shared state; others get room.on('state', (state, from) => …)
+ *   room.isHost()                         run the shared logic (spawns, timers, scoring) on one machine
+ * The game can't reach the internet from its sandbox: Tugboat's page carries its messages on a private channel.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -27,20 +34,62 @@ export const READY_PROMPT =
   '(for a time where lower wins, call window.Tugboat?.score(seconds, { lowerIsBetter: true })); when the player dies call ' +
   "window.Tugboat?.died('where and why, e.g. level 2: fell off the moving platform'); when the game ends call window.Tugboat?.over(finalScore).";
 
+/** The prompt that makes a game multiplayer through Tugboat rooms. */
+export const MULTIPLAYER_PROMPT =
+  'Make this game multiplayer using Tugboat rooms (the page runs inside Tugboat, which provides window.Tugboat; there is no server to write). ' +
+  'API: const room = Tugboat.room(); room.on("players", list => …) gives everyone in the room as [{ id, name, color, host }] (also on join and leave); ' +
+  'room.me is you; room.isHost() is true on exactly one player, so run shared logic (spawning, timers, scoring, the ball) only there and send the results; ' +
+  'room.send(type, data) sends to everyone else and they receive it with room.on(type, (data, from) => …); ' +
+  'room.setState(obj) shares your own state (position, facing, score) up to 20 times a second and others receive room.on("state", (state, from) => …); room.states holds everyone\'s latest. ' +
+  'Keep messages small (under 8 KB). Draw each player in their color with their name. It must still work alone if nobody else joins. Keep calling Tugboat.score and Tugboat.died as before.';
+
+export const isMultiplayer = (html: string) => /Tugboat\s*\?*\.\s*room\s*\(/.test(html);
 export const isTugboatReady = (html: string) => /Tugboat\s*\?*\.\s*(score|died|over|event)\s*\(/.test(html);
 export const isGame = (path: string | null | undefined) => !!path && /\.html?$/i.test(path);
 
-const SDK = `<script>/* Tugboat sea trials */(function(){
+const SDK = `<script>/* Tugboat sea trials + rooms */(function(){
 var post=function(m){try{m.tugboat=1;parent.postMessage(m,'*')}catch(e){}};
 var s=function(v,n){return v==null?'':String(v).slice(0,n)};
-window.Tugboat={
+var rooms={},readyCbs=[];
+var T=window.Tugboat={
+ me:null,
  score:function(n,o){var x=Number(n);if(isFinite(x))post({type:'score',score:x,lower:!!(o&&o.lowerIsBetter)})},
  died:function(note){post({type:'event',kind:'died',note:s(note,200)})},
  event:function(k,note){post({type:'event',kind:s(k,40)||'event',note:s(note,200)})},
- over:function(score){if(score!=null)window.Tugboat.score(score);post({type:'over'})}
+ over:function(score){if(score!=null)T.score(score);post({type:'over'})},
+ onReady:function(cb){if(T.me)cb(T.me);else readyCbs.push(cb)},
+ room:function(name){
+  name=s(name||'main',40);
+  if(rooms[name])return rooms[name];
+  var subs={},r=rooms[name]={name:name,players:[],states:{},me:T.me,
+   on:function(t,f){(subs[t]=subs[t]||[]).push(f);if(t==='players'&&r.players.length)f(r.players);return r},
+   off:function(t,f){subs[t]=(subs[t]||[]).filter(function(g){return g!==f});return r},
+   send:function(t,d){post({type:'room.send',room:name,event:s(t,40),data:d})},
+   setState:function(st){if(T.me)r.states[T.me.id]=st;post({type:'room.state',room:name,state:st})},
+   isHost:function(){var h=r.players.filter(function(p){return p.host})[0];return !h||!!(T.me&&h.id===T.me.id)},
+   leave:function(){post({type:'room.leave',room:name});delete rooms[name]},
+   _emit:function(t,a,b){(subs[t]||[]).slice().forEach(function(f){try{f(a,b)}catch(e){setTimeout(function(){throw e})}})}
+  };
+  post({type:'room.join',room:name});
+  return r;
+ }
 };
+window.addEventListener('message',function(e){
+ if(e.source!==parent)return;var d=e.data;if(!d||d.tugboat!==1)return;
+ if(d.type==='me'){var first=!T.me;T.me=d.me;for(var k in rooms){rooms[k].me=d.me;post({type:'room.join',room:k})}if(first){var c=readyCbs;readyCbs=[];c.forEach(function(f){f(d.me)})}return}
+ var r=rooms[d.room];if(!r)return;
+ if(d.type==='room.players'){var before={};r.players.forEach(function(p){before[p.id]=p});var now={};d.players.forEach(function(p){now[p.id]=p});
+  r.players=d.players;
+  d.players.forEach(function(p){if(!before[p.id]&&!(T.me&&p.id===T.me.id))r._emit('join',p)});
+  Object.keys(before).forEach(function(id){if(!now[id]){delete r.states[id];r._emit('leave',before[id])}});
+  r._emit('players',r.players);return}
+ var from=r.players.filter(function(p){return p.id===d.from})[0]||{id:d.from,name:'Player',color:'#888'};
+ if(d.type==='room.state'){r.states[d.from]=d.state;r._emit('state',d.state,from);return}
+ if(d.type==='room.msg')r._emit(d.event,d.data,from);
+});
 window.addEventListener('error',function(e){post({type:'error',note:s(e.message||'Error',160)+(e.lineno?' (line '+e.lineno+')':'')})});
 window.addEventListener('unhandledrejection',function(e){post({type:'error',note:'Unhandled: '+s(e.reason&&e.reason.message||e.reason,160)})});
+post({type:'hello'});
 })();</script>`;
 
 /** The game's page with Tugboat's calls added first, so its own scripts (and their crashes) are covered. */
@@ -70,12 +119,93 @@ function draftNote(run: Run, secs: number) {
   return bits.join(' ');
 }
 
+
+const COLORS = ['#e0533f', '#1b679a', '#24744a', '#c8921f', '#a83a52', '#6b4fbb', '#0f8a8a', '#d9661f'];
+const colorFor = (id: string) => COLORS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length];
+type Player = { id: string; name: string; color: string; host: boolean };
+
+/**
+ * The game's radio: carries Tugboat.room() traffic between the sandboxed game and a private live channel per room.
+ * Moves are broadcasts; who's in the room is presence (the first one in is the host).
+ */
+function useGameRooms(frame: React.RefObject<HTMLIFrameElement | null>, game: string | null, round: number) {
+  const me = useMe();
+  const [rooms, setRooms] = useState<Record<string, Player[]>>({});
+  useEffect(() => {
+    if (!game || !me) return;
+    const db = sb();
+    const meP = { id: me.id, name: (me.name || 'Player').split(' ')[0], color: colorFor(me.id) };
+    const chans = new Map<string, ReturnType<typeof db.channel>>();
+    const toGame = (m: Record<string, unknown>) => frame.current?.contentWindow?.postMessage({ tugboat: 1, ...m }, '*');
+    // gentle limits, so one busy game can't flood the channel: 30 messages a second, state 20 times a second (newest wins)
+    const sent: number[] = [];
+    const pendingState = new Map<string, unknown>();
+    const flush = setInterval(() => {
+      pendingState.forEach((state, room) => chans.get(room)?.send({ type: 'broadcast', event: 'st', payload: { from: me.id, state } }));
+      pendingState.clear();
+    }, 50);
+    const join = async (room: string) => {
+      if (chans.has(room) || chans.size >= 3) return;
+      await db.realtime.setAuth();
+      const joinedAt = Date.now();
+      const ch = db.channel(`game:${game}:${room}`, { config: { private: true, broadcast: { self: false }, presence: { key: me.id } } });
+      chans.set(room, ch);
+      const sync = () => {
+        const st = ch.presenceState() as Record<string, { name: string; color: string; joined_at: number }[]>;
+        const list = Object.entries(st).map(([id, metas]) => ({ id, name: metas[0]?.name ?? 'Player', color: metas[0]?.color ?? '#888', at: Math.min(...metas.map((m) => m.joined_at ?? 0)) }))
+          .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+        if (!list.some((p) => p.id === me.id)) list.unshift({ ...meP, at: joinedAt });
+        const players: Player[] = list.map((p, i) => ({ id: p.id, name: p.name, color: p.color, host: i === 0 }));
+        setRooms((r) => ({ ...r, [room]: players }));
+        toGame({ type: 'room.players', room, players });
+      };
+      ch.on('presence', { event: 'sync' }, sync)
+        .on('broadcast', { event: 'm' }, ({ payload }) => toGame({ type: 'room.msg', room, event: payload.event, data: payload.data, from: payload.from }))
+        .on('broadcast', { event: 'st' }, ({ payload }) => toGame({ type: 'room.state', room, state: payload.state, from: payload.from }))
+        .subscribe(async (status) => {
+          if (status === 'SUBSCRIBED') { await ch.track({ name: meP.name, color: meP.color, joined_at: joinedAt }); sync(); }
+        });
+      sync();
+    };
+    const on = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow) return;
+      const d = e.data as { tugboat?: number; type?: string; room?: string; event?: string; data?: unknown; state?: unknown };
+      if (!d || d.tugboat !== 1 || !d.type) return;
+      const room = String(d.room ?? 'main').slice(0, 40).replace(/[^\w-]/g, '') || 'main';
+      if (d.type === 'hello') toGame({ type: 'me', me: meP });
+      else if (d.type === 'room.join') join(room);
+      else if (d.type === 'room.leave') { const ch = chans.get(room); if (ch) { db.removeChannel(ch); chans.delete(room); setRooms((r) => { const n = { ...r }; delete n[room]; return n; }); } }
+      else if (d.type === 'room.send') {
+        const now = Date.now();
+        while (sent.length && now - sent[0] > 1000) sent.shift();
+        if (sent.length >= 30) return;
+        let size = 0; try { size = JSON.stringify(d.data ?? null).length; } catch { return; }
+        if (size > 8000) return;
+        sent.push(now);
+        chans.get(room)?.send({ type: 'broadcast', event: 'm', payload: { from: me.id, event: String(d.event ?? '').slice(0, 40), data: d.data ?? null } });
+      } else if (d.type === 'room.state') {
+        try { if (JSON.stringify(d.state ?? null).length > 8000) return; } catch { return; }
+        pendingState.set(room, d.state ?? null);
+      }
+    };
+    window.addEventListener('message', on);
+    toGame({ type: 'me', me: meP }); // in case the game said hello before we were listening
+    return () => { window.removeEventListener('message', on); clearInterval(flush); chans.forEach((ch) => db.removeChannel(ch)); setRooms({}); };
+  }, [game, me, round]); // eslint-disable-line react-hooks/exhaustive-deps
+  return rooms;
+}
+
 /** Play a game. Your run is saved as you go; the leaderboard and your notes to the captain sit beside it. */
-export function PlayModal({ title, content, artifactId, publishedId, sessionId, builderId }: {
-  title: string; content: string; artifactId?: string; publishedId?: string; sessionId?: string | null; builderId?: string | null;
+export function PlayModal(props: { title: string; content: string; artifactId?: string; publishedId?: string; sessionId?: string | null; builderId?: string | null }) {
+  const { modal } = useUI();
+  return <PlayScreen {...props} onClose={() => modal(null)} />;
+}
+
+export function PlayScreen({ title, content, artifactId, publishedId, sessionId, builderId, onClose }: {
+  title: string; content: string; artifactId?: string; publishedId?: string; sessionId?: string | null; builderId?: string | null; onClose?: () => void;
 }) {
   const me = useMe();
-  const { toast, modal } = useUI();
+  const { toast } = useUI();
   const frame = useRef<HTMLIFrameElement>(null);
   const [run, setRun] = useState<Run>({ score: null, lower: false, deaths: 0, errors: 0, events: [], over: false });
   const runRef = useRef(run); runRef.current = run;
@@ -88,6 +218,13 @@ export function PlayModal({ title, content, artifactId, publishedId, sessionId, 
   const [board, setBoard] = useState(0);
   const src = useMemo(() => withSdk(content), [content]);
   const ready = isTugboatReady(content);
+  const multi = isMultiplayer(content);
+  const rooms = useGameRooms(frame, artifactId ? `a:${artifactId}` : publishedId ? `p:${publishedId}` : null, round);
+  const crowd = Object.values(rooms)[0] ?? [];
+  const invite = async () => {
+    const url = `${location.origin}/play/${artifactId ? 'a' : 'p'}/${artifactId ?? publishedId}`;
+    try { await navigator.clipboard.writeText(url); toast(multi ? 'Link copied. Everyone who opens it lands in this room.' : 'Link copied. Send it to a friend to play.'); } catch { toast(url); }
+  };
   const mine = !!me && me.id === builderId;
   const [target, setTarget] = useState<{ build_id: string } | { session_id: string } | null>(null);
 
@@ -186,15 +323,30 @@ export function PlayModal({ title, content, artifactId, publishedId, sessionId, 
             <span className="mono">{mmss(secs)}</span>
           </span>
           <span style={{ display: 'flex', gap: 6 }}>
+            <button className="btn sm" onClick={invite} title="Copy a link to this game">Invite</button>
             <button className="btn sm" onClick={again}>Play again</button>
-            <button className="btn sm ghost" onClick={() => modal(null)}>Close <kbd>Esc</kbd></button>
+            {onClose && <button className="btn sm ghost" onClick={onClose}>Close <kbd>Esc</kbd></button>}
           </span>
         </div>
         <iframe key={round} ref={frame} className="st-frame" title={`Play ${title}`} sandbox="allow-scripts allow-pointer-lock allow-modals" srcDoc={src} />
         {run.over && <div className="st-over">Game over · {fmt(run.score, run.lower)} <button className="btn sm pri" onClick={again}>Play again</button></div>}
       </div>
       <aside className="st-side">
+        {multi && (
+          <div className="st-room">
+            <span className="lbl">In the room{crowd.length ? ` · ${crowd.length}` : ''}</span>
+            {crowd.length <= 1 ? <p className="mute" style={{ margin: 0 }}>Just you so far. <button className="btn sm" onClick={invite}>Invite a friend</button></p> : (
+              <ul>{crowd.map((p) => <li key={p.id}><span className="st-swatch" style={{ background: p.color }} /> {p.id === me?.id ? 'You' : p.name}{p.host ? <span className="lbl"> · host</span> : null}</li>)}</ul>
+            )}
+          </div>
+        )}
         <Leaderboard artifactId={artifactId} publishedId={publishedId} refresh={board} />
+        {mine && ready && !multi && (
+          <div className="st-hint">
+            <b>Make it multiplayer.</b> Give Claude this prompt and everyone who presses Play lands in the same live match. No server needed.
+            <button className="btn sm" onClick={async () => { try { await navigator.clipboard.writeText(MULTIPLAYER_PROMPT); toast('Copied. Paste it into Claude.'); } catch { toast('Couldn’t copy'); } }}>Copy the multiplayer prompt</button>
+          </div>
+        )}
         {!ready && (
           <div className="st-hint">
             {mine ? (
