@@ -18,6 +18,7 @@ import { ChatRail, Entry } from './SessionView';
 import { sound } from './sound';
 import { RoleCard, ShipsRoles, type RoleKey } from './Roles';
 import { InviteCard } from './Invite';
+import Mission from './Mission';
 import { TugSprite, useTugs } from './TugSprite';
 import { shipFor } from './ships';
 import { ago, Avatar, dur, NotConfigured, Rate, useKeys, useMe, usePeople, useRate, useStopStreaming, useTick, useUI, useFeedScroll } from './ui';
@@ -551,6 +552,7 @@ export default function BuildRoom({ id }: { id: string }) {
         </div>
       )}
       <section className="stage">
+        <Mission build={build} todos={todos} captain={people(build.created_by)} canEdit={isCrew} />
         <div className="room-head">
           {atHelm && <Link href={people(atHelm.builder_id).handle ? `/u/${people(atHelm.builder_id).handle}` : '#'} className="room-tug" title={`${people(atHelm.builder_id).name}’s tug, on the line`}><TugSprite tug={tugs(atHelm.builder_id)} width={120} bob /></Link>}
           <div style={{ flex: 1, minWidth: 240 }}>
@@ -717,7 +719,7 @@ export default function BuildRoom({ id }: { id: string }) {
           {tab === 'note' && (
             <div className="note-pane">
               <MatePanel build={build} entries={mate} lastAboard={lastAboard} />
-              <h3 className="log-h">To-dos</h3>
+              <h3 className="log-h">Work board</h3>
               <Todos buildId={id} todos={todos} crew={crew} canEdit={isCrew} />
               <h3 className="log-h">The crew’s own note</h3>
               <Note build={build} canEdit={isCrew} />

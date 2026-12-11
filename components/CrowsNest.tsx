@@ -11,17 +11,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import type { Crew, Flag, Nudge, Todo } from './data';
 import { sound } from './sound';
-import Todos from './Todos';
+import Todos, { DueChip } from './Todos';
+import { COURSES, etaLabel } from './Mission';
 import RichText from './RichText';
 
 /** The First Mate's first bullet, without the markdown. */
 const firstLine = (s: string) => s.split('\n').map((l) => l.replace(/^[-*•\s]+/, '').trim()).find(Boolean)?.slice(0, 140) ?? '';
 import { ago, Avatar, useMe, usePeople } from './ui';
 
-type Voyage = { id: string; title: string; visibility: string; updated_at: string; note: string | null; created_by: string; mate_standing?: string | null; mate_at?: string | null };
+type Voyage = { id: string; title: string; visibility: string; updated_at: string; note: string | null; created_by: string; mate_standing?: string | null; mate_at?: string | null; mission?: string | null; course?: string; eta?: string | null };
 type OnDeck = { id: string; title: string; builder_id: string; build_id: string | null; started_at: string };
 type Sug = { id: string; body: string; user_id: string; build_id: string | null; session_id: string | null; pinned: boolean; created_at: string };
 type Pub = { id: string; title: string; builder_id: string; created_at: string };
+type Kind = 'nudge' | 'flag' | 'idea' | 'launch';
 
 /** Nudges for me pop up as a flag in the corner, with a soft sound. */
 export function NudgeInbox() {
@@ -82,6 +84,9 @@ export default function CrowsNest({ close }: { close: () => void }) {
   const [captained, setCaptained] = useState<Voyage[]>([]);
   const [chart, setChart] = useState<Record<string, { crew: Crew[]; todos: Todo[]; flags: Flag[]; sugs: number }>>({});
   const [loaded, setLoaded] = useState(false);
+  // What you've cleared off the lookout (kept in the database, so it stays cleared on every device)
+  const [cleared, setCleared] = useState<Set<string>>(new Set());
+  const [undo, setUndo] = useState<{ label: string; items: [Kind, string][]; todo?: string } | null>(null);
   const people = usePeople([
     ...onDeck.map((s) => s.builder_id), ...sugs.map((x) => x.user_id), ...nudges.map((n) => n.from_user), ...pubs.map((p) => p.builder_id),
     ...flags.map((f) => f.created_by), ...Object.values(chart).flatMap((c) => c.crew.map((m) => m.user_id)),
@@ -92,11 +97,13 @@ export default function CrowsNest({ close }: { close: () => void }) {
     const db = sb();
     const [live, crewRows, todosMine, nd, pb] = await Promise.all([
       db.from('sessions').select('id, title, builder_id, build_id, started_at').eq('live', true).order('started_at', { ascending: false }).limit(40),
-      db.from('build_members').select('build_id, role, builds(id, title, visibility, updated_at, note, created_by, status, mate_standing, mate_at)').eq('user_id', me.id),
+      db.from('build_members').select('build_id, role, builds(*)').eq('user_id', me.id),
       db.from('todos').select('*').eq('assignee', me.id).eq('done', false).order('created_at').limit(20),
       db.from('nudges').select('*').or(`to_user.eq.${me.id},to_user.is.null`).neq('from_user', me.id).gte('created_at', new Date(Date.now() - 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(10),
-      db.from('published').select('id, title, builder_id, created_at').order('created_at', { ascending: false }).limit(5),
+      db.from('published').select('id, title, builder_id, created_at').order('created_at', { ascending: false }).limit(12),
     ]);
+    const { data: cl } = await db.from('nest_cleared').select('kind, ref_id').eq('user_id', me.id).gte('cleared_at', new Date(Date.now() - 30 * 864e5).toISOString());
+    setCleared(new Set(((cl as { kind: string; ref_id: string }[]) ?? []).map((c) => `${c.kind}:${c.ref_id}`)));
     type Row = { build_id: string; role: string; builds: (Voyage & { status: string }) | null };
     const rows = ((crewRows.data as unknown as Row[]) ?? []).filter((r) => r.builds && r.builds.status === 'open');
     const v: Record<string, Voyage> = {};
@@ -159,6 +166,9 @@ export default function CrowsNest({ close }: { close: () => void }) {
       else if (typing || e.metaKey || e.ctrlKey) return;
       else if (e.key === 'h' || e.key === 'H') { stop(); setLens('horizon'); }
       else if (e.key === 'c' || e.key === 'C') { stop(); setLens('chart'); }
+      else if (e.key === 'x' || e.key === 'X') { stop(); (document.activeElement?.closest('.nest-item')?.querySelector('.nest-x') as HTMLButtonElement | null)?.click(); }
+      else if (e.key === 'u' || e.key === 'U') { stop(); (document.querySelector('.nest-undo button') as HTMLButtonElement | null)?.click(); }
+      else if (e.key === 'a' || e.key === 'A') { stop(); (document.querySelector('.nest-clear-all') as HTMLButtonElement | null)?.click(); }
       else if (e.key.length === 1 && e.key !== '?') stop(); // don't drive the page behind
     };
     window.addEventListener('keydown', onKey, true);
@@ -166,12 +176,44 @@ export default function CrowsNest({ close }: { close: () => void }) {
   }, [close]);
 
   const go = (href: string) => { close(); router.push(href); };
+  const isOut = (k: Kind, id: string) => cleared.has(`${k}:${id}`);
+  /** Clear items off the lookout (with an undo). */
+  const clear = async (items: [Kind, string][], label: string) => {
+    if (!me || !items.length) return;
+    setCleared((c) => new Set([...c, ...items.map(([k, id]) => `${k}:${id}`)]));
+    setUndo({ label, items });
+    sound.tick();
+    await sb().from('nest_cleared').upsert(items.map(([kind, ref_id]) => ({ user_id: me.id, kind, ref_id })), { onConflict: 'user_id,kind,ref_id' });
+  };
+  /** Check off one of your to-dos, right here. */
+  const doneTodo = async (t: Todo) => {
+    setMine((l) => l.filter((x) => x.id !== t.id));
+    setUndo({ label: `Checked off “${t.text.slice(0, 40)}”`, items: [], todo: t.id });
+    sound.done();
+    const { error } = await sb().from('todos').update({ status: 'done' }).eq('id', t.id);
+    if (error) await sb().from('todos').update({ done: true, done_at: new Date().toISOString(), done_by: me?.id }).eq('id', t.id);
+  };
+  const undoIt = async () => {
+    if (!undo || !me) return;
+    const u = undo; setUndo(null);
+    if (u.todo) { await sb().from('todos').update({ done: false, done_at: null, done_by: null }).eq('id', u.todo); load(); return; }
+    setCleared((c) => { const n = new Set(c); u.items.forEach(([k, id]) => n.delete(`${k}:${id}`)); return n; });
+    for (const [kind, id] of u.items) await sb().from('nest_cleared').delete().eq('user_id', me.id).eq('kind', kind).eq('ref_id', id);
+  };
   const deckByVessel = new Map<string, OnDeck[]>();
   for (const s of onDeck) {
     const k = s.build_id ?? `s:${s.id}`;
     deckByVessel.set(k, [...(deckByVessel.get(k) ?? []), s]);
   }
-  const waiting = sugs.length + mine.length + flags.length + nudges.length;
+  const vNudges = nudges.filter((n) => !isOut('nudge', n.id)), vFlags = flags.filter((f) => !isOut('flag', f.id)), vSugs = sugs.filter((x) => !isOut('idea', x.id));
+  const vPubs = pubs.filter((p) => !isOut('launch', p.id)).slice(0, 6);
+  const mineSorted = [...mine].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
+  const waiting = vSugs.length + mine.length + vFlags.length + vNudges.length;
+  const clearAll = () => clear([...vNudges.map((n) => ['nudge', n.id] as [Kind, string]), ...vFlags.map((f) => ['flag', f.id] as [Kind, string]), ...vSugs.map((x) => ['idea', x.id] as [Kind, string])], `Cleared ${vNudges.length + vFlags.length + vSugs.length} items`);
+  /** A row on the lookout with a clear (or check-off) button beside it. */
+  const item = (key: string, row: React.ReactNode, onClear: () => void, label: string) => (
+    <div key={key} className="nest-item">{row}<button className="nest-x" onClick={onClear} title={`${label} (X)`} aria-label={label}>✓</button></div>
+  );
 
   return (
     <div className="nest-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
@@ -193,10 +235,11 @@ export default function CrowsNest({ close }: { close: () => void }) {
             <button role="tab" aria-selected={lens === 'horizon'} onClick={() => setLens('horizon')}>Horizon <kbd>H</kbd></button>
             <button role="tab" aria-selected={lens === 'chart'} onClick={() => setLens('chart')}>Captain’s chart <kbd>C</kbd></button>
           </div>
-          <span className="lbl"><kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>⏎</kbd> to open</span>
+          <span className="lbl"><kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>⏎</kbd> open · <kbd>X</kbd> clear</span>
           <button className="btn sm" onClick={close}>Close <kbd>Esc</kbd></button>
         </header>
 
+        {undo && <div className="nest-undo" role="status">{undo.label} <button className="btn sm" onClick={undoIt}>Undo <kbd>U</kbd></button><button className="btn sm ghost" onClick={() => setUndo(null)} aria-label="Dismiss">✕</button></div>}
         {!loaded ? <p className="note">Climbing the mast…</p> : lens === 'horizon' ? (
           <div className="nest-grid">
             <div className="nest-col">
@@ -216,42 +259,43 @@ export default function CrowsNest({ close }: { close: () => void }) {
               })}
 
               <h3 className="nest-h">Just launched</h3>
-              {pubs.length === 0 && <p className="note">Nothing yet.</p>}
-              {pubs.map((p) => (
-                <button key={p.id} className="nest-row" onClick={() => go(`/a/${p.id}`)}>
+              {vPubs.length === 0 && <p className="note">You’re all caught up on launches.</p>}
+              {vPubs.map((p) => item(p.id,
+                <button className="nest-row" onClick={() => go(`/a/${p.id}`)}>
                   <Avatar p={people(p.builder_id)} size={22} />
                   <span className="nest-main"><b>{p.title}</b><span className="lbl">{people(p.builder_id).name} · {ago(p.created_at)}</span></span>
-                </button>
-              ))}
+                </button>, () => clear([['launch', p.id]], `Cleared “${p.title}”`), 'Seen it: clear'))}
+              {vPubs.length > 1 && <button className="btn sm ghost" onClick={() => clear(vPubs.map((p) => ['launch', p.id] as [Kind, string]), `Cleared ${vPubs.length} launches`)}>Clear all launches</button>}
             </div>
 
             <div className="nest-col">
-              <h3 className="nest-h">Waiting for you {waiting > 0 && <span className="pill">{waiting}</span>}</h3>
-              {waiting === 0 && <p className="note">All clear. Nothing needs you right now.</p>}
-              {nudges.map((n) => (
-                <button key={n.id} className="nest-row nudged" onClick={() => go(`/v/${n.build_id}`)}>
+              <h3 className="nest-h">Waiting for you {waiting > 0 && <span className="pill">{waiting}</span>}
+                {vNudges.length + vFlags.length + vSugs.length > 1 && <button className="btn sm ghost nest-clear-all" onClick={clearAll}>Clear all <kbd>A</kbd></button>}</h3>
+              {waiting === 0 && <p className="note nest-clear">⚓ All clear. Nothing needs you right now.</p>}
+              {mineSorted.length > 0 && <h4 className="nest-sub">Your cards</h4>}
+              {mineSorted.map((t) => item(t.id,
+                <button className="nest-row" onClick={() => go(`/v/${t.build_id}`)}>
+                  <span aria-hidden="true">{t.status === 'doing' ? '▶' : '☐'}</span>
+                  <span className="nest-main"><b>{t.text}</b><span className="lbl">{t.status === 'doing' ? 'doing' : 'to do'} · {voyages[t.build_id]?.title ?? ''} {t.due && <DueChip due={t.due} />}</span></span>
+                </button>, () => doneTodo(t), 'Done: check it off'))}
+              {vNudges.length > 0 && <h4 className="nest-sub">Nudges</h4>}
+              {vNudges.map((n) => item(n.id,
+                <button className="nest-row nudged" onClick={() => go(`/v/${n.build_id}`)}>
                   <span aria-hidden="true">⚑</span>
-                  <span className="nest-main"><b>{n.text}</b><span className="lbl">nudge from {people(n.from_user).name} · {voyages[n.build_id]?.title ?? ''} · {ago(n.created_at)}</span></span>
-                </button>
-              ))}
-              {mine.map((t) => (
-                <button key={t.id} className="nest-row" onClick={() => go(`/v/${t.build_id}`)}>
-                  <span aria-hidden="true">☐</span>
-                  <span className="nest-main"><b>{t.text}</b><span className="lbl">your to-do · {voyages[t.build_id]?.title ?? ''}</span></span>
-                </button>
-              ))}
-              {flags.map((f) => (
-                <button key={f.id} className="nest-row flagged" onClick={() => go(`/v/${f.build_id}`)}>
+                  <span className="nest-main"><b>{n.text}</b><span className="lbl">nudge from {people(n.from_user).name}{voyages[n.build_id]?.title ? ` · ${voyages[n.build_id].title}` : ''} · {ago(n.created_at)}</span></span>
+                </button>, () => clear([['nudge', n.id]], 'Nudge cleared'), 'Got it: clear'))}
+              {vFlags.length > 0 && <h4 className="nest-sub">Flags</h4>}
+              {vFlags.map((f) => item(f.id,
+                <button className="nest-row flagged" onClick={() => go(`/v/${f.build_id}`)}>
                   <span aria-hidden="true">⚑</span>
                   <span className="nest-main"><b>{f.note || 'Look here'}</b><span className="lbl">flagged by {people(f.created_by).name} · {voyages[f.build_id]?.title ?? ''} · {ago(f.created_at)}</span></span>
-                </button>
-              ))}
-              {sugs.map((x) => (
-                <button key={x.id} className="nest-row" onClick={() => go(`/v/${x.build_id}`)}>
+                </button>, () => clear([['flag', f.id]], 'Flag cleared'), 'Seen it: clear'))}
+              {vSugs.length > 0 && <h4 className="nest-sub">Ideas</h4>}
+              {vSugs.map((x) => item(x.id,
+                <button className="nest-row" onClick={() => go(`/v/${x.build_id}`)}>
                   <span aria-hidden="true">{x.pinned ? '📌' : '💡'}</span>
                   <span className="nest-main"><b>{x.body}</b><span className="lbl">idea from {people(x.user_id).name} · {x.build_id ? voyages[x.build_id]?.title ?? '' : ''}</span></span>
-                </button>
-              ))}
+                </button>, () => clear([['idea', x.id]], 'Idea cleared'), 'Seen it: clear'))}
             </div>
           </div>
         ) : (
@@ -265,8 +309,9 @@ export default function CrowsNest({ close }: { close: () => void }) {
                 <article key={v.id} className="chart-card">
                   <header className="chart-top">
                     <button className="linkish" onClick={() => go(`/v/${v.id}`)}><h3>{v.title}</h3></button>
-                    <span className="lbl">{deck.length ? <><span className="live" /> {deck.length} on deck</> : `last out ${ago(v.updated_at)}`} · {open.length} to do · {c?.flags.length ?? 0} flagged · {c?.sugs ?? 0} ideas waiting</span>
+                    <span className="lbl">{COURSES.find((c) => c.id === v.course)?.icon} {COURSES.find((c) => c.id === v.course)?.label ?? 'On course'}{v.eta ? ` · ${etaLabel(v.eta)?.text}` : ''} · {deck.length ? <><span className="live" /> {deck.length} on deck</> : `last out ${ago(v.updated_at)}`} · {open.length} to do · {c?.flags.length ?? 0} flagged · {c?.sugs ?? 0} ideas waiting</span>
                   </header>
+                  {v.mission && <p className="chart-mission"><span className="lbl">⚑ Mission</span> {v.mission}</p>}
                   <div className="chart-crew">
                     {(c?.crew ?? []).map((m) => {
                       const has = open.filter((t) => t.assignee === m.user_id).length;

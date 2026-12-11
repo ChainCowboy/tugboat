@@ -18,7 +18,7 @@ const HINTS: Record<string, [string, string][]> = {
   explore: [['← →', 'browse voyages'], ['Enter', 'watch'], ['P / R', 'popular or recent artifacts'], ['?', 'all shortcuts']],
   watch: [['N', 'next voyage'], ['F', 'feed'], ['A', 'vessels'], ['/', 'chat'], ['S', 'suggest'], ['H', 'listen along'], ['Esc', 'back to Explore'], ['?', 'all shortcuts']],
   build: [['U', 'use newest suggestion'], ['A', 'artifacts, then L to launch'], ['E', 'cast off'], ['F', 'feed'], ['?', 'all shortcuts']],
-  voyage: [['G', 'attach your tug'], ['H', 'pass the towline'], ['E', 'cast off'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['L', 'the ship’s roles'], ['+', 'invite'], ['W', 'log & to-dos'], ['X', 'fork it'], ['R', 'replay'], ['K', 'crow’s nest']],
+  voyage: [['G', 'attach your tug'], ['H', 'pass the towline'], ['E', 'cast off'], ['J', 'join the crew'], ['O', 'spotter seat'], ['Y', 'nudge'], ['L', 'the ship’s roles'], ['+', 'invite'], ['.', 'set the mission'], ['W', 'log & to-dos'], ['X', 'fork it'], ['R', 'replay'], ['K', 'crow’s nest']],
   swarm: [['a–z', 'open a Harbor'], ['N', 'start a Harbor'], ['?', 'all shortcuts']],
   other: [['1', 'explore'], ['2', 'crews'], ['3', 'build'], ['4', 'you'], ['K', 'crow’s nest'], ['?', 'all shortcuts']],
 };

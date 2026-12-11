@@ -6,6 +6,7 @@ import { sb, configured } from '@/lib/supabase';
 import { type PublishedRow } from './Explore';
 import ShippedSea from './ShippedSea';
 import HarborScene from './HarborScene';
+import { COURSES, etaLabel } from './Mission';
 import { ago, Avatar, NotConfigured, useKeys, useMe, usePeople, useUI, Rate, useRate } from './ui';
 
 type Swarm = { id: string; slug: string; name: string; description: string | null; created_by: string };
@@ -46,7 +47,7 @@ export default function SwarmPage({ slug }: { slug: string }) {
       db.rpc('leaderboard_builders', { p_swarm: s.id }),
       db.rpc('leaderboard_assists', { p_swarm: s.id }),
       // The Harbor's Fleet: Voyages private to this Harbor, and open Voyages captained by its members.
-      db.from('builds').select('id, title, visibility, updated_at, created_by').or(`swarm_id.eq.${s.id},created_by.in.(${ids.join(',') || '00000000-0000-0000-0000-000000000000'})`).eq('status', 'open').order('updated_at', { ascending: false }).limit(10)
+      db.from('builds').select('*').or(`swarm_id.eq.${s.id},created_by.in.(${ids.join(',') || '00000000-0000-0000-0000-000000000000'})`).eq('status', 'open').order('updated_at', { ascending: false }).limit(10)
         .then((r) => setFleet((r.data as Voyage[]) ?? [])),
     ]);
     setLive((l.data as Live[]) ?? []);
@@ -143,6 +144,8 @@ export default function SwarmPage({ slug }: { slug: string }) {
         voyages={fleet.map((b) => ({ ...b, onDeck: live.filter((l) => l.build_id === b.id).length }))}
         launched={today} />
 
+      <VoyageBoard voyages={fleet} live={live} people={people} />
+
       <h2 className="band-h" data-flag="live">On deck now</h2>
       {live.length === 0 ? <p className="note">Nobody in {sw.name} is on deck.</p> : (
         <ol className="timeline">
@@ -229,5 +232,46 @@ function InviteForm({ swarm, done }: { swarm: Swarm; done: () => void }) {
       </form>
       <p className="note" style={{ margin: 0 }}>Email and Text open your own mail and Messages apps with the invite written for you.</p>
     </div>
+  );
+}
+
+/** The Harbor's chart room: every Voyage at a glance, like a project portfolio. Mission, course, ETA, progress. */
+function VoyageBoard({ voyages, live, people }: { voyages: (Voyage & { mission?: string | null; course?: string; eta?: string | null })[]; live: { build_id: string | null; builder_id: string }[]; people: (id: string) => { name: string; handle: string | null; avatar: string | null } }) {
+  const [work, setWork] = useState<Record<string, { done: number; doing: number; total: number; late: number }>>({});
+  const ids = voyages.map((v) => v.id).join(',');
+  useEffect(() => {
+    if (!configured || !ids) return;
+    sb().from('todos').select('build_id, done, status, due').in('build_id', ids.split(',')).then(({ data }) => {
+      const m: Record<string, { done: number; doing: number; total: number; late: number }> = {};
+      const today = new Date().toISOString().slice(0, 10);
+      (data ?? []).forEach((t: { build_id: string; done: boolean; status?: string; due?: string | null }) => {
+        const w = (m[t.build_id] ??= { done: 0, doing: 0, total: 0, late: 0 });
+        w.total++; if (t.done) w.done++; else if (t.status === 'doing') w.doing++;
+        if (!t.done && t.due && t.due < today) w.late++;
+      });
+      setWork(m);
+    });
+  }, [ids]);
+  if (!voyages.length) return null;
+  return (
+    <section className="vboard">
+      <div className="band-row"><h2 className="band-h" data-flag="maps">The chart room</h2><span className="lbl">Every Voyage at a glance: its mission, course, ETA and how much of the work board is done</span></div>
+      <div className="vboard-table" role="table">
+        <div className="vb-row vb-head" role="row"><span>Voyage</span><span>Course</span><span>ETA</span><span>Work board</span><span>Captain</span><span>On deck</span></div>
+        {voyages.map((v) => {
+          const c = COURSES.find((x) => x.id === (v.course ?? 'on_course'))!, e = etaLabel(v.eta), w = work[v.id], deck = live.filter((l) => l.build_id === v.id);
+          return (
+            <Link key={v.id} href={`/v/${v.id}`} className="vb-row" role="row">
+              <span className="vb-title"><b>{v.title}</b><span className="lbl">{v.mission ? v.mission.slice(0, 110) + (v.mission.length > 110 ? '…' : '') : 'No mission set yet'}</span></span>
+              <span className={`vb-course c-${c.id}`}>{c.icon} {c.label}</span>
+              <span className={`vb-eta ${e?.late ? 'late' : e?.soon ? 'soon' : ''}`}>{e ? e.text.split(' · ')[0] : '—'}</span>
+              <span className="vb-work">{w ? <><span className="mp-bar"><span className="mp-done" style={{ width: `${(w.done / w.total) * 100}%` }} /><span className="mp-doing" style={{ width: `${(w.doing / w.total) * 100}%` }} /></span><span className="lbl">{w.done}/{w.total} done{w.late ? ` · ${w.late} late` : ''}</span></> : <span className="lbl">no cards yet</span>}</span>
+              <span className="vb-cap"><Avatar p={people(v.created_by)} size={22} /> {people(v.created_by).name.split(' ')[0]}</span>
+              <span>{deck.length ? <span className="stack">{deck.map((d) => <Avatar key={d.builder_id} p={people(d.builder_id)} size={22} />)}</span> : <span className="lbl">{ago(v.updated_at)}</span>}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
   );
 }
