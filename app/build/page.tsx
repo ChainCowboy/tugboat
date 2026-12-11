@@ -360,7 +360,7 @@ export default function Build() {
           <TugChecklist keys={keys} liveId={liveId} liveBuild={liveBuild} onInstall={() => document.getElementById('connect')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
         </section>
       )}
-      {graduated && <button className="linkish tug-how" onClick={() => modal(<><h3>How the tug works</h3><p className="note" style={{ margin: 0 }}>{TUG_LINE}</p><TugDiagram compact /><button className="btn" onClick={() => modal(null)}>Got it <kbd>Esc</kbd></button></>)}>⛴️ How the tug works</button>}
+      {graduated && <button className="linkish tug-how" onClick={() => modal(<><h3>How the tug works</h3><p className="note" style={{ margin: 0 }}>{TUG_LINE}</p><TugDiagram compact auto /><button className="btn" onClick={() => modal(null)}>Got it <kbd>Esc</kbd></button></>)}>⛴️ How the tug works</button>}
       <FleetList />
       {!liveId && <GoLive onLive={(id, buildId) => {
         setLiveId(id); setLiveBuild(buildId);

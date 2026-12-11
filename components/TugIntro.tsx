@@ -16,7 +16,8 @@ export const TUG_LINE = 'Attached, your crew watches and helps. Docked, it’s j
 
 const SAMPLE = ['make me a pirate pong game for 2 players', 'make the paddles faster and add a cannonball powerup', 'add a high score board'];
 
-export function TugDiagram({ compact = false }: { compact?: boolean }) {
+/** auto: plays by itself (attaches and detaches on a loop) with no switch, for places where a switch would look real. */
+export function TugDiagram({ compact = false, auto = false }: { compact?: boolean; auto?: boolean }) {
   const [on, setOn] = useState(false);
   const onRef = useRef(false);
   const [typed, setTyped] = useState('');
@@ -35,6 +36,11 @@ export function TugDiagram({ compact = false }: { compact?: boolean }) {
     return () => clearTimeout(t);
   }, [cycle]);
   const [pop, setPop] = useState(0);
+  useEffect(() => {
+    if (!auto) return;
+    const t = setInterval(() => { const v = !onRef.current; onRef.current = v; setOn(v); setFeed([]); if (v) setPop((n) => n + 1); }, 4200);
+    return () => clearInterval(t);
+  }, [auto]);
   const flip = () => { const v = !on; onRef.current = v; setOn(v); setFeed([]); if (v) { sound.send(); setPop((n) => n + 1); } };
   return (
     <div className={`tugd ${on ? 'on' : ''} ${compact ? 'compact' : ''}`}>
@@ -61,10 +67,17 @@ export function TugDiagram({ compact = false }: { compact?: boolean }) {
           {on && feed.map((f, i) => <span key={`${i}${f}`} className="tugd-item">⚓ {f}</span>)}
         </div>
       </div>
-      <button className={`tugd-switch ${on ? 'on' : ''}`} onClick={flip} aria-pressed={on}>
-        <span className="tugd-knob" />
-        <span>{on ? 'Attached · you’re live' : 'Docked · flip to attach'}</span>
-      </button>
+      {auto ? (
+        <span className="tugd-demo-cap">{on ? 'Attached: your crew sees it' : 'Docked: nobody sees a thing'}</span>
+      ) : (
+        <div className="tugd-try">
+          <button className={`tugd-switch ${on ? 'on' : ''}`} onClick={flip} aria-pressed={on}>
+            <span className="tugd-knob" />
+            <span>{on ? 'Attached · you’re live' : 'Docked · flip to attach'}</span>
+          </button>
+          <span className="tugd-practice">Try it · just a demo</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -166,7 +179,7 @@ export function OnAir() {
   if (!live) {
     return (
       <button className="onair off" title="Your tug is docked: nothing you do in Claude is shared. Click to see how to attach it."
-        onClick={() => modal(<><h3>Your tug is docked</h3><p className="note" style={{ margin: 0 }}>{TUG_LINE}</p><TugDiagram compact /><div style={{ display: 'flex', gap: 8 }}><Link className="btn pri" href="/build" onClick={() => modal(null)}>Attach it <kbd>3</kbd></Link><button className="btn" onClick={() => modal(null)}>Close <kbd>Esc</kbd></button></div></>)}>
+        onClick={() => modal(<><h3>Your tug is docked</h3><p className="note" style={{ margin: 0 }}>{TUG_LINE}</p><TugDiagram compact auto /><p className="note" style={{ margin: 0 }}>To attach for real: click the ⛴️ in your Mac’s menu bar and choose Attach, or press <kbd>⌃⌥L</kbd>. This light turns red within a few seconds.</p><div style={{ display: 'flex', gap: 8 }}><Link className="btn pri" href="/build" onClick={() => modal(null)}>Set up or attach <kbd>3</kbd></Link><button className="btn" onClick={() => modal(null)}>Close <kbd>Esc</kbd></button></div></>)}>
         <span className="onair-dot" /> Docked · private
       </button>
     );

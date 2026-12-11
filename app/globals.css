@@ -2210,3 +2210,12 @@ body:has(> .foot) > :nth-last-child(2 of :not(.foot, script, [hidden])) { margin
 .guest-ask h3 { margin: 0; font: 600 24px var(--display); color: var(--ink-strong); }
 .guest-ask-icon { font-size: 34px; animation: wn-bob 3s ease-in-out infinite; }
 .guest-signin { white-space: nowrap; }
+.tugd-air { white-space: nowrap; }
+.tugd-try { grid-column: 1 / -1; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.tugd-try .tugd-switch { grid-column: auto; }
+.tugd-practice { font: 400 10px/1 var(--pixel); letter-spacing: .12em; text-transform: uppercase; color: var(--mute); }
+.tugd-demo-cap { grid-column: 1 / -1; justify-self: center; font-size: 13px; font-weight: 600; color: var(--ink-strong); padding: 5px 12px; border-radius: 99px; background: #eef2f5; }
+.tugd.on .tugd-demo-cap { background: #fde8e4; color: #b23a26; }
+.tugd.compact { grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr); }
+.tugd.compact .tugd-item, .tugd.compact .tugd-bubble { font-size: 12px; }
+.onair { text-decoration: none !important; }
