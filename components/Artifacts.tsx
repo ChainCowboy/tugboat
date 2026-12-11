@@ -4,7 +4,7 @@ import hljs from 'highlight.js/lib/common';
 import type { Artifact } from './data';
 import RichText from './RichText';
 import { shipFor } from './ships';
-import { ago, useKeys } from './ui';
+import { ago, useKeys, useUI } from './ui';
 
 /** Lines in a file (none for a claude.ai link). */
 export const artLines = (a: Artifact) => (a.link ? null : a.content ? a.content.replace(/\n$/, '').split('\n').length : 0);
@@ -44,11 +44,36 @@ export function ArtButton({ a, onOpen, onPlay }: { a: Artifact; onOpen: (a: Arti
       </span>
     </button>
   );
+  if (onPlay && a.link) return <LinkPlay a={a} btn={btn} />;
   if (!onPlay || a.link || !/\.html?$/i.test(a.path)) return btn;
   return (
     <div className="artbtn-wrap">
       {btn}
       <button className="btn play artbtn-play" onClick={() => onPlay(a)} title="Play this version now and tell the captain what you find">▶ Play it</button>
+    </div>
+  );
+}
+
+/** A Claude artifact Tugboat only has a link to can't be played here: offer the prompt that brings the page itself
+ *  aboard (saved to the Tugboat folder, it shows up in full and gets a Play button). */
+const fileSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'my-game';
+function LinkPlay({ a, btn }: { a: Artifact; btn: React.ReactNode }) {
+  const { modal, toast } = useUI();
+  const name = artName(a);
+  const prompt = `Save the full HTML of the "${name}" artifact as ${fileSlug(name)}.html in my ~/Tugboat folder, so I can play it on Tugboat. Keep it one self-contained file.`;
+  const open = () => modal(<>
+    <h3>Make “{name}” playable here</h3>
+    <p className="note" style={{ margin: 0 }}>Tugboat only got a link to this artifact, not the page itself, so there’s nothing to run yet. Ask Claude to save a copy to your Tugboat folder: it lands here in full, with a ▶ Play button.</p>
+    <pre className="linkplay-prompt">{prompt}</pre>
+    <div style={{ display: 'flex', gap: 8 }}>
+      <button className="btn pri" onClick={async () => { try { await navigator.clipboard.writeText(prompt); toast('Prompt copied. Paste it to Claude.'); } catch { toast('Couldn’t copy'); } modal(null); }}>Copy the prompt</button>
+      <button className="btn" onClick={() => modal(null)}>Close <kbd>Esc</kbd></button>
+    </div>
+  </>);
+  return (
+    <div className="artbtn-wrap">
+      {btn}
+      <button className="btn artbtn-play linkplay" onClick={open} title="This artifact lives on claude.ai: here’s how to play it on Tugboat">▶ Play it here?</button>
     </div>
   );
 }

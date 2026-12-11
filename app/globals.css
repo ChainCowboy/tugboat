@@ -2251,3 +2251,5 @@ body:has(> .foot) > :nth-last-child(2 of :not(.foot, script, [hidden])) { margin
 .tugc li .mbar { flex: 0 0 calc(100% - 42px); margin-left: 42px; }
 .mbar-tug img { filter: grayscale(1) brightness(.42) contrast(2.4); }
 .mbar-tug { background: rgba(0,0,0,.1); }
+.linkplay { background: #fff; color: var(--ink-strong); border-style: dashed; }
+.linkplay-prompt { margin: 0; padding: 12px 14px; border-radius: 10px; background: #f4f8fb; border: 1px solid var(--line); white-space: pre-wrap; font-size: 13px; line-height: 1.5; color: var(--ink-strong); }
