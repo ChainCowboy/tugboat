@@ -641,12 +641,16 @@ func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: St
   var model: String?
   var activity: String?
   var busy = false
+  var laterTurn = false
   // Status anywhere on screen (the screen-reader line sits at the very end): is Claude still working?
   for piece in pieces[i...] where piece.code == nil {
     let s = piece.text.trimmingCharacters(in: .whitespacesAndNewlines)
     if matches(BUSY, s) || matches(ELAPSED, s) { busy = true }
     if matches(MODEL_LINE, s) { model = s }
+    if matches(YOU_SAID, s) { laterTurn = true }
   }
+  // A message of yours below this answer means the answer is over, whatever timers are still on screen.
+  if laterTurn { busy = false }
   var kept: [Piece] = []
   var afterLabel = false
   var columnRight: CGFloat? = promptRight
@@ -799,6 +803,7 @@ final class Helper: NSObject, NSApplicationDelegate {
 
   // Sending a prompt, then following the reply
   var pendingPrompt: (text: String, at: Date, wpm: Int?)? = nil
+  var lastQueueCheck = Date.distantPast  // when we last looked for a queued prompt in the conversation
   /// Prompts sent while Claude was still answering: the Claude app holds them ("Send now") until the answer ends,
   /// so they reach the conversation minutes later. They wait here, in order, and show in the feed's lane meanwhile.
   var queuedPrompts: [(text: String, at: Date, wpm: Int?)] = []
@@ -996,6 +1001,18 @@ final class Helper: NSObject, NSApplicationDelegate {
         let q = queuedPrompts.removeFirst()
         pendingPrompt = (q.text, now, q.wpm) // the confirm window starts now, when it can actually appear
         Log.note("queued prompt released (\(queuedPrompts.count) still waiting)")
+      }
+    }
+    // 0b. Claude's "still working" signs can linger after an answer is done (a step's timer, say). A queued
+    // prompt that already shows up in the conversation was sent for real: release it now instead of waiting.
+    if pendingPrompt == nil, let q = queuedPrompts.first, now.timeIntervalSince(lastQueueCheck) >= 1.0 {
+      lastQueueCheck = now
+      let marker = String(squash(q.text).prefix(30))
+      if !marker.isEmpty, readTail(t.web, marker: marker) != nil {
+        queuedPrompts.removeFirst()
+        replyBusy = false
+        pendingPrompt = (q.text, now, q.wpm)
+        Log.note("queued prompt is in the conversation: released (\(queuedPrompts.count) still waiting)")
       }
     }
     // 1. Confirm a sent prompt by finding it in the conversation.
