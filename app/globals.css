@@ -1660,3 +1660,10 @@ a.vb-row:hover { background: #fff; }
 .pier { padding-top: 18px; }
 .booths { padding-top: 22px; }
 .pier-lights { top: 6px; }
+.also-launched { gap: 6px; padding-top: 0; }
+.also-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.also-chip { padding: 5px 11px; border-radius: 999px; background: var(--s1); border: 1px solid var(--line); text-decoration: none; color: var(--ink); font-size: 13px; }
+.also-chip:hover { border-color: var(--line-2); box-shadow: var(--lift-1); }
+.rel-badge { font: 400 10px/1 var(--pixel); letter-spacing: .05em; background: var(--sun); color: var(--ink-strong); border-radius: 4px; padding: 4px 6px 3px; }
+.rel-newer { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: #fff7dc; border: 1px solid var(--brass); }
+.prof-sub { display: block; margin: 6px 0 8px; }

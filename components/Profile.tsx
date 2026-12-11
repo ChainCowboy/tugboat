@@ -160,6 +160,7 @@ export default function Profile({ handle }: { handle: string }) {
   const tugs = useTugs([prof?.id]);
   const [days, setDays] = useState<Day[]>([]);
   const [pubs, setPubs] = useState<PublishedRow[]>([]);
+  const [gameIds, setGameIds] = useState<Set<string>>(new Set());
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [swarms, setSwarms] = useState<{ slug: string; name: string }[]>([]);
   const [following, setFollowing] = useState(false);
@@ -184,6 +185,7 @@ export default function Profile({ handle }: { handle: string }) {
         .eq('sessions.builder_id', p.id).order('updated_at', { ascending: false }).limit(100),
       db.rpc('inspector_log', { p_user: p.id }),
     ]);
+    db.rpc('games_by', { p_user: p.id }).then(({ data }) => setGameIds(new Set(((data as { id: string }[]) ?? []).map((x) => x.id))));
     const log = (il.data as Inspection[]) ?? [];
     setInspections(log);
     setArts((ar.data as unknown as (Artifact & { sessions: { title: string; visibility: string } })[]) ?? []);
@@ -266,9 +268,9 @@ export default function Profile({ handle }: { handle: string }) {
         <VesselHighlight ready={pubs.length} />
         <WaitingLaunches userId={prof.id} isMe={isMe} />
         <div className="band-row" id="vessels">
-          <h2 className="band-h" data-flag="vessels">Vessels</h2>
+          <h2 className="band-h" data-flag="vessels">Releases</h2>
           <div className="stabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Launched - {pubs.length} <kbd>A</kbd></button>
+            <button role="tab" aria-selected={tab === 'published'} onClick={() => setTab('published')}>Released - {pubs.length} <kbd>A</kbd></button>
             <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>Everything Claude made - {arts.length} <kbd>A</kbd></button>
           </div>
         </div>
@@ -281,7 +283,18 @@ export default function Profile({ handle }: { handle: string }) {
         {tab === 'published' ? (
           pubs.length ? (arranging
             ? <ArrangeList pubs={pubs} onChange={setPubs} />
-            : <div className="art-grid">{shownPubs(pubs, isMe).map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div>)
+            : (() => {
+              const shown = shownPubs(pubs, isMe);
+              const games = shown.filter((a) => gameIds.has(a.id)), other = shown.filter((a) => !gameIds.has(a.id));
+              return (
+                <>
+                  {games.length > 0 && <><span className="lbl prof-sub">Games released · {games.length}</span>
+                    <div className="art-grid">{games.map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div></>}
+                  {other.length > 0 && <><span className="lbl prof-sub">{games.length ? 'Other launches' : 'Launched'} · {other.length}</span>
+                    <div className="art-grid">{other.map((a) => <ArtifactCard key={a.id} a={a} who={who} />)}</div></>}
+                </>
+              );
+            })())
             : <p className="note">{isMe ? <>Nothing launched yet. Open <button className="btn sm" onClick={() => setTab('all')}>Everything Claude made <kbd>A</kbd></button>, pick a file and press Launch.</> : 'Nothing published yet.'}</p>
         ) : (
           <div className="prof-arts">
@@ -424,8 +437,8 @@ function InspectorLog({ log, name, isMe }: { log: Inspection[]; name: string; is
   return (
     <section className="ilog">
       <div className="band-row">
-        <h2 className="band-h" data-flag="inspected">Inspector’s log</h2>
-        <span className="lbl">{log.length} launch{log.length === 1 ? '' : 'es'} {isMe ? 'you' : name} signed off{top.captain_stars ? ` · biggest Captain: ${top.captain_name} (★ ${top.captain_stars})` : ''}</span>
+        <h2 className="band-h" data-flag="inspected">Sea-trialed and signed off</h2>
+        <span className="lbl">{log.length} release{log.length === 1 ? '' : 's'} {isMe ? 'you' : name} played and signed off{top.captain_stars ? ` · biggest Captain: ${top.captain_name} (★ ${top.captain_stars})` : ''}</span>
       </div>
       <div className="ilog-grid">
         {log.slice(0, 12).map((x) => (

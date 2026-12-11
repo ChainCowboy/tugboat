@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
+import { PlayModal } from './SeaTrial';
 import RichText from './RichText';
 import { shipFor } from './ships';
 import { sound } from './sound';
@@ -65,6 +66,9 @@ export default function LaunchReview({ id }: { id: string }) {
   const [signed, setSigned] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // A game's release is signed off by crew who played it: the file it came from (to play), and whether you have.
+  const [gameFile, setGameFile] = useState<string | null>(null);
+  const [played, setPlayed] = useState(false);
   const people = usePeople([...(req ? [req.builder_id] : []), ...signed]);
 
   const load = useCallback(async () => {
@@ -79,6 +83,16 @@ export default function LaunchReview({ id }: { id: string }) {
     }
     setReq((r as Req) ?? null);
     setSigned((s ?? []).map((x) => x.user_id));
+    const rr = r as Req | null;
+    if (rr && rr.kind === 'file' && rr.session_id && /\.html?$/i.test(rr.path ?? '') && /Tugboat\s*\?*\.\s*(score|died|over|event|room)\s*\(/.test(rr.content ?? '')) {
+      const { data: me } = await db.auth.getUser();
+      const file = (rr.path ?? '').split('/').pop() ?? '';
+      const { data: sess } = await db.from('sessions').select('build_id').eq('id', rr.session_id).maybeSingle();
+      const legs = sess?.build_id ? ((await db.from('sessions').select('id').eq('build_id', sess.build_id)).data ?? []).map((x) => x.id) : [rr.session_id];
+      const { data: arts } = await db.from('artifacts').select('id, path, updated_at').in('session_id', legs).ilike('path', `%${file}`).order('updated_at', { ascending: false }).limit(5);
+      setGameFile((arts ?? []).find((a) => (a.path.split('/').pop() ?? '').toLowerCase() === file.toLowerCase())?.id ?? null);
+      if (me.user) { const { data: pl } = await db.rpc('played_game', { p_user: me.user.id, p_session: rr.session_id, p_path: rr.path }); setPlayed(!!pl); }
+    } else setGameFile(null);
   }, [id, router]);
   useEffect(() => { if (configured) load(); }, [load]);
   useEffect(() => { const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
@@ -96,7 +110,7 @@ export default function LaunchReview({ id }: { id: string }) {
     setBusy(true);
     const { data, error } = await sb().rpc('sign_off_launch', { p_request: id, p_note: note || null });
     setBusy(false);
-    if (error) return toast(error.message);
+    if (error) return toast(/play it first/i.test(error.message) ? 'Play it first: a game’s release is signed off by people who played it.' : error.message);
     if ((data as { launched: boolean }).launched) { sound.launch(); toast('Your sign-off launched it! ⚓'); router.push(`/a/${id}`); return; }
     sound.star(); toast('Signed off. One more and it launches.'); load();
   };
@@ -109,7 +123,7 @@ export default function LaunchReview({ id }: { id: string }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`/art/fleet/${ship.file}.svg`} alt="" width={120} height={72} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <span className="kicker">⚓ Waiting to launch · {ship.name}{lines && req.kind === 'file' ? ` · ${lines.toLocaleString()} lines` : ''} · asked {ago(req.created_at)}</span>
+          <span className="kicker">⚓ {gameFile ? 'Release waiting for sign-off' : 'Waiting to launch'} · {ship.name}{lines && req.kind === 'file' ? ` · ${lines.toLocaleString()} lines` : ''} · asked {ago(req.created_at)}</span>
           <h1>{req.title}</h1>
           <span className="lr-by"><Avatar p={people(req.builder_id)} size={24} /> {mine ? 'You' : people(req.builder_id).name} built it{req.description ? ` · ${req.description}` : ''}</span>
         </div>
@@ -130,8 +144,17 @@ export default function LaunchReview({ id }: { id: string }) {
           </>
         ) : (
           <>
-            <input className="field" style={{ maxWidth: 360 }} placeholder="A note for the builder (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={280} />
-            <button className="btn pri" onClick={sign} disabled={busy} data-key="s">{busy ? 'Signing…' : `Sign off${signed.length === SIGNOFFS_NEEDED - 1 ? ' and launch' : ''}`} <kbd>S</kbd></button>
+            {gameFile && (
+              <button className={`btn ${played ? '' : 'play'}`} data-key="y"
+                onClick={() => modal(<PlayModal title={req.title} content={req.content ?? ''} artifactId={gameFile} sessionId={req.session_id} builderId={req.builder_id} />)}>
+                {played ? '▶ Play again' : '▶ Play it first'} <kbd>Y</kbd>
+              </button>
+            )}
+            <input className="field" style={{ maxWidth: 360 }} placeholder={gameFile ? 'How did it play? (optional)' : 'A note for the builder (optional)'} value={note} onChange={(e) => setNote(e.target.value)} maxLength={280} />
+            <button className="btn pri" onClick={sign} disabled={busy || (!!gameFile && !played)} data-key="s"
+              title={gameFile && !played ? 'Play it first: a game’s release is signed off by people who played it' : undefined}>
+              {busy ? 'Signing…' : `Sign off${signed.length === SIGNOFFS_NEEDED - 1 ? ' and release' : ''}`} <kbd>S</kbd></button>
+            {gameFile && !played && <span className="note">Games are signed off by people who played them.</span>}
           </>
         )}
       </div>

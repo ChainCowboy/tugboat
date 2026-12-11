@@ -92,11 +92,15 @@ export default function Explore() {
   const [builders, setBuilders] = useState<Builder[] | null>(null);
   const [assisters, setAssisters] = useState<Assister[] | null>(null);
   const [arts, setArts] = useState<PublishedRow[] | null>(null);
+  // Releases for the sea: games, sized by how many have played them, and the other launches for the quiet shelf.
+  type Launch = { id: string; builder_id: string; title: string; kind: 'file' | 'link'; path: string | null; lines: number | null; created_at: string; game: boolean; players: number; stars: number };
+  const [launches, setLaunches] = useState<Launch[] | null>(null);
+  useEffect(() => { if (configured) sb().rpc('recent_launches', { p_limit: 40 }).then(({ data, error }) => setLaunches(error ? null : ((data as Launch[]) ?? []))); }, []);
   const [sort, setSort] = useState<'popular' | 'recent'>('popular');
   // Published Voyage Maps: how other crews built things, newest first.
   const [maps, setMaps] = useState<{ build_id: string; title: string; captain: string; published_at: string; prompts: number }[]>([]);
   useEffect(() => { if (configured) sb().rpc('recent_voyage_maps', { p_limit: 8 }).then(({ data }) => setMaps(data ?? [])); }, []);
-  const people = usePeople([...follows, ...(arts ?? []).map((a) => a.builder_id), ...(builders ?? []).map((b) => b.user_id), ...(builds ?? []).flatMap((b) => b.build_members.map((m) => m.user_id))]);
+  const people = usePeople([...follows, ...(arts ?? []).map((a) => a.builder_id), ...(launches ?? []).map((l) => l.builder_id), ...(builders ?? []).map((b) => b.user_id), ...(builds ?? []).flatMap((b) => b.build_members.map((m) => m.user_id))]);
 
   const load = useCallback(async () => {
     const db = sb();
@@ -202,8 +206,23 @@ export default function Explore() {
         )}
       </section>
 
-      {arts && <ShippedSea arts={arts} who={people} />}
+      {launches ? (
+        <ShippedSea
+          arts={launches.filter((l) => l.game).map((l) => ({ ...l, language: null, stars: [{ count: Number(l.stars) }], players: Number(l.players) }))}
+          who={people}
+          title="Just released"
+          blurb="Every ship is a game someone released. The more people play it, the bigger it sails. Click one to play it."
+        />
+      ) : arts && <ShippedSea arts={arts} who={people} />}
       <Arcade games={games} />
+      {launches && launches.some((l) => !l.game) && (
+        <section className="band also-launched">
+          <span className="lbl">Also launched</span>
+          <div className="also-row">
+            {launches.filter((l) => !l.game).slice(0, 12).map((l) => <Link key={l.id} href={`/a/${l.id}`} className="also-chip">{l.title} <span className="lbl">· {people(l.builder_id).name.split(' ')[0]}</span></Link>)}
+          </div>
+        </section>
+      )}
 
       {games && games.length < 6 && <StarterGames title="Build your first game" />}
 

@@ -5,6 +5,7 @@ import type { Artifact } from './data';
 import { sound } from './sound';
 import { SignoffStatus } from './LaunchReview';
 import { useMe, useUI } from './ui';
+import { isGame, isTugboatReady } from './SeaTrial';
 
 /**
  * Publish an artifact: a frozen copy of a file Claude wrote, or a link to a shared Claude artifact.
@@ -39,13 +40,15 @@ export function PublishForm({ file, sessionId, defaultPrivate, onLaunched, crewS
     onLaunched?.(data.id);
   };
 
+  const game = !!file && isGame(file.path) && isTugboatReady(file.content);
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <h3 style={{ margin: 0 }}>Launch {file ? <span className="rt-path">{file.path}</span> : 'a Claude artifact'}</h3>
+      <h3 style={{ margin: 0 }}>{game ? 'Release' : 'Launch'} {file ? <span className="rt-path">{file.path}</span> : 'a Claude artifact'}</h3>
       <p className="note" style={{ margin: 0 }}>
-        {file ? 'A copy of the file as it is right now gets launched. Later edits won’t change it; launch again for a new version.'
+        {game ? 'This version of the game, exactly as it is now, becomes a release. Keep building; release again and it’s the next version.'
+          : file ? 'A copy of the file as it is right now gets launched. Later edits won’t change it; launch again for a new version.'
           : 'In Claude, open the artifact, choose Share or Publish, copy its link, and paste it here.'}
-        {' '}<b>Two other people sign off, then it launches.</b> You’ll get a link to send them.
+        {' '}<b>{game ? 'Two crewmates who played it sign off, then it’s released to the Boardwalk.' : 'Two other people sign off, then it launches.'}</b> You’ll get a link to send them.
       </p>
       {!file && <label>Share link<input className="field" autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://claude.ai/public/artifacts/…" /></label>}
       <label>Title<input className="field" autoFocus={!!file} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
@@ -54,12 +57,12 @@ export function PublishForm({ file, sessionId, defaultPrivate, onLaunched, crewS
       {onInvite && (crewSize ?? 0) < 3 && (
         <div className="launch-crew">
           <span aria-hidden>🪢</span>
-          <span><b>Launching takes two sign-offs.</b> Only {crewSize ?? 1} aboard so far: invite the two who should look it over.</span>
+          <span><b>{game ? 'Releasing takes two players’ sign-offs.' : 'Launching takes two sign-offs.'}</b> Only {crewSize ?? 1} aboard so far: invite the two who should {game ? 'play it' : 'look it over'}.</span>
           <button type="button" className="btn sm" onClick={onInvite} data-key="i">Invite <kbd>I</kbd></button>
         </div>
       )}
       <div className="role-actions" style={{ justifyContent: 'flex-start' }}>
-        <button className="btn pri" disabled={busy}>{busy ? 'Asking…' : 'Ask for sign-off'} <kbd>⏎</kbd></button>
+        <button className="btn pri" disabled={busy}>{busy ? 'Asking…' : game ? 'Ask players to sign off' : 'Ask for sign-off'} <kbd>⏎</kbd></button>
         <button type="button" className="btn" onClick={() => modal(null)}>Cancel <kbd>Esc</kbd></button>
       </div>
     </form>

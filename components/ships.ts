@@ -10,3 +10,9 @@ export const SHIPS = [
 export function shipFor(lines?: number | null) {
   return SHIPS.find((x) => (lines ?? 60) < x.max)!; // links (no lines) sail as a sailboat
 }
+
+/** A released game sails by how many people have played it: the more players, the bigger the ship. */
+const BY_PLAYERS = [1, 3, 6, 11, 26, Infinity];
+export function shipForPlayers(players: number) {
+  return SHIPS[BY_PLAYERS.findIndex((m) => players < m)];
+}

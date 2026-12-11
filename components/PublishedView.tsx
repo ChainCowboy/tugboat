@@ -21,6 +21,9 @@ export default function PublishedView({ id }: { id: string }) {
   const [canStar, setCanStar] = useState(false);
   const [preview, setPreview] = useState(true);
   const [showCode, setShowCode] = useState(false);
+  // Which release of its game this is, and the newest one if this isn't it.
+  const [rel, setRel] = useState<{ version: number; releases: number; latest: string; game: boolean } | null>(null);
+  useEffect(() => { if (configured) sb().rpc('release_info', { p_published: id }).then(({ data }) => setRel((data as typeof rel[] | null)?.[0] ?? null)); }, [id]);
   const [inspectors, setInspectors] = useState<{ user_id: string; note: string | null }[]>([]);
   const people = usePeople([p?.builder_id, ...stars, ...inspectors.map((x) => x.user_id)]);
 
@@ -72,7 +75,7 @@ export default function PublishedView({ id }: { id: string }) {
     <main className="page">
       <div className="pub-head">
         <div style={{ flex: 1, minWidth: 260 }}>
-          <span className="kicker">{p.kind === 'link' ? 'Claude artifact' : p.path} · launched {ago(p.created_at)}{p.visibility === 'private' ? ' · private' : ''}</span>
+          <span className="kicker">{rel?.game ? <><span className="rel-badge">Release v{rel.version}</span> · released {ago(p.created_at)}</> : <>{p.kind === 'link' ? 'Claude artifact' : p.path} · launched {ago(p.created_at)}</>}{p.visibility === 'private' ? ' · private' : ''}</span>
           <h1>{p.title}</h1>
           {p.description && <p className="mute" style={{ margin: '4px 0 0' }}>{p.description}</p>}
           <p style={{ margin: '10px 0 0', display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -94,10 +97,13 @@ export default function PublishedView({ id }: { id: string }) {
         </button>
       </div>
 
+      {rel && rel.latest !== p.id && (
+        <div className="rel-newer">⚓ This is v{rel.version}. A newer release is out (v{rel.releases}). <Link className="btn sm pri" href={`/a/${rel.latest}`}>Go to the newest</Link></div>
+      )}
       {isHtml && (
         <section className="game-hero">
           <div className="gh-cab">
-            <span className="cab-marquee"><span className="cab-badge">Launched</span>{isMultiplayer(p.content ?? '') && <span className="cab-badge mp">Multiplayer</span>}</span>
+            <span className="cab-marquee"><span className="cab-badge">{rel?.game ? `Release v${rel.version}` : 'Launched'}</span>{isMultiplayer(p.content ?? '') && <span className="cab-badge mp">Multiplayer</span>}</span>
             <span className="gh-title">{p.title}</span>
             <button className="btn play big" onClick={play}>▶ Play <kbd>Y</kbd></button>
             <button className="btn sm ghost gh-invite" onClick={async () => { const url = `${location.origin}/play/p/${p.id}`; try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to friends and play together.'); } catch { toast(url); } }}>Invite friends to play</button>
