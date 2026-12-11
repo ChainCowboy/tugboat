@@ -33,6 +33,17 @@ export function useArcade(limit = 24) {
   return games;
 }
 
+/** Attract mode: an autopilot that starts the game and keeps pressing keys (and restarts after game over), so the
+ *  booth shows real play, not a title screen. Only in previews; the real game never gets it. */
+const AUTOPILOT = `<script>(function(){var ks=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','ArrowLeft','ArrowRight',' ','1','5','9'];
+function k(t,key){var e=new KeyboardEvent(t,{key:key,bubbles:true});window.dispatchEvent(e);document.dispatchEvent(e)}
+function go(){var key=ks[(Math.random()*ks.length)|0];k('keydown',key);setTimeout(function(){k('keyup',key)},90+Math.random()*260);setTimeout(go,180+Math.random()*380)}
+setTimeout(function(){k('keydown',' ');setTimeout(function(){k('keyup',' ')},60);setTimeout(go,300)},350)})();</script>`;
+function attract(html: string) {
+  const i = html.toLowerCase().lastIndexOf('</body>');
+  return i >= 0 ? html.slice(0, i) + AUTOPILOT + html.slice(i) : html + AUTOPILOT;
+}
+
 /** The game running small, as a preview: loads when the booth is on screen, stops when it isn't. */
 export function MiniScreen({ g }: { g: Pick<ArcadeGame, "kind" | "id" | "title"> }) {
   const box = useRef<HTMLDivElement>(null);
@@ -52,7 +63,7 @@ export function MiniScreen({ g }: { g: Pick<ArcadeGame, "kind" | "id" | "title">
   return (
     <div className="booth-screen" ref={box} aria-hidden>
       {seen && html ? (
-        <iframe title="" tabIndex={-1} sandbox="allow-scripts" srcDoc={withSdk(html)} loading="lazy" />
+        <iframe title="" tabIndex={-1} sandbox="allow-scripts" srcDoc={attract(withSdk(html))} loading="lazy" />
       ) : (
         <span className="booth-idle">{nice(g.title).slice(0, 1)}</span>
       )}
@@ -72,17 +83,20 @@ function Booth({ g, who }: { g: ArcadeGame; who: ReturnType<typeof usePeople> })
   return (
     <div className={`booth ${g.playing_now ? 'busy' : ''}`} style={{ ['--awn' as string]: awning(g.id) }}>
       <span className="booth-awning" aria-hidden />
-      <span className="booth-sign">{nice(g.title)}</span>
-      <MiniScreen g={g} />
-      <span className="booth-chalk">
-        {g.playing_now ? <><i className="booth-dot" /> {g.playing_now} playing now</>
-          : best ? <>HI {best}{champ ? ` · ${champ.name.split(' ')[0]}` : ''}</>
-          : 'Be the first on the board'}
-      </span>
-      <span className="booth-by" title={`${maker.name} · ${g.kind === 'p' ? 'launched' : 'still being built'} · ${ago(g.updated_at)}`}><Avatar p={maker} size={18} /> {maker.name.split(' ')[0]} · {g.kind === 'p' ? (g.edits > 1 ? `launch v${g.edits}` : 'launched') : g.edits > 1 ? `v${g.edits}` : 'new'} · {ago(g.updated_at)}{g.multiplayer ? ' · 👥' : ''}</span>
-      <span className="booth-acts">
+      <Link href={href} className="booth-window" aria-label={`Play ${nice(g.title)}`}>
+        <MiniScreen g={g} />
+        <span className="booth-sign">{nice(g.title)}</span>
+        <span className="booth-chalk">
+          {g.playing_now ? <><i className="booth-dot" /> {g.playing_now} playing</>
+            : best ? <>HI {best}{champ ? ` · ${champ.name.split(' ')[0]}` : ''}</>
+            : 'be first on the board'}
+        </span>
+        <span className="booth-hover">▶ PLAY</span>
+      </Link>
+      <span className="booth-foot">
+        <span className="booth-by" title={`${maker.name} · ${g.kind === 'p' ? 'launched' : 'still being built'} · ${ago(g.updated_at)}`}><Avatar p={maker} size={18} /> {maker.name.split(' ')[0]} · {g.kind === 'p' ? (g.edits > 1 ? `v${g.edits}` : 'launched') : g.edits > 1 ? `v${g.edits}` : 'new'}{g.multiplayer ? ' · 👥' : ''}</span>
         <Link href={href} className="booth-ticket">▶ Play</Link>
-        <button className="booth-fork" onClick={() => fork(g.kind, g.id, nice(g.title))} title="Make your own version of this game">⑂ Fork{forks ? <span className="booth-forks"> {forks}</span> : null}</button>
+        <button className="booth-fork" onClick={() => fork(g.kind, g.id, nice(g.title))} title="Make your own version of this game">⑂{forks ? <span className="booth-forks"> {forks}</span> : null}</button>
       </span>
     </div>
   );
@@ -119,11 +133,12 @@ export default function Arcade({ games }: { games: ArcadeGame[] | null }) {
           {Array.from({ length: Math.max(0, 4 - games.length) }, (_, i) => (
             <Link key={`open${i}`} href="/build" className="booth open">
               <span className="booth-awning" aria-hidden />
-              <span className="booth-sign">Your game here</span>
-              <span className="booth-screen"><span className="booth-idle">?</span></span>
-              <span className="booth-chalk">Booth for rent</span>
-              <span className="booth-by">Pick a starter, or your own idea</span>
-              <span className="booth-acts"><span className="booth-ticket">+ Build a game</span></span>
+              <span className="booth-window">
+                <span className="booth-screen"><span className="booth-idle">?</span></span>
+                <span className="booth-sign">Your game here</span>
+                <span className="booth-chalk">booth for rent</span>
+              </span>
+              <span className="booth-foot"><span className="booth-by">Pick a starter, or your own idea</span><span className="booth-ticket">+ Build</span></span>
             </Link>
           ))}
         </div>

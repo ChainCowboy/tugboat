@@ -5,6 +5,8 @@
  * card when you point at it or Tab to it.
  */
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { ago } from './ui';
 import { shipFor, shipForPlayers } from './ships';
 import { Livery, useTugs } from './TugSprite';
 import type { PublishedRow } from './Explore';
@@ -51,6 +53,80 @@ export default function ShippedSea({ arts, who, title = 'Just shipped', blurb }:
           );
         })}
       </div>
+    </section>
+  );
+}
+
+const DAY = 24 * 3600_000;
+const CROSSING = 11; // seconds for one ship to sail across
+
+/**
+ * The launch parade: the last 24 hours of launches, oldest first, sailing in from the left one at a time and out the
+ * right. Under the sea, a 24-hour line with a mark for each launch; the one on the water lights up. Point at the ship
+ * to hold it in place; click it to play. A quiet day shows the most recent launches instead, and says so.
+ */
+export function LaunchParade({ arts, who, title = 'Just launched' }: { arts: SeaLaunch[]; who: (id: string) => Person; title?: string }) {
+  const [now] = useState(() => Date.now());
+  const sorted = [...arts].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const today = sorted.filter((a) => now - Date.parse(a.created_at) <= DAY);
+  const quiet = today.length === 0;
+  const fleet = quiet ? sorted.slice(-6) : today;
+  const [i, setI] = useState(0);
+  const [lap, setLap] = useState(0);
+  const tugs = useTugs(fleet.map((a) => a.builder_id));
+  const k = fleet.length ? i % fleet.length : 0;
+  const a = fleet[k];
+  const next = () => { setI((n) => n + 1); setLap((n) => n + 1); };
+  const pick = (n: number) => { setI(n); setLap((x) => x + 1); };
+  // Reduced motion: no sailing, just change the ship every few seconds.
+  useEffect(() => {
+    if (!fleet.length || !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const t = setTimeout(next, 5000); return () => clearTimeout(t);
+  }, [lap, fleet.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const span = quiet && fleet.length ? Math.max(DAY, now - Date.parse(fleet[0].created_at)) : DAY;
+  const at = (x: SeaLaunch) => Math.min(100, Math.max(0, 100 - ((now - Date.parse(x.created_at)) / span) * 100));
+  const p = a ? who(a.builder_id) : null;
+  const ship = a ? (a.game ? shipForPlayers(a.players ?? 0) : shipFor(a.lines ?? null)) : null;
+  const w = ship ? Math.max(120, (WIDTH[ship.file] ?? 90) * 1.4) : 0;
+  return (
+    <section className="band">
+      <div className="band-row">
+        <h2 className="band-h" data-flag="vessels">{title}</h2>
+        <span className="lbl">{quiet
+          ? <>A quiet day on the water: no launches in the last 24 hours, so here are the latest.</>
+          : <>{fleet.length} {fleet.length === 1 ? 'game' : 'games'} launched in the last 24 hours, sailing past in order. Point at one to hold it; click to play.</>}</span>
+      </div>
+      <div className="sea parade" aria-label="Launches in the last 24 hours">
+        <span className="sea-cloud c1" /><span className="sea-cloud c2" /><span className="sea-cloud c3" />
+        <span className="sea-isle" />
+        {!a && <p className="sea-empty">Nothing on the water yet. Launch a game from a Voyage and it sails in here.</p>}
+        {a && p && ship && (
+          <Link key={`${a.id}:${lap}`} href={`/a/${a.id}`} className="parade-ship" onAnimationEnd={(e) => { if (e.animationName === 'parade-sail') next(); }}
+            style={{ width: w, animationDuration: `${CROSSING}s` }}>
+            <span className="parade-card">
+              <b>{a.title}</b>
+              <span className="lbl">{p.name}{a.version && a.version > 1 ? ` · v${a.version}` : ''} · launched {ago(a.created_at)}{a.players ? ` · ${a.players} ${a.players === 1 ? 'player' : 'players'}` : ''}</span>
+              <span className="parade-play">▶ Play</span>
+            </span>
+            <span className="parade-hull">
+              <Livery tug={tugs(a.builder_id)} small>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/art/fleet/${ship.file}.svg`} alt="" width={w} height={Math.round(w * 0.6)} />
+              </Livery>
+            </span>
+          </Link>
+        )}
+      </div>
+      {fleet.length > 0 && (
+        <div className="parade-day" role="tablist" aria-label="Launch times">
+          <span className="parade-axis"><span>{quiet ? ago(fleet[0].created_at) : '24h ago'}</span><span>now</span></span>
+          {fleet.map((x, n) => (
+            <button key={x.id} role="tab" aria-selected={n === k} className="parade-mark" style={{ left: `${at(x)}%` }}
+              onClick={() => pick(n)} title={`${x.title} · ${who(x.builder_id).name} · ${ago(x.created_at)}`} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

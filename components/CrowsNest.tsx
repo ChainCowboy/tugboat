@@ -89,6 +89,9 @@ export function NudgeInbox() {
   );
 }
 
+/** Everything you can move to on the lookout, top to bottom. */
+const nestRows = () => [...document.querySelectorAll<HTMLElement>('.nest .nest-row, .nest .linkish')];
+
 export default function CrowsNest({ close }: { close: () => void }) {
   const me = useMe();
   const router = useRouter();
@@ -189,7 +192,23 @@ export default function CrowsNest({ close }: { close: () => void }) {
       else if (typing || e.metaKey || e.ctrlKey) return;
       else if (e.key === 'h' || e.key === 'H') { stop(); setLens('horizon'); }
       else if (e.key === 'c' || e.key === 'C') { stop(); setLens('chart'); }
-      else if (e.key === 'x' || e.key === 'X') { stop(); (document.activeElement?.closest('.nest-item')?.querySelector('.nest-x') as HTMLButtonElement | null)?.click(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        // ↑ ↓ move through everything on the lookout, wherever the focus was when it opened
+        stop();
+        const rows = nestRows(); if (!rows.length) return;
+        const i = rows.findIndex((r) => r === document.activeElement || r.contains(document.activeElement));
+        const next = i < 0 ? (e.key === 'ArrowDown' ? 0 : rows.length - 1) : (i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+        rows[next].focus(); rows[next].scrollIntoView({ block: 'nearest' });
+      }
+      else if (e.key === 'x' || e.key === 'X') {
+        // clear the highlighted item (or the first clearable one), then land on the next
+        stop();
+        const rows = nestRows();
+        const item = (document.activeElement?.closest('.nest-item') ?? document.querySelector('.nest .nest-item')) as HTMLElement | null;
+        const at = item ? rows.findIndex((r) => item.contains(r)) : -1;
+        (item?.querySelector('.nest-x') as HTMLButtonElement | null)?.click();
+        setTimeout(() => { const after = nestRows(); after[Math.min(Math.max(at, 0), after.length - 1)]?.focus(); }, 60);
+      }
       else if (e.key === 'u' || e.key === 'U') { stop(); (document.querySelector('.nest-undo button') as HTMLButtonElement | null)?.click(); }
       else if (e.key === 'a' || e.key === 'A') { stop(); (document.querySelector('.nest-clear-all') as HTMLButtonElement | null)?.click(); }
       else if (e.key.length === 1 && e.key !== '?') stop(); // don't drive the page behind
@@ -241,15 +260,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
 
   return (
     <div className="nest-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <section className="nest" role="dialog" aria-modal="true" aria-label="Crow’s Nest" onKeyDown={(e) => {
-        // ↑ ↓ move through everything on the lookout; Enter opens it.
-        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-        const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('.nest-row, .nest .linkish')];
-        if (!rows.length) return;
-        e.preventDefault();
-        const i = rows.indexOf(document.activeElement as HTMLElement);
-        rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length + (i < 0 && e.key === 'ArrowUp' ? 1 : 0)) % rows.length].focus();
-      }}>
+      <section className="nest" role="dialog" aria-modal="true" aria-label="Crow’s Nest">
         <header className="nest-head">
           <div>
             <span className="kicker">The lookout</span>

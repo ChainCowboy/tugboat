@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
-import ShippedSea from './ShippedSea';
+import ShippedSea, { LaunchParade } from './ShippedSea';
 import { useLiveSessions, useSession, useTyping, type Session } from './data';
 import RichText, { Inline } from './RichText';
 import { sound } from './sound';
@@ -100,7 +100,7 @@ export default function Explore() {
   // Published Voyage Maps: how other crews built things, newest first.
   const [maps, setMaps] = useState<{ build_id: string; title: string; captain: string; published_at: string; prompts: number }[]>([]);
   useEffect(() => { if (configured) sb().rpc('recent_voyage_maps', { p_limit: 8 }).then(({ data }) => setMaps(data ?? [])); }, []);
-  const people = usePeople([...follows, ...(arts ?? []).map((a) => a.builder_id), ...(launches ?? []).map((l) => l.builder_id), ...(builders ?? []).map((b) => b.user_id), ...(builds ?? []).flatMap((b) => b.build_members.map((m) => m.user_id))]);
+  const people = usePeople([...follows, ...(arts ?? []).map((a) => a.builder_id), ...(launches ?? []).map((l) => l.builder_id), ...(builders ?? []).map((b) => b.user_id), ...(assisters ?? []).map((b) => b.user_id), ...(builds ?? []).flatMap((b) => b.build_members.map((m) => m.user_id))]);
 
   const load = useCallback(async () => {
     const db = sb();
@@ -207,11 +207,9 @@ export default function Explore() {
       </section>
 
       {launches ? (
-        <ShippedSea
+        <LaunchParade
           arts={launches.filter((l) => l.game).map((l) => ({ ...l, language: null, stars: [{ count: Number(l.stars) }], players: Number(l.players) }))}
           who={people}
-          title="Just launched"
-          blurb="Every ship is a game someone launched. The more people play it, the bigger it sails. Click one to play it."
         />
       ) : arts && <ShippedSea arts={arts} who={people} />}
       <Arcade games={games} />
@@ -284,27 +282,13 @@ export default function Explore() {
         </section>
       )}
 
-      <section className="band">
-        <div className="band-row">
-          <h2 className="band-h" data-flag="vessels">Launched</h2>
-          <div className="stabs" role="tablist">
-            <button role="tab" aria-selected={sort === 'popular'} onClick={() => setSort('popular')}>Popular <kbd>P</kbd></button>
-            <button role="tab" aria-selected={sort === 'recent'} onClick={() => setSort('recent')}>Recent <kbd>R</kbd></button>
-          </div>
-        </div>
-        {arts && arts.length === 0 && <p className="note">Nothing launched yet. Launch one from the Shipyard tab of any Voyage.</p>}
-        <div className="art-grid">
-          {shown.map((a) => <ArtifactCard key={a.id} a={a} who={people(a.builder_id)} />)}
-        </div>
-      </section>
-
       <section className="band boards">
         <div className="board">
           <h2 className="band-h" data-flag="builders">Builders</h2>
           <p>Ranked by stars on what they launch. Stars only count from people who watched it being built.</p>
           {builders?.length ? (
             <table><thead><tr><th>#</th><th>Builder</th><th className="n">★</th><th className="n">Launched</th></tr></thead>
-              <tbody>{builders.slice(0, 15).map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`}>{r.display_name}</Link></td><td className="n">{r.stars}</td><td className="n">{r.published}</td></tr>)}</tbody></table>
+              <tbody>{builders.slice(0, 15).map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`} className="board-who"><Avatar p={people(r.user_id)} size={24} /> {r.display_name}</Link></td><td className="n">{r.stars}</td><td className="n">{r.published}</td></tr>)}</tbody></table>
           ) : <p className="note">No rankings yet.</p>}
         </div>
         <div className="board">
@@ -312,7 +296,7 @@ export default function Explore() {
           <p>Counted when whoever’s on the line uses your suggestion: 1 point, 3 if that leg launches something afterward.</p>
           {assisters?.length ? (
             <table><thead><tr><th>#</th><th>Viewer</th><th className="n">Assists</th><th className="n">Points</th></tr></thead>
-              <tbody>{assisters.slice(0, 15).map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`}>{r.display_name}</Link></td><td className="n">{r.assists}</td><td className="n">{r.points}</td></tr>)}</tbody></table>
+              <tbody>{assisters.slice(0, 15).map((r, k) => <tr key={r.user_id}><td className="mono">{k + 1}</td><td><Link href={`/u/${r.handle}`} className="board-who"><Avatar p={people(r.user_id)} size={24} /> {r.display_name}</Link></td><td className="n">{r.assists}</td><td className="n">{r.points}</td></tr>)}</tbody></table>
           ) : <p className="note">No assists yet. Suggest a prompt while watching.</p>}
         </div>
       </section>

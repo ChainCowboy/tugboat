@@ -1817,3 +1817,51 @@ a.vb-row:hover { background: #fff; }
 .snip { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--deep); color: #e6f1f8; flex-wrap: wrap; }
 .snip .lbl { color: #9fc7e3; }
 .snip code { flex: 1; min-width: 0; font: 12px/1.4 var(--mono); overflow-wrap: anywhere; }
+.board-who { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Boardwalk booths, take two: the game is the booth (80%+), everything else rides on top or in a slim footer */
+.booth { flex: 0 0 316px; padding: 24px 10px 10px; gap: 8px; }
+.booth-window { position: relative; display: block; border-radius: 10px; text-decoration: none; }
+.booth-window .booth-screen { width: 296px; height: 185px; border-width: 4px; }
+.booth-window .booth-screen iframe { transform: scale(.5999); }
+.booth-window .booth-idle { font-size: 64px; }
+.booth-window .booth-sign { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); margin: 0; max-width: 92%; z-index: 2; font-size: 10px; padding: 4px 10px; }
+.booth-window .booth-chalk { position: absolute; left: 8px; bottom: 8px; z-index: 2; padding: 4px 7px; font-size: 9px; border-width: 1px; background: rgba(47,59,54,.92); }
+.booth-hover { position: absolute; inset: 4px; z-index: 1; display: grid; place-items: center; border-radius: 6px; background: rgba(16,40,61,.45); color: var(--sun);
+  font: 400 18px/1 var(--pixel); letter-spacing: .1em; opacity: 0; transition: opacity .15s; }
+.booth-window:hover .booth-hover, .booth-window:focus-visible .booth-hover { opacity: 1; }
+.booth-foot { display: flex; align-items: center; gap: 6px; }
+.booth-foot .booth-by { flex: 1; min-width: 0; font-size: 12px; }
+.booth-foot .booth-ticket { flex: none; margin: 0; padding: 6px 10px; font-size: 11px; }
+.booth-foot .booth-fork { padding: 6px 8px; font-size: 11px; }
+.booth-acts { display: none; }
+.booth { padding: 16px 6px 6px; gap: 6px; }
+.booth-window .booth-screen { width: 304px; height: 190px; }
+.booth-window .booth-screen iframe { transform: scale(.6167); }
+.booth-foot { padding: 0 4px; min-height: 26px; }
+
+/* The launch parade: one ship at a time, left to right */
+.sea.parade { height: 250px; }
+.parade-ship { position: absolute; bottom: 18%; left: 0; transform: translateX(-110%); display: flex; flex-direction: column; align-items: center;
+  text-decoration: none; color: inherit; z-index: 3; animation: parade-sail linear 1 forwards; }
+.parade-ship:hover, .parade-ship:focus-visible { animation-play-state: paused; outline: none; }
+@keyframes parade-sail { from { left: 0; transform: translateX(-110%); } to { left: 100%; transform: translateX(10%); } }
+.parade-hull { display: block; width: 100%; animation: sea-bob 2.6s ease-in-out infinite; }
+.parade-hull img { display: block; width: 100%; height: auto; image-rendering: pixelated; filter: drop-shadow(0 3px 0 rgba(18,71,107,.25)); }
+.parade-ship:hover .parade-hull img, .parade-ship:focus-visible .parade-hull img { filter: drop-shadow(0 0 6px var(--sun)); }
+.parade-card { margin-bottom: 8px; display: flex; flex-direction: column; gap: 2px; width: max-content; max-width: 280px; padding: 8px 12px; border-radius: 10px;
+  background: var(--s1); border: 1px solid var(--line); box-shadow: var(--lift-2); text-align: left; }
+.parade-card b { font-size: 14px; color: var(--ink-strong); }
+.parade-play { font: 400 10px/1 var(--pixel); letter-spacing: .1em; color: var(--ink-strong); margin-top: 4px; }
+.parade-ship:hover .parade-play { color: var(--sea-deep, #1d5a8a); }
+.parade-day { position: relative; height: 34px; margin: 6px 4px 0; border-top: 2px dotted var(--line); }
+.parade-axis { position: absolute; left: 0; right: 0; top: 12px; display: flex; justify-content: space-between; font-size: 11px; color: var(--mute); pointer-events: none; }
+.parade-mark { position: absolute; top: -7px; width: 12px; height: 12px; margin-left: -6px; padding: 0; border-radius: 50%; border: 2px solid var(--s1);
+  background: #8fb3cf; cursor: pointer; }
+.parade-mark[aria-selected="true"] { background: var(--sun); transform: scale(1.35); box-shadow: 0 0 0 2px var(--ink-strong); }
+@media (prefers-reduced-motion: reduce) {
+  .parade-ship { animation: none; left: 50%; transform: translateX(-50%); }
+  .parade-hull { animation: none; }
+}
+.booth-window .booth-screen { display: block; position: relative; overflow: hidden; }
+.booth.open .booth-window .booth-chalk { background: rgba(91,107,120,.9); }
