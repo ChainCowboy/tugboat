@@ -1,7 +1,11 @@
 import type { NextConfig } from 'next';
 
+// Which build this is (the commit on Vercel), baked into the page so it can tell when a newer one goes live.
+const BUILD = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || `local-${Date.now()}`;
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_BUILD: BUILD },
   async redirects() {
     return [
       // Teams were called Crews; they're Harbors now. Old links keep working.
