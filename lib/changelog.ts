@@ -28,6 +28,27 @@ export const TAGS: Record<Tag, { label: string; icon: string }> = {
 
 export const LOG: LogEntry[] = [
   {
+    id: '2026-12-11-tonight', date: '2026-12-11', tag: 'games', big: true,
+    title: 'Tonight on the Boardwalk',
+    blurb: 'Pick a game and a time, and everyone plays it together. The front page counts down, shows who’s coming and adds it to your calendar. When it starts, the room fits 50 players, on the house.',
+    try: { label: 'Plan a night', href: '/' },
+  },
+  {
+    id: '2026-12-11-ships-bell', date: '2026-12-11', tag: 'crew',
+    title: 'The ship’s bell',
+    blurb: 'When someone you follow launches a game, the bell rings (ding-ding, ding-ding) and a card drops in so you can play it right away.',
+  },
+  {
+    id: '2026-12-11-credits', date: '2026-12-11', tag: 'games',
+    title: 'You’re in the credits',
+    blurb: 'Tested a game while it was being built? When it launches, the Crow’s Nest tells you you’re in its credits.',
+  },
+  {
+    id: '2026-12-11-welcome-back', date: '2026-12-11', tag: 'look',
+    title: 'Welcome back',
+    blurb: 'Been away a couple of days? The front page greets you with the biggest thing that’s new since your last visit.',
+  },
+  {
     id: '2026-12-11-rename-voyage', date: '2026-12-11', tag: 'build',
     title: 'Rename a Voyage',
     blurb: 'Change a Voyage’s name right where you set its heading (press . on the Voyage page).',

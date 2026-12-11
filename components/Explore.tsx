@@ -13,7 +13,8 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import ShippedSea, { LaunchParade } from './ShippedSea';
-import { WhatsNewButton } from './WhatsNew';
+import { WelcomeBack, WhatsNewButton } from './WhatsNew';
+import Tonight from './Tonight';
 import { useLiveSessions, useSession, useTyping, type Session } from './data';
 import RichText, { Inline } from './RichText';
 import { sound } from './sound';
@@ -207,6 +208,8 @@ export default function Explore() {
         )}
       </section>
 
+      <WelcomeBack />
+      <Tonight games={games} />
       {launches ? (
         <LaunchParade
           arts={launches.filter((l) => l.game).map((l) => ({ ...l, language: null, stars: [{ count: Number(l.stars) }], players: Number(l.players) }))}

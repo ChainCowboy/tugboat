@@ -203,8 +203,10 @@ export function PlayModal(props: { title: string; content: string; artifactId?: 
   return <PlayScreen {...props} onClose={() => modal(null)} />;
 }
 
-export function PlayScreen({ title, content, artifactId, publishedId, sessionId, builderId, onClose }: {
+export function PlayScreen({ title, content, artifactId, publishedId, sessionId, builderId, onClose, night }: {
   title: string; content: string; artifactId?: string; publishedId?: string; sessionId?: string | null; builderId?: string | null; onClose?: () => void;
+  /** A Boardwalk night: the room is an Ocean Liner on the house, so everyone who shows up gets in. */
+  night?: boolean;
 }) {
   const me = useMe();
   const { toast } = useUI();
@@ -227,7 +229,8 @@ export function PlayScreen({ title, content, artifactId, publishedId, sessionId,
   const pay = usePaywall();
   const myPlace = crowd.findIndex((p) => p.id === me?.id);
   const [waved, setWaved] = useState(false);
-  const overfull = multi && myPlace >= FREE_ROOM && !waved;
+  const cap = night ? 50 : FREE_ROOM;
+  const overfull = multi && myPlace >= cap && !waved;
   const upgrade = (context: string) => { const r = ROOMS[1]; pay({ ...r, context, preview: <span className="ch-icon">{r.icon}</span> }); };
   const invite = async () => {
     const url = `${location.origin}/play/${artifactId ? 'a' : 'p'}/${artifactId ?? publishedId}`;
@@ -351,7 +354,9 @@ export function PlayScreen({ title, content, artifactId, publishedId, sessionId,
       <aside className="st-side">
         {multi && (
           <div className="st-room">
-            <span className="lbl st-room-head">In the room{crowd.length ? ` · ${crowd.length}/${FREE_ROOM}` : ''} <button className="st-room-size" onClick={() => upgrade(mine ? 'room-panel-captain' : 'room-panel')} title="Room sizes">🛶 Dinghy · upgrade</button></span>
+            <span className="lbl st-room-head">In the room{crowd.length ? ` · ${crowd.length}/${cap}` : ''} {night
+                ? <span className="st-room-size" title="Boardwalk night: the big room is on the house">🎡 Boardwalk night · 50 aboard</span>
+                : <button className="st-room-size" onClick={() => upgrade(mine ? 'room-panel-captain' : 'room-panel')} title="Room sizes">🛶 Dinghy · upgrade</button>}</span>
             {crowd.length <= 1 ? <p className="mute" style={{ margin: 0 }}>Just you so far. <button className="btn sm" onClick={invite}>Invite a friend</button></p> : (
               <ul>{crowd.map((p) => <li key={p.id}><span className="st-swatch" style={{ background: p.color }} /> {p.id === me?.id ? 'You' : p.name}{p.host ? <span className="lbl"> · host</span> : null}</li>)}</ul>
             )}

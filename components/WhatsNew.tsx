@@ -5,7 +5,7 @@
  */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { LATEST, LOG, markSeen, seenId, TAGS, type Tag } from '@/lib/changelog';
+import { LATEST, LOG, markSeen, seenId, TAGS, type LogEntry, type Tag } from '@/lib/changelog';
 
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -67,5 +67,43 @@ export function WhatsNewButton() {
     <Link className={`btn whatsnew ${n ? 'has' : ''}`} href="/new" title="Everything new on Tugboat">
       {n ? <span className="whatsnew-dot" aria-hidden /> : '📜 '}What’s new{n ? <span className="whatsnew-n">{n}</span> : null} <kbd>N</kbd>
     </Link>
+  );
+}
+
+const VISIT = 'tugboat.lastVisit';
+
+/**
+ * Welcome back: when you return after a day and a half or more, a note at the bottom of the front page tells you the
+ * biggest thing that's new since your last visit (a headline release if there is one), with a way to try it.
+ */
+export function WelcomeBack() {
+  const [show, setShow] = useState<LogEntry | null>(null);
+  const [more, setMore] = useState(0);
+  useEffect(() => {
+    let last: number | null = null;
+    try { last = Number(localStorage.getItem(VISIT)) || null; localStorage.setItem(VISIT, String(Date.now())); } catch { return; }
+    if (!last || Date.now() - last < 36 * 3600_000) return;
+    const seen = seenId();
+    const cut = seen ? LOG.findIndex((e) => e.id === seen) : -1;
+    const fresh = (cut < 0 ? LOG.filter((e) => Date.parse(`${e.date}T23:59:59`) > last!) : LOG.slice(0, cut));
+    if (!fresh.length) return;
+    setShow(fresh.find((e) => e.big) ?? fresh[0]);
+    setMore(fresh.length - 1);
+  }, []);
+  if (!show) return null;
+  return (
+    <aside className="welcome-back" role="status">
+      <span className="welcome-wave" aria-hidden>👋</span>
+      <span className="welcome-main">
+        <span className="lbl">Welcome back. New since you were here:</span>
+        <b>{TAGS[show.tag].icon} {show.title}</b>
+        <span className="welcome-blurb">{show.blurb}</span>
+        <span className="welcome-acts">
+          {show.try && <Link className="btn sm pri" href={show.try.href} onClick={() => setShow(null)}>{show.try.label} →</Link>}
+          <Link className="btn sm" href="/new">{more ? `See all ${more + 1} new things` : 'What’s new'} <kbd>N</kbd></Link>
+        </span>
+      </span>
+      <button className="welcome-x" onClick={() => setShow(null)} aria-label="Dismiss">✕</button>
+    </aside>
   );
 }

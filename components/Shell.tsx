@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import CrowsNest, { NudgeInbox } from './CrowsNest';
+import ShipsBell from './ShipsBell';
 import { isMuted, onMute, setMuted } from './sound';
 import { Avatar, useKeys, useMe, useUI } from './ui';
 
@@ -139,6 +140,7 @@ export default function Shell({ children }: { children: ReactNode }) {
       <MyLane />
       <UpdateBanner />
       {nest && <CrowsNest close={() => setNest(false)} />}
+      <ShipsBell />
       <NudgeInbox />
       <footer className="foot">
         {HINTS[area].map(([k, t]) => (

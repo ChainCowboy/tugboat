@@ -11,6 +11,17 @@ type Game = { title: string; content: string; sessionId: string | null; builderI
 export default function PlayPage({ kind, id }: { kind: 'a' | 'p'; id: string }) {
   const me = useMe();
   const [g, setG] = useState<Game | null | undefined>(undefined);
+  // ?night=<id>: arriving from a Boardwalk night that's on now, for this game: the big room is on the house.
+  const [night, setNight] = useState(false);
+  useEffect(() => {
+    const n = new URLSearchParams(window.location.search).get('night');
+    if (!n || !configured) return;
+    sb().from('boardwalk_nights').select('game_id, starts_at, minutes').eq('id', n).maybeSingle().then(({ data }) => {
+      if (!data || data.game_id !== id) return;
+      const start = Date.parse(data.starts_at), now = Date.now();
+      setNight(now >= start - 15 * 60_000 && now <= start + data.minutes * 60_000);
+    });
+  }, [id]);
   useEffect(() => {
     if (!configured) return;
     (async () => {
@@ -34,7 +45,7 @@ export default function PlayPage({ kind, id }: { kind: 'a' | 'p'; id: string }) 
     <main className="play-page">
       {g.back && <Link href={g.back} className="lbl">← Back to where it was built</Link>}
       <div className="play-frame">
-        <PlayScreen title={g.title} content={g.content} artifactId={kind === 'a' ? id : undefined} publishedId={kind === 'p' ? id : undefined} sessionId={g.sessionId} builderId={g.builderId} />
+        <PlayScreen night={night} title={g.title} content={g.content} artifactId={kind === 'a' ? id : undefined} publishedId={kind === 'p' ? id : undefined} sessionId={g.sessionId} builderId={g.builderId} />
       </div>
     </main>
   );

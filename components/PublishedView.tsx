@@ -126,7 +126,7 @@ export default function PublishedView({ id }: { id: string }) {
           <div className="gh-board"><Leaderboard publishedId={p.id} /></div>
         </section>
       )}
-      <Credits publishedId={p.id} />
+      <div id="credits"><Credits publishedId={p.id} /></div>
       {rel?.game && me?.id === p.builder_id && p.visibility === 'public' && <RepoBadge id={p.id} />}
 
       {p.kind === 'link' ? (

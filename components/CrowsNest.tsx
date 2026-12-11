@@ -23,7 +23,8 @@ type Voyage = { id: string; title: string; visibility: string; updated_at: strin
 type OnDeck = { id: string; title: string; builder_id: string; build_id: string | null; started_at: string };
 type Sug = { id: string; body: string; user_id: string; build_id: string | null; session_id: string | null; pinned: boolean; created_at: string };
 type Pub = { id: string; title: string; builder_id: string; created_at: string };
-type Kind = 'nudge' | 'flag' | 'idea' | 'launch';
+type Kind = 'nudge' | 'flag' | 'idea' | 'launch' | 'credit';
+type Credit = { published_id: string; title: string; builder_id: string; created_at: string; roles: string[] };
 
 /** Nudges for me pop up as a flag in the corner, with a soft sound. */
 export function NudgeInbox() {
@@ -103,6 +104,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
   const [flags, setFlags] = useState<Flag[]>([]);
   const [nudges, setNudges] = useState<Nudge[]>([]);
   const [pubs, setPubs] = useState<Pub[]>([]);
+  const [credits, setCredits] = useState<Credit[]>([]);
   const [inspect, setInspect] = useState<{ request_id: string; asked_by: string; created_at: string; title: string; builder_id: string }[]>([]);
   const [captained, setCaptained] = useState<Voyage[]>([]);
   const [chart, setChart] = useState<Record<string, { crew: Crew[]; todos: Todo[]; flags: Flag[]; sugs: number }>>({});
@@ -111,7 +113,7 @@ export default function CrowsNest({ close }: { close: () => void }) {
   const [cleared, setCleared] = useState<Set<string>>(new Set());
   const [undo, setUndo] = useState<{ label: string; items: [Kind, string][]; todo?: string } | null>(null);
   const people = usePeople([
-    ...onDeck.map((s) => s.builder_id), ...inspect.map((x) => x.asked_by), ...sugs.map((x) => x.user_id), ...nudges.map((n) => n.from_user), ...pubs.map((p) => p.builder_id),
+    ...onDeck.map((s) => s.builder_id), ...inspect.map((x) => x.asked_by), ...sugs.map((x) => x.user_id), ...nudges.map((n) => n.from_user), ...pubs.map((p) => p.builder_id), ...credits.map((c) => c.builder_id),
     ...flags.map((f) => f.created_by), ...Object.values(chart).flatMap((c) => c.crew.map((m) => m.user_id)),
   ]);
 
@@ -128,6 +130,15 @@ export default function CrowsNest({ close }: { close: () => void }) {
     const { data: ia } = await db.from('signoff_asks').select('request_id, asked_by, created_at, launch_requests(title, builder_id)').eq('user_id', me.id).order('created_at', { ascending: false }).limit(20);
     setInspect(((ia ?? []) as unknown as { request_id: string; asked_by: string; created_at: string; launch_requests: { title: string; builder_id: string } | null }[])
       .filter((x) => x.launch_requests).map((x) => ({ request_id: x.request_id, asked_by: x.asked_by, created_at: x.created_at, title: x.launch_requests!.title, builder_id: x.launch_requests!.builder_id })));
+    // Launches that put you in the credits (tester, crew, inspector), one row per game
+    const { data: cr } = await db.rpc('my_credits', { p_days: 14 });
+    const byGame = new Map<string, Credit>();
+    for (const r of ((cr as (Omit<Credit, 'roles'> & { role: string })[]) ?? [])) {
+      const c = byGame.get(r.published_id) ?? { published_id: r.published_id, title: r.title, builder_id: r.builder_id, created_at: r.created_at, roles: [] };
+      if (!c.roles.includes(r.role)) c.roles.push(r.role);
+      byGame.set(r.published_id, c);
+    }
+    setCredits([...byGame.values()]);
     const { data: cl } = await db.from('nest_cleared').select('kind, ref_id').eq('user_id', me.id).gte('cleared_at', new Date(Date.now() - 30 * 864e5).toISOString());
     setCleared(new Set(((cl as { kind: string; ref_id: string }[]) ?? []).map((c) => `${c.kind}:${c.ref_id}`)));
     type Row = { build_id: string; role: string; builds: (Voyage & { status: string }) | null };
@@ -249,8 +260,10 @@ export default function CrowsNest({ close }: { close: () => void }) {
   }
   const vNudges = nudges.filter((n) => !isOut('nudge', n.id)), vFlags = flags.filter((f) => !isOut('flag', f.id)), vSugs = sugs.filter((x) => !isOut('idea', x.id));
   const vPubs = pubs.filter((p) => !isOut('launch', p.id)).slice(0, 6);
+  const vCredits = credits.filter((c) => !isOut('credit', c.published_id));
+  const ROLE: Record<string, string> = { tester: 'tester', crew: 'crew', inspector: 'inspector' };
   const mineSorted = [...mine].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
-  const waiting = vSugs.length + mine.length + vFlags.length + vNudges.length + inspect.length;
+  const waiting = vSugs.length + mine.length + vFlags.length + vNudges.length + inspect.length + vCredits.length;
   const decline = async (rid: string) => { if (!me) return; setInspect((l) => l.filter((x) => x.request_id !== rid)); await sb().from('signoff_asks').delete().eq('request_id', rid).eq('user_id', me.id); };
   const clearAll = () => clear([...vNudges.map((n) => ['nudge', n.id] as [Kind, string]), ...vFlags.map((f) => ['flag', f.id] as [Kind, string]), ...vSugs.map((x) => ['idea', x.id] as [Kind, string])], `Cleared ${vNudges.length + vFlags.length + vSugs.length} items`);
   /** A row on the lookout with a clear (or check-off) button beside it. */
@@ -307,6 +320,13 @@ export default function CrowsNest({ close }: { close: () => void }) {
               <h3 className="nest-h">Waiting for you {waiting > 0 && <span className="pill">{waiting}</span>}
                 {vNudges.length + vFlags.length + vSugs.length > 1 && <button className="btn sm ghost nest-clear-all" onClick={clearAll}>Clear all <kbd>A</kbd></button>}</h3>
               {waiting === 0 && <p className="note nest-clear">⚓ All clear. Nothing needs you right now.</p>}
+              {vCredits.length > 0 && <h4 className="nest-sub">🎬 You’re in the credits</h4>}
+              {vCredits.map((c) => item(`credit-${c.published_id}`,
+                <button className="nest-row credit" onClick={() => go(`/a/${c.published_id}#credits`)}>
+                  <Avatar p={people(c.builder_id)} size={22} />
+                  <span className="nest-main"><b>{c.title}</b><span className="lbl">{people(c.builder_id).name.split(' ')[0]} launched it {ago(c.created_at)}, with you as {c.roles.map((r) => ROLE[r] ?? r).join(' and ')}</span></span>
+                  <span className="lbl">See credits →</span>
+                </button>, () => clear([['credit', c.published_id]], `Cleared “${c.title}”`), 'Seen it: clear'))}
               {inspect.length > 0 && <h4 className="nest-sub">Asked to inspect</h4>}
               {inspect.map((x) => item(x.request_id,
                 <button className="nest-row inspect" onClick={() => go(`/launch/${x.request_id}`)}>

@@ -169,6 +169,12 @@ if (typeof window !== 'undefined') {
 }
 
 export const sound = {
+  /** Someone you follow launched: the ship's bell rung in pairs, ding-ding, ding-ding. */
+  shipsBell() {
+    const a = ready();
+    if (!a) return;
+    [0, 0.28, 0.9, 1.18].forEach((t) => bell(a, 932, t, 0.1, 1.9));
+  },
   /** One key press: a soft knock of rope on wood, never quite the same twice. */
   key() {
     const a = ready();
