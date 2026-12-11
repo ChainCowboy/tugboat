@@ -846,6 +846,19 @@ final class Helper: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_ note: Notification) {
+    // Only one tug at a time: two copies would both read the window and send everything twice.
+    // (After an update the old copy is already quitting; give it a moment before deciding.)
+    let me = ProcessInfo.processInfo.processIdentifier
+    let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+      .filter { $0.processIdentifier != me && !$0.isTerminated }
+    if !others.isEmpty {
+      Thread.sleep(forTimeInterval: 2)
+      if others.contains(where: { !$0.isTerminated }) {
+        Log.note("another Tugboat Helper is already running; this copy quits")
+        NSApp.terminate(nil)
+        return
+      }
+    }
     status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     trusted = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
     sender.cfg = loadConfig()
