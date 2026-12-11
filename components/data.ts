@@ -99,6 +99,7 @@ function openHub(id: string): Hub {
       .on('broadcast', { event: 'sending' }, ({ payload }) => {
         const p = payload as { text: string; held: boolean; seq?: number };
         if (!fresh('sending', p)) return;
+        if (!p.text && !p.held) { set({ sending: null }); return; } // the helper took it back: not a send after all
         if (p.text) sentText = squash(p.text);
         set({ sending: { text: p.text, held: p.held, at: Date.now() }, draft: null });
       })

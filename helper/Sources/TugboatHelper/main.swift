@@ -175,6 +175,19 @@ func axRole(_ el: AXUIElement) -> String { axString(el, kAXRoleAttribute as Stri
 /// Lowercase, no whitespace: for "does the conversation contain this prompt" checks.
 func squash(_ s: String) -> String { String(s.lowercased().filter { !$0.isWhitespace }) }
 
+/// A prompt as it looks once Claude shows it: Markdown marks and list numbers/bullets gone, squashed.
+/// ("beautiful:\n1. Yes" shows as "beautiful:" then a list item "Yes", its "1." drawn by the page, not text.)
+let LINE_MARK = try! NSRegularExpression(pattern: "(?m)^\\s*(?:\\d+[.)]|[-*+•>]|#{1,6})\\s+")
+func plainSquash(_ s: String) -> String {
+  let r = NSRange(s.startIndex..., in: s)
+  let noMarks = LINE_MARK.stringByReplacingMatches(in: s, range: r, withTemplate: "")
+  return squash(noMarks).filter { !"*_`~".contains($0) }
+}
+/// The start of a prompt, for finding it in the conversation.
+func promptMarker(_ s: String) -> String { String(plainSquash(s).prefix(30)) }
+/// A run of text that is only a list number or bullet (some pages expose these as text).
+let MARK_ONLY = try! NSRegularExpression(pattern: "^\\s*(\\d+[.)]|[-*+•◦▪])\\s*$")
+
 // MARK: - Diagnostic log (~/.tugboat/helper.log): what happened, never what was said
 
 enum Log {
@@ -395,13 +408,14 @@ func readTailPieces(_ web: AXUIElement, marker: String, budget: Int = 25000) -> 
       if let v = axString(el, kAXValueAttribute as String), !v.isEmpty {
         let style = (ctx.code == nil && ctx.heading == nil) ? axStyle(el, v.utf16.count) : ""
         out.append(piece(v, el, ctx, style: style))
-        joined = squash(v) + joined
+        let sv = matches(MARK_ONLY, v) ? "" : plainSquash(v)
+        joined = sv + joined
         if joined.count > 4000 { joined = String(joined.prefix(4000)) }
         // Your message starts with the prompt. (Anywhere else, say Claude quoting your words back in its
         // answer, isn't your message: matching there would read the turns after it as the answer.)
-        var own = squash(v)
+        var own = sv
         if own.hasPrefix("yousaid:") { own.removeFirst(8) }
-        if joined.hasPrefix(marker) || own.hasPrefix(marker) { found = true; return true }
+        if !sv.isEmpty, joined.hasPrefix(marker) || own.hasPrefix(marker) { found = true; return true }
       }
       return false
     }
@@ -632,10 +646,10 @@ let YOU_SAID = try! NSRegularExpression(pattern: "^you said\\s*:", options: [.ca
 let ARTIFACT_LINK = try! NSRegularExpression(pattern: "^https://(claude\\.ai/(public/)?artifacts?/|claude\\.site/)", options: [.caseInsensitive])
 
 func extractReply(_ pieces: [Piece], prompt: String) -> (text: String, model: String?, activity: String?, busy: Bool, artifacts: [(title: String, url: String)]) {
-  let p = squash(prompt)
+  let p = plainSquash(prompt)
   var i = 0
   // Skip the prompt itself (it may span several paragraphs).
-  while i < pieces.count, p.contains(squash(pieces[i].text)) || squash(pieces[i].text).contains(String(p.prefix(40))) { i += 1 }
+  while i < pieces.count, p.contains(plainSquash(pieces[i].text)) || matches(MARK_ONLY, pieces[i].text) || plainSquash(pieces[i].text).contains(String(p.prefix(40))) { i += 1 }
   // Windows that label each turn ("Claude responded: …") mark exactly where the answer starts:
   // jump there, past any of your message the matching above didn't catch.
   if i < pieces.count, let k = pieces[i...].firstIndex(where: {
@@ -944,6 +958,12 @@ final class Helper: NSObject, NSApplicationDelegate {
   }
 
   func observeDraft(_ draft: String, now: Date) {
+    // The box emptied for a moment (a pasted picture, say) and your text came back: that wasn't a send.
+    if let p = pendingPrompt, !draft.isEmpty, lastDraft.isEmpty, squash(draft).hasPrefix(String(squash(p.text).prefix(20))) {
+      Log.note("message box refilled with the same text: not a send after all")
+      pendingPrompt = nil
+      sender.post(["event": "sending", "text": ""], lane: "sending")
+    }
     let delta = draft.count - lastDraft.count
     if delta > PASTE_JUMP { pasting = true }
     if delta > 0 && delta <= 4 {
@@ -1027,7 +1047,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     // prompt that already shows up in the conversation was sent for real: release it now instead of waiting.
     if pendingPrompt == nil, let q = queuedPrompts.first, now.timeIntervalSince(lastQueueCheck) >= 1.0 {
       lastQueueCheck = now
-      let marker = String(squash(q.text).prefix(30))
+      let marker = promptMarker(q.text)
       if !marker.isEmpty, readTail(t.web, marker: marker) != nil {
         queuedPrompts.removeFirst()
         replyBusy = false
@@ -1040,11 +1060,12 @@ final class Helper: NSObject, NSApplicationDelegate {
       if now.timeIntervalSince(p.at) > CONFIRM_WITHIN {
         Log.note("prompt never showed up in the conversation; not sent to Tugboat")
         pendingPrompt = nil
+        sender.post(["event": "sending", "text": ""], lane: "sending") // viewers drop the "Sending…" card
         return
       }
       guard now.timeIntervalSince(lastReplyRead) >= REPLY_READ_EVERY else { return }
       lastReplyRead = now
-      let marker = String(squash(p.text).prefix(30))
+      let marker = promptMarker(p.text)
       guard !marker.isEmpty, readTail(t.web, marker: marker) != nil else { return }
       if replyPrompt != nil { finishReply() }
       pendingPrompt = nil
@@ -1068,7 +1089,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     // 2. Follow Claude's reply as it's written.
     guard let prompt = replyPrompt, now.timeIntervalSince(lastReplyRead) >= REPLY_READ_EVERY else { return }
     lastReplyRead = now
-    let marker = String(squash(prompt).prefix(30))
+    let marker = promptMarker(prompt)
     guard let pieces = readTailPieces(t.web, marker: marker) else { return }
     let r = extractReply(pieces, prompt: prompt)
     replyBusy = r.busy
@@ -1305,7 +1326,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   @objc func copyReplyLayout() {
     guard let t = finder.current() else { alert("Click your Claude window first, then try again."); return }
     var said = lastPromptForLayout
-    var found = said.flatMap { readTailPieces(t.web, marker: String(squash($0).prefix(30))) }
+    var found = said.flatMap { readTailPieces(t.web, marker: promptMarker($0)) }
     if found == nil, let pieces = readTailPieces(t.web, marker: "yousaid:"), let label = pieces.first {
       // No remembered prompt (say, just after an update): your latest message's label marks the spot.
       said = label.text.replacingOccurrences(of: "^\\s*you said:\\s*", with: "", options: [.regularExpression, .caseInsensitive])
