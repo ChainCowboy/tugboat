@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import ShippedSea, { LaunchParade } from './ShippedSea';
+import { WhatsNewButton } from './WhatsNew';
 import { useLiveSessions, useSession, useTyping, type Session } from './data';
 import RichText, { Inline } from './RichText';
 import { sound } from './sound';
@@ -153,8 +154,7 @@ export default function Explore() {
       ArrowRight: () => go(idx + 1),
       ArrowLeft: () => go(idx - 1),
       Enter: () => list[idx] && router.push(href(list[idx])),
-      p: () => setSort('popular'),
-      r: () => setSort('recent'),
+      n: () => router.push('/new'),
     },
     [list, idx],
   );
@@ -180,6 +180,7 @@ export default function Explore() {
             {games && games.length > 0 && <Link className="btn play big" href={`/play/${games[0].kind}/${games[0].id}`}>▶ Play {games[0].playing_now ? 'with them' : 'now'}</Link>}
             {list.length > 0 && <button className="btn" onClick={() => router.push(href(list[idx]))}>Watch a build <kbd>Enter</kbd></button>}
             <Link className="btn" href="/build">Build a game <kbd>3</kbd></Link>
+            <WhatsNewButton />
           </div>
         </div>
         <HeroScene />

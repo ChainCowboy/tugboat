@@ -90,7 +90,7 @@ export function LaunchParade({ arts, who, title = 'Just launched' }: { arts: Sea
   const ship = a ? (a.game ? shipForPlayers(a.players ?? 0) : shipFor(a.lines ?? null)) : null;
   const w = ship ? Math.max(120, (WIDTH[ship.file] ?? 90) * 1.4) : 0;
   return (
-    <section className="band">
+    <section className="band" id="launches">
       <div className="band-row">
         <h2 className="band-h" data-flag="vessels">{title}</h2>
         <span className="lbl">{quiet

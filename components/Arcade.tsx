@@ -121,7 +121,7 @@ export default function Arcade({ games }: { games: ArcadeGame[] | null }) {
   const now = games.reduce((n, g) => n + g.playing_now, 0);
   const slide = (d: number) => row.current?.scrollBy({ left: d * (row.current.clientWidth - 120), behavior: 'smooth' });
   return (
-    <section className="band arcade" id="arcade">
+    <section className="band arcade" id="boardwalk">
       <div className="band-row">
         <h2 className="band-h" data-flag="vessels">The Boardwalk</h2>
         <span className="lbl">{now ? <><span className="live" /> {now} playing now · </> : null}{games.length} {games.length === 1 ? 'game' : 'games'} your crews made. Play one, then tell the captain what to fix.</span>

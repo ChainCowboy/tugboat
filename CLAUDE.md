@@ -1,0 +1,4 @@
+# Working on Tugboat
+
+## What's New
+Every push that users would notice gets an entry at the top of `lib/changelog.ts` (plain words, about what they can now do; never change an existing `id`). It shows on /new and lights up the What's new (N) button on the front page.

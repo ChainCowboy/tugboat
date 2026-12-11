@@ -110,7 +110,7 @@ function MusicSwitch({ userId, playing }: { userId: string; playing: string | nu
     const next = !on;
     setOn(next);
     const { error } = await sb().from('profiles').update({ share_music: next }).eq('id', userId);
-    if (error) { setOn(!next); return toast(/share_music/.test(error.message) ? 'Run the music migration in Supabase first' : `Couldn’t change it: ${error.message}`); }
+    if (error) { setOn(!next); return toast(/share_music/.test(error.message) ? 'Music needs a database update: run 20261210000000_music_flags_crew_requests.sql in the Supabase SQL editor' : `Couldn’t change it: ${error.message}`); }
     toast(next ? 'Music on: the crew hears what you play in Spotify' : 'Music off: your Spotify stays private');
   };
   return (

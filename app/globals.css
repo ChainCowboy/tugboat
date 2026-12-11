@@ -1931,3 +1931,30 @@ a.vb-row:hover { background: #fff; }
 @media (prefers-reduced-motion: reduce) { .parade-ship { bottom: 18%; } }
 .parade-spray { bottom: auto; top: 58%; right: 8%; }
 .parade-spray { display: none; }
+
+/* What's new: the ship's log */
+.whatsnew { position: relative; }
+.whatsnew.has { border-color: var(--sun); box-shadow: 0 0 0 3px rgba(246,201,69,.35); }
+.whatsnew-dot { width: 9px; height: 9px; border-radius: 50%; background: #e2553f; box-shadow: 0 0 0 0 rgba(226,85,63,.6); animation: wn-pulse 1.6s ease-out infinite; margin-right: 6px; }
+@keyframes wn-pulse { to { box-shadow: 0 0 0 9px rgba(226,85,63,0); } }
+.whatsnew-n { margin-left: 6px; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--sun); color: var(--ink-strong); font: 400 11px/18px var(--pixel); text-align: center; }
+.log { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
+.log-head h1 { font: 600 clamp(34px, 5vw, 52px)/1.05 var(--display); margin: 4px 0 10px; color: var(--ink-strong); }
+.log-head p { color: var(--mute); margin: 0 0 18px; }
+.log-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.log-tags button { border: 1px solid var(--line); background: var(--s1); border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+.log-tags button[aria-selected="true"] { background: var(--ink-strong); color: #fff; border-color: var(--ink-strong); }
+.log-days { list-style: none; margin: 34px 0 0; padding: 0 0 0 22px; border-left: 3px dotted #9cc0dc; }
+.log-day { margin-bottom: 34px; }
+.log-day > h2 { position: relative; font: 400 12px/1 var(--pixel); letter-spacing: .12em; text-transform: uppercase; color: var(--mute); margin: 0 0 14px; }
+.log-pin { position: absolute; left: -33px; top: -4px; width: 20px; height: 20px; border-radius: 50%; background: var(--s1); border: 3px solid #2f6fa3; }
+.log-day > ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.log-entry { position: relative; padding: 16px 18px; border-radius: 14px; background: var(--s1); border: 1px solid var(--line); box-shadow: var(--lift-1, 0 1px 2px rgba(0,0,0,.05)); }
+.log-entry.big { border-left: 5px solid var(--sun); }
+.log-entry.big h3 { font-size: 21px; }
+.log-entry.fresh { box-shadow: 0 0 0 2px rgba(246,201,69,.55), var(--lift-2); }
+.log-entry h3 { margin: 6px 0 4px; font-size: 17px; color: var(--ink-strong); }
+.log-entry p { margin: 0 0 8px; line-height: 1.5; color: var(--ink); }
+.log-tag { font-size: 12px; color: var(--mute); }
+.log-new { position: absolute; top: 14px; right: 14px; padding: 3px 7px; border-radius: 6px; background: #e2553f; color: #fff; font: 400 10px/1 var(--pixel); letter-spacing: .1em; }
+.log-bullets { margin: 0 0 10px; padding-left: 18px; color: var(--ink); line-height: 1.5; }
