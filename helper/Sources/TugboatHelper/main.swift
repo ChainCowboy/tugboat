@@ -24,7 +24,7 @@ let REPLY_DONE_AFTER: TimeInterval = 2.5  // reply unchanged this long (and Clau
 let REPLY_DONE_FAST: TimeInterval = 0.7   // ...or this long, once we've seen Claude's busy signs come and go
 let LANE_DEPTH = 3                        // live frames in flight at once per lane (viewers drop late ones by seq)
 let DRAFT_HEARTBEAT: TimeInterval = 1.5   // resend the current draft this often, so people who just arrived see it
-let CONFIRM_WITHIN: TimeInterval = 6.0    // a sent prompt must show up in the conversation within this
+let CONFIRM_WITHIN: TimeInterval = 45.0   // a sent prompt must show up in the conversation within this (long enough to switch away and back)
 let PASTE_JUMP = 8                        // more characters than this at once = pasted, not typed
 let CLAUDE_APP_IDS: Set<String> = ["com.anthropic.claudefordesktop"]
 let BROWSER_IDS: Set<String> = [
