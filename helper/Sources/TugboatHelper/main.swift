@@ -21,6 +21,7 @@ let SNAPSHOT_EVERY: TimeInterval = 0.1    // how often a typing snapshot is take
 let REPLY_READ_EVERY: TimeInterval = 0.3  // how often the conversation is read while Claude replies
 let REPLY_SEND_EVERY: TimeInterval = 0.2  // most often a partial reply is sent
 let REPLY_DONE_AFTER: TimeInterval = 2.5  // reply unchanged this long (and Claude not busy) = finished
+let REPLY_DONE_FAST: TimeInterval = 0.7   // ...or this long, once we've seen Claude's busy signs come and go
 let LANE_DEPTH = 3                        // live frames in flight at once per lane (viewers drop late ones by seq)
 let DRAFT_HEARTBEAT: TimeInterval = 1.5   // resend the current draft this often, so people who just arrived see it
 let CONFIRM_WITHIN: TimeInterval = 6.0    // a sent prompt must show up in the conversation within this
@@ -814,6 +815,7 @@ final class Helper: NSObject, NSApplicationDelegate {
   var replyQueue: [(at: Date, text: String)] = []
   var lastReplyRead = Date.distantPast
   var lastReplySent = Date.distantPast
+  var sawBusy = false
   var activityQueue: [(at: Date, text: String)] = []
   var lastActivity = ""
   var lastSentActivity = ""
@@ -1017,6 +1019,7 @@ final class Helper: NSObject, NSApplicationDelegate {
       replyText = ""
       replyFinalText = nil
       replyBusy = false
+      sawBusy = false
       replyModel = nil
       replyChangedAt = now
       replyStartedAt = now
@@ -1030,6 +1033,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     guard let pieces = readTailPieces(t.web, marker: marker) else { return }
     let r = extractReply(pieces, prompt: prompt)
     replyBusy = r.busy
+    if r.busy { sawBusy = true }
     if let m = r.model { replyModel = m }
     replyArtifacts = r.artifacts
     let act = r.activity ?? ""
@@ -1058,7 +1062,10 @@ final class Helper: NSObject, NSApplicationDelegate {
       }
     }
     let quietFor = now.timeIntervalSince(replyChangedAt)
-    let settled = !replyText.isEmpty && quietFor >= max(REPLY_DONE_AFTER, DELAY) && !replyBusy
+    // Finished: Claude's "working" signs (the stop button, the running timer) are gone and the text has held still
+    // for a moment. That's usually under a second after the last word; the longer wait only applies when the
+    // window gives no such signs.
+    let settled = !replyText.isEmpty && !replyBusy && quietFor >= max(sawBusy ? REPLY_DONE_FAST : REPLY_DONE_AFTER, DELAY)
     if settled || now.timeIntervalSince(replyStartedAt) > 1800 {
       if replyText != replyFinalText { sendFinal() }
       // Keep watching a while in case Claude carries on (tool runs in Claude Code sessions pause for minutes);
