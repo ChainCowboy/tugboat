@@ -338,8 +338,8 @@ export default function Build() {
         <section className="tug-intro">
           <div className="tug-intro-head">
             <span className="flourish">How the tug works</span>
-            <h2>Your tug connects your Claude to Tugboat</h2>
-            <p>{TUG_LINE} Flip the switch to see it.</p>
+            <h2>Your tug connects Claude to Tugboat</h2>
+            <p>Attached, your crew watches and helps. Docked, it’s just you and Claude. <b>Flip the switch ↓</b></p>
           </div>
           <TugDiagram />
           <TugChecklist keys={keys} liveId={liveId} liveBuild={liveBuild} onInstall={() => document.getElementById('connect')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />

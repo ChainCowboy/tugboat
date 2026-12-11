@@ -2179,3 +2179,29 @@ body:has(> .foot) > :nth-last-child(2 of :not(.foot, script, [hidden])) { margin
 .photo-faces button.on { border-color: #e2553f; }
 .photo-faces img { display: block; width: 100%; height: auto; image-rendering: pixelated; border-radius: 8px; }
 .tug-intro { gap: 22px; }
+
+/* Tug intro: a little snazz */
+.tug-intro { position: relative; overflow: hidden; isolation: isolate; border: 0; background: linear-gradient(180deg, #eaf4fb, #fff 70%); }
+.tug-intro::before { content: ''; position: absolute; inset: 0; z-index: -1; padding: 2px; border-radius: 22px; pointer-events: none;
+  background: conic-gradient(from var(--spin, 0deg), #2f6fa3, #f6c945, #e2553f, #2f6fa3); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: tug-spin 6s linear infinite; }
+@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes tug-spin { to { --spin: 360deg; } }
+.tug-intro::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 26px; z-index: -1; background: url(/art/waves.svg) 0 0 / 120px auto repeat-x; image-rendering: pixelated; opacity: .35; animation: sea-drift 10s linear infinite; }
+.tug-intro-head h2 { background: linear-gradient(90deg, var(--ink-strong), #2f6fa3 60%, var(--ink-strong)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.tug-intro-head p b { color: #e2553f; }
+.tugd-tug { font-size: 38px; }
+.tugd-sparks { position: absolute; left: 50%; top: 44px; width: 0; height: 0; pointer-events: none; }
+.tugd-sparks i { position: absolute; width: 6px; height: 6px; background: #f6c945; box-shadow: 0 0 6px #f6c945; transform: rotate(var(--a)) translateX(0); animation: tugd-spark .7s ease-out forwards; }
+.tugd-sparks i:nth-child(even) { background: #fff; box-shadow: 0 0 6px #fff; }
+@keyframes tugd-spark { to { transform: rotate(var(--a)) translateX(46px); opacity: 0; } }
+.tugd-wake { position: absolute; left: calc(50% - 50px); top: 62px; width: 34px; height: 4px; border-radius: 2px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.95) 0 5px, transparent 5px 9px); animation: parade-churn .4s linear infinite; filter: drop-shadow(0 0 1px #9cc0dc); }
+.tugd-switch { transition: transform .15s, box-shadow .15s; }
+.tugd-switch:hover { transform: translateY(-2px); box-shadow: 0 5px 0 rgba(16,40,61,.12); }
+.tugd-switch:not(.on) { animation: tugd-nudge 2.4s ease-in-out infinite; }
+@keyframes tugd-nudge { 0%, 70%, 100% { transform: none; } 80% { transform: translateY(-3px); } 90% { transform: translateY(0); } }
+.tugd.on .tugd-air.lit { animation: tugd-air 1.2s ease-in-out infinite; }
+@keyframes tugd-air { 50% { box-shadow: 0 0 22px rgba(226,85,63,.95); } }
+@media (prefers-reduced-motion: reduce) { .tug-intro::before, .tug-intro::after, .tugd-switch, .tugd-air.lit, .tugd-sparks i, .tugd-wake { animation: none !important; } }
+.tug-intro-head p { max-width: none; } .tug-intro .tugd { margin-top: 4px; }

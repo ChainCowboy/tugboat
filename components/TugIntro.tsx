@@ -12,7 +12,7 @@ import { sb, configured } from '@/lib/supabase';
 import { sound } from './sound';
 import { useMe, useStopStreaming, useUI } from './ui';
 
-export const TUG_LINE = 'Attaching your tug connects your Claude to Tugboat, so your crew can watch and help. Detach it, and it’s just you and Claude again.';
+export const TUG_LINE = 'Attached, your crew watches and helps. Docked, it’s just you and Claude.';
 
 const SAMPLE = ['make me a pirate pong game for 2 players', 'make the paddles faster and add a cannonball powerup', 'add a high score board'];
 
@@ -34,7 +34,8 @@ export function TugDiagram({ compact = false }: { compact?: boolean }) {
     t = setTimeout(step, 500);
     return () => clearTimeout(t);
   }, [cycle]);
-  const flip = () => { const v = !on; onRef.current = v; setOn(v); setFeed([]); if (v) sound.send(); };
+  const [pop, setPop] = useState(0);
+  const flip = () => { const v = !on; onRef.current = v; setOn(v); setFeed([]); if (v) { sound.send(); setPop((n) => n + 1); } };
   return (
     <div className={`tugd ${on ? 'on' : ''} ${compact ? 'compact' : ''}`}>
       <div className="tugd-pane tugd-claude">
@@ -48,19 +49,21 @@ export function TugDiagram({ compact = false }: { compact?: boolean }) {
           <path className="tugd-rope" d={on ? 'M0 30 L200 30' : 'M0 30 Q100 58 200 30'} />
         </svg>
         <span className="tugd-tug">⛴️</span>
+        {on && <span key={pop} className="tugd-sparks" aria-hidden>{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ ['--a' as string]: `${i * 45}deg` }} />)}</span>}
+        {on && <span className="tugd-wake" aria-hidden />}
         <span className={`tugd-air ${on ? 'lit' : ''}`}>ON AIR</span>
       </div>
       <div className="tugd-pane tugd-harbor">
-        <span className="tugd-cap">The harbor · your crew watches</span>
+        <span className="tugd-cap">Your crew</span>
         <div className="tugd-feed">
-          {!on && <span className="tugd-quiet">Docked. Nobody sees anything.</span>}
-          {on && feed.length === 0 && <span className="tugd-quiet">Live. Waiting for your next prompt…</span>}
+          {!on && <span className="tugd-quiet">Docked. Nobody sees a thing.</span>}
+          {on && feed.length === 0 && <span className="tugd-quiet">Live. Waiting for a prompt…</span>}
           {on && feed.map((f, i) => <span key={`${i}${f}`} className="tugd-item">⚓ {f}</span>)}
         </div>
       </div>
       <button className={`tugd-switch ${on ? 'on' : ''}`} onClick={flip} aria-pressed={on}>
         <span className="tugd-knob" />
-        <span>{on ? 'Attached: your Claude is live' : 'Docked: flip to attach your tug'}</span>
+        <span>{on ? 'Attached · you’re live' : 'Docked · flip to attach'}</span>
       </button>
     </div>
   );
@@ -105,16 +108,16 @@ export function TugChecklist({ keys, liveId, liveBuild, onInstall }: { keys: Key
     return (
       <section className="tugc party">
         <span className="tugc-burst" aria-hidden>🎉</span>
-        <div><b>You’re live!</b><span className="lbl">Your first prompt just sailed into the harbor. Your crew can watch, play what you build, and send you ideas.</span></div>
+        <div><b>You’re live!</b><span className="lbl">Your crew can watch, play and pitch in.</span></div>
         {liveBuild ? <Link className="btn pri" href={`/v/${liveBuild}`} onClick={() => window.dispatchEvent(new Event('tugboat-tug-graduated'))}>Go to your Voyage →</Link>
           : <button className="btn" onClick={() => { setParty(false); window.dispatchEvent(new Event('tugboat-tug-graduated')); }}>Nice</button>}
       </section>
     );
   }
   const steps = [
-    { done: installed, title: 'Install the tug', body: 'A tiny Mac app that lives in your menu bar. It only reads the Claude window, and only while attached.', act: <button className="btn sm pri" onClick={onInstall}>Get the tug ↓</button> },
-    { done: attached, title: 'Attach it', body: <>Click the ⛴️ in your menu bar and choose Attach, press <kbd>⌃⌥L</kbd>, or use “Attach your tug” below.</>, act: null },
-    { done: prompted, title: 'Ask Claude anything', body: 'Type in Claude like you always do. The moment your prompt lands in the harbor, this ticks.', act: null },
+    { done: installed, title: 'Install the tug', body: 'A tiny menu-bar app. It only reads Claude, only while attached.', act: <button className="btn sm pri" onClick={onInstall}>Get the tug ↓</button> },
+    { done: attached, title: 'Attach it', body: <>Menu bar ⛴️ → Attach, or press <kbd>⌃⌥L</kbd>.</>, act: null },
+    { done: prompted, title: 'Ask Claude anything', body: 'Ticks the moment it lands here.', act: null },
   ];
   const at = steps.findIndex((s) => !s.done);
   return (
@@ -126,7 +129,7 @@ export function TugChecklist({ keys, liveId, liveBuild, onInstall }: { keys: Key
             <span className="tugc-tick" aria-hidden>{s.done ? '✓' : i + 1}</span>
             <span className="tugc-main"><b>{s.title}</b><span className="lbl">{s.body}</span></span>
             {!s.done && i === at && s.act}
-            {!s.done && i === at && i > 0 && <span className="tugc-wait">watching for it…</span>}
+            {!s.done && i === at && i > 0 && <span className="tugc-wait">watching…</span>}
           </li>
         ))}
       </ol>
