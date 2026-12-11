@@ -112,6 +112,8 @@ function openHub(id: string): Hub {
       .on('broadcast', { event: 'reply' }, ({ payload }) => {
         const r = payload as { text: string; done: boolean; model: string | null; n: number; seq?: number };
         if (!fresh('reply', r)) return;
+        // a straggler from an earlier prompt's answer never paints over the current one
+        if (hub.state.landed && typeof r.n === 'number' && r.n < hub.state.landed.n) return;
         set({ reply: { text: r.text, done: r.done, model: r.model, n: r.n, at: Date.now() }, ...(r.done ? { activity: '' } : {}) });
       })
       .subscribe((status) => {

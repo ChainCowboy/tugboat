@@ -35,6 +35,8 @@ export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt, onPlayArt, w
 }) {
   const [open, setOpen] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
+  // Arrived while you were watching (not loaded with the page): it gets its entrance.
+  const [fresh] = useState(() => Date.now() - new Date(p.created_at).getTime() < 20_000);
   const live = useLive(watch ? p.session_id : null);
   useTick(watch && p.status === 'working' ? 1000 : 0);
   // The broadcast copy of the answer is the freshest; the database copy catches up behind it.
@@ -55,7 +57,7 @@ export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt, onPlayArt, w
     wasDone.current = done;
   }, [done]);
   return (
-    <div className={`entry ${tone !== undefined ? `tone t${tone % 4}` : ''} ${flag ? 'flagged' : ''} ph-${phase} ${justDone ? 'just-done' : ''}`} data-prompt={p.id}>
+    <div className={`entry ${tone !== undefined ? `tone t${tone % 4}` : ''} ${flag ? 'flagged' : ''} ph-${phase} ${justDone ? 'just-done' : ''} ${fresh ? 'fresh' : ''}`} data-prompt={p.id}>
       {flag && (
         <div className="flagnote">⚑ Look here{flag.note ? `: ${flag.note}` : ''} <span className="lbl">· {flag.by}</span>
           {flag.quote && <blockquote className="flagquote">“{flag.quote}”</blockquote>}
@@ -66,7 +68,7 @@ export function Entry({ p, by, tone, flag, onFlag, arts, onOpenArt, onPlayArt, w
         <span className="p-n">#{pad2(p.n)}</span>
         {p.held ? <span className="mute">Private prompt (held by the privacy filter)</span> : <Inline text={p.text} />}
       </div>
-      {credit && <div className={`p-credit ${credit.playtest ? 'pt' : ''}`}>{credit.playtest ? `🧪 Thanks to ${credit.name}’s sea trial` : `💡 ${credit.name}’s suggestion`}</div>}
+      {credit && <div className={`p-credit ${credit.playtest ? 'pt' : ''}`}><span aria-hidden>{credit.playtest ? '🧪' : '💡'}</span> <span className="pc-t">{credit.playtest ? `Thanks to ${credit.name}’s sea trial` : `${credit.name}’s suggestion`}</span></div>}
       <div className={`r ${response ? '' : 'r-wait'}`}>
         <div className="r-who">
           <span className={`r-mark ${!done ? 'chug' : ''}`} aria-hidden="true">{!done && <i />}</span>

@@ -39,7 +39,7 @@ export function ArtButton({ a, onOpen, onPlay }: { a: Artifact; onOpen: (a: Arti
       <Ship a={a} size={120} />
       <span className="artbtn-txt">
         <span className="artbtn-kind">{a.link ? 'Claude artifact' : a.language && a.language !== 'plaintext' ? a.language : 'file'}{n ? ` · ${n.toLocaleString()} lines` : ''}</span>
-        <span className="artbtn-name">{artName(a)}</span>
+        <span className="artbtn-name">{artName(a)}{!a.link && a.edits > 1 && /\.html?$/i.test(a.path) && <span className="artbtn-ver">v{a.edits}</span>}</span>
         <span className="artbtn-go">{a.edits > 1 ? `Updated ${a.edits} times · ` : ''}Open in Artifacts →</span>
       </span>
     </button>

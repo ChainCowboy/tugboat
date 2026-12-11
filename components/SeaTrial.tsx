@@ -432,6 +432,27 @@ export function SeaTrialsLive({ sessionIds, files, onPlay }: { sessionIds: strin
   useTick(15000);
   const people = usePeople(rows.map((r) => r.user_id));
   const key = sessionIds.join(',');
+  // High scores: the best seen per game; beating it while the crew is watching sets off a celebration.
+  const bests = useRef<Map<string, { score: number; lower: boolean }> | null>(null);
+  const [cheer, setCheer] = useState<{ who: string; game: string; score: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!rows.length) return;
+    const first = bests.current === null;
+    const m = bests.current ?? new Map<string, { score: number; lower: boolean }>();
+    for (const r of [...rows].reverse()) {
+      if (r.score == null || !r.artifact_id) continue;
+      const b = m.get(r.artifact_id);
+      const better = !b || (r.lower_is_better ? r.score < b.score : r.score > b.score);
+      if (!better) continue;
+      m.set(r.artifact_id, { score: r.score, lower: r.lower_is_better });
+      if (!first && b) { // a record broken, not just a first score
+        setCheer({ who: r.user_id, game: files.find((f) => f.id === r.artifact_id)?.path.split('/').pop() ?? 'a game', score: fmt(r.score, r.lower_is_better), at: Date.now() });
+        sound.cheer('bell');
+      }
+    }
+    bests.current = m;
+  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!cheer) return; const t = setTimeout(() => setCheer(null), 7000); return () => clearTimeout(t); }, [cheer]);
   useEffect(() => {
     if (!sessionIds.length) return;
     const since = new Date(Date.now() - 6 * 3600_000).toISOString();
@@ -448,11 +469,19 @@ export function SeaTrialsLive({ sessionIds, files, onPlay }: { sessionIds: strin
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!rows.length) return null;
   const name = (id: string | null) => files.find((f) => f.id === id)?.path.split('/').pop() ?? 'a game';
+  const banner = cheer && (
+    <div className="st-cheer" key={cheer.at} role="status">
+      {['#e0533f', '#f6c945', '#24744a', '#1b679a', '#a83a52', '#f6c945', '#9ad67f'].map((c, i) => <i key={i} style={{ left: `${8 + i * 13}%`, background: c, animationDelay: `${i * 0.08}s` }} />)}
+      <span style={{ fontSize: 22 }}>🏆</span>
+      <span><b>New high score</b><br />{people(cheer.who).name.split(' ')[0]} hit {cheer.score} on <span className="mono">{cheer.game}</span></span>
+    </div>
+  );
   // one card per player and game: their newest run
   const seen = new Set<string>();
   const cards = rows.filter((r) => { const k = `${r.user_id}:${r.artifact_id}`; if (seen.has(k)) return false; seen.add(k); return true; });
   return (
     <div className="st-live" aria-label="Sea trials">
+      {banner}
       <span className="lbl">Sea trials</span>
       {cards.slice(0, 6).map((r) => {
         const p = people(r.user_id);
