@@ -1482,37 +1482,48 @@ a.vb-row:hover { background: #fff; }
 .bcard-wrap:hover .bcard-del, .bcard-del:focus-visible { opacity: 1; }
 @media (hover: none) { .bcard-del { opacity: 1; } }
 
-/* ---------------------------------------------------------------------------
-   The Arcade: cozy harbor, arcade energy. Cabinets are deep-sea panels with brass trim and pixel marquees.
-   --------------------------------------------------------------------------- */
-.btn.big { font-size: 17px; padding: 12px 22px; border-radius: 14px; }
-.btn.play.big { box-shadow: 0 0 0 0 rgba(36,116,74,.5); animation: playglow 2.4s ease-in-out infinite; }
-@keyframes playglow { 50% { box-shadow: 0 0 0 8px rgba(36,116,74,0); } }
-.arcade-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.cabinets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
-.cabinet {
-  position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px 14px 12px; border-radius: 16px; text-decoration: none;
-  background: radial-gradient(120% 80% at 50% 0%, #1d4a6e 0%, var(--deep) 70%); color: #e8f3f9;
-  border: 2px solid var(--brass); box-shadow: inset 0 0 0 2px rgba(0,0,0,.35), var(--lift-2); transition: transform .15s ease, box-shadow .15s ease;
-  overflow: hidden;
-}
-.cabinet::after { /* scanlines, faint */ content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
-.cabinet:hover, .cabinet:focus-visible { transform: translateY(-3px) rotate(-.4deg); box-shadow: inset 0 0 0 2px rgba(0,0,0,.35), 0 0 0 3px var(--sun), var(--lift-2); }
-.cabinet.hot { border-color: var(--kelp-light); animation: cabhot 1.8s ease-in-out infinite; }
-@keyframes cabhot { 50% { box-shadow: inset 0 0 0 2px rgba(0,0,0,.35), 0 0 22px 2px rgba(154,214,127,.55); } }
+/* badges on a launched game's panel */
 .cab-marquee { display: flex; gap: 6px; flex-wrap: wrap; }
 .cab-badge { font: 400 9px/1 var(--pixel); letter-spacing: .04em; text-transform: uppercase; padding: 4px 6px 3px; border-radius: 4px; background: rgba(246,201,69,.16); color: var(--sun); }
 .cab-badge.mp { background: rgba(154,214,127,.18); color: var(--kelp-light); }
-.cab-title { font: 600 21px/1.15 var(--display); font-variation-settings: 'SOFT' 100; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
-.cab-by { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #b9d3e3; }
-.cab-screen { margin-top: 4px; padding: 8px 10px; border-radius: 8px; background: #071827; border: 1px solid #23506f; min-height: 20px; }
-.cab-hi { font: 400 12px/1 var(--pixel); color: var(--sun); letter-spacing: .03em; }
-.cab-hi.dim { color: #6f93ad; }
-.cab-live { display: inline-flex; align-items: center; gap: 7px; font: 400 12px/1 var(--pixel); color: var(--kelp-light); }
-.cab-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--kelp-light); animation: cab-blink 1s steps(2) infinite; }
+.btn.big { font-size: 17px; padding: 12px 22px; border-radius: 14px; }
+.btn.play.big { box-shadow: 0 0 0 0 rgba(36,116,74,.5); animation: playglow 2.4s ease-in-out infinite; }
+@keyframes playglow { 50% { box-shadow: 0 0 0 8px rgba(36,116,74,0); } }
 @keyframes cab-blink { 50% { opacity: .2; } }
-.cab-play { align-self: flex-end; font: 400 12px/1 var(--pixel); color: var(--sun); letter-spacing: .06em; animation: cab-blink 1.4s steps(2) infinite; }
-.cabinet:hover .cab-play { animation: none; color: #fff; }
+
+/* ---------------------------------------------------------------------------
+   The boardwalk arcade: a pier under the Just Shipped sea, a striped booth per game, each running in miniature.
+   --------------------------------------------------------------------------- */
+.pier { position: relative; padding: 26px 18px 30px; border-radius: 14px;
+  background:
+    repeating-linear-gradient(90deg, rgba(0,0,0,.07) 0 2px, transparent 2px 46px),
+    linear-gradient(#c9935a, #b47e48);
+  box-shadow: inset 0 3px 0 #dcaa72, inset 0 -6px 0 #8d5d2f, var(--lift-1); }
+.pier-posts { position: absolute; left: 24px; right: 24px; bottom: -14px; height: 14px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, #7a4f27 0 14px, transparent 14px 120px); border-radius: 0 0 4px 4px; }
+.booths { display: flex; gap: 16px; overflow-x: auto; padding: 4px 2px 8px; scroll-snap-type: x proximity; }
+.booth { --awn: var(--buoy); position: relative; flex: 0 0 224px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 8px; padding: 30px 12px 12px;
+  background: #fffaf0; border-radius: 10px 10px 12px 12px; box-shadow: 0 4px 0 #8d5d2f, var(--lift-1); }
+.booth-awning { position: absolute; left: -6px; right: -6px; top: -14px; height: 34px; border-radius: 8px 8px 0 0;
+  background: repeating-linear-gradient(90deg, var(--awn) 0 22px, #fff 22px 44px);
+  -webkit-mask: radial-gradient(11px at 11px 100%, transparent 98%, #000) 0 0 / 22px 100%; mask: radial-gradient(11px at 11px 100%, transparent 98%, #000) 0 0 / 22px 100%;
+  filter: drop-shadow(0 2px 0 rgba(0,0,0,.15)); }
+.booth-sign { align-self: center; margin-top: -4px; max-width: 100%; padding: 4px 12px; border-radius: 6px; background: var(--deep); color: var(--sun);
+  font: 400 11px/1.2 var(--pixel); letter-spacing: .05em; text-transform: uppercase; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  box-shadow: 0 2px 0 #071827; }
+.booth-screen { position: relative; width: 200px; height: 125px; border-radius: 8px; overflow: hidden; background: #0b2236; border: 3px solid #2b3d4f; box-shadow: inset 0 0 0 2px #071827; }
+.booth-screen iframe { position: absolute; left: 0; top: 0; width: 480px; height: 300px; border: 0; transform: scale(.4041); transform-origin: 0 0; pointer-events: none; background: #0b2236; }
+.booth-idle { position: absolute; inset: 0; display: grid; place-items: center; font: 600 48px/1 var(--display); color: rgba(246,201,69,.35); }
+.booth-glass { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(160deg, rgba(255,255,255,.14), transparent 40%), repeating-linear-gradient(0deg, rgba(255,255,255,.04) 0 1px, transparent 1px 3px); }
+.booth-chalk { padding: 6px 8px; border-radius: 6px; background: #2f3b36; color: #f3f1e8; font: 400 10px/1.3 var(--pixel); letter-spacing: .04em; text-align: center; border: 2px solid #8d5d2f; }
+.booth-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--kelp-light); animation: cab-blink 1s steps(2) infinite; }
+.booth-by { display: block; font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.booth-by .av, .booth-by img { vertical-align: -4px; margin-right: 4px; }
+.booth-ticket { margin-top: auto; align-self: stretch; text-align: center; text-decoration: none; padding: 8px 10px; border-radius: 6px; background: var(--sun); color: var(--ink-strong);
+  font: 400 13px/1 var(--pixel); letter-spacing: .08em; border: 2px dashed #8a5b06; transition: transform .12s ease; }
+.booth-ticket:hover, .booth-ticket:focus-visible { transform: rotate(-2deg) scale(1.04); }
+.booth.busy .booth-screen { border-color: var(--kelp); box-shadow: inset 0 0 0 2px #071827, 0 0 14px rgba(154,214,127,.7); }
+@media (prefers-reduced-motion: reduce) { .booth-dot, .btn.play.big { animation: none; } }
 
 /* starter games */
 .recipe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
@@ -1535,7 +1546,6 @@ a.vb-row:hover { background: #fff; }
 .gh-invite { color: #cfeaf8; }
 .gh-board { padding: 14px; border-radius: 16px; background: var(--bg); border: 1px solid var(--line); }
 @media (max-width: 760px) { .game-hero { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .cabinet, .cabinet.hot, .cab-play, .cab-live i, .btn.play.big { animation: none; } }
 
 /* ---------------------------------------------------------------------------
    The fun feed. Every kind of text has its own look; the big moments move.

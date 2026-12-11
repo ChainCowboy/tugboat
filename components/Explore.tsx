@@ -180,7 +180,6 @@ export default function Explore() {
         </div>
         <HeroScene />
       </section>
-      <Arcade games={games} />
       <section className="carousel" aria-label="Who’s on deck">
         {!live ? <div className="empty"><p>Tuning in…</p></div> : list.length === 0 ? (
           <div className="empty harbor" style={{ minHeight: 360 }}>
@@ -204,6 +203,7 @@ export default function Explore() {
       </section>
 
       {arts && <ShippedSea arts={arts} who={people} />}
+      <Arcade games={games} />
 
       {games && games.length < 6 && <StarterGames title="Build your first game" />}
 

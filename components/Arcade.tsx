@@ -1,7 +1,13 @@
 'use client';
+/**
+ * The boardwalk arcade: a wooden pier under the Just Shipped sea, with a booth for every game your crews made.
+ * Each booth runs its game in miniature (attract mode: no sound, no input) once it scrolls into view, and stops
+ * when it scrolls away. The chalkboard has the score to beat; the ticket takes you to play.
+ */
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sb, configured } from '@/lib/supabase';
+import { withSdk } from './SeaTrial';
 import { Avatar, ago, usePeople, useTick } from './ui';
 
 export type ArcadeGame = {
@@ -9,8 +15,10 @@ export type ArcadeGame = {
   edits: number; runs: number; players: number; playing_now: number; best: number | null; best_user: string | null; lower_is_better: boolean; multiplayer: boolean;
 };
 
-const fmt = (n: number | null, lower: boolean) => (n == null ? null : lower ? `${Math.round(n * 10) / 10}s` : Math.round(Number(n)).toLocaleString());
+const fmt = (n: number | null, lower: boolean) => (n == null ? null : lower ? `${Math.round(Number(n) * 10) / 10}s` : Math.round(Number(n)).toLocaleString());
 const nice = (t: string) => t.replace(/\.html?$/i, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const AWNINGS = ['#e0533f', '#1b679a', '#24744a', '#c8921f', '#a83a52', '#6b4fbb'];
+const awning = (id: string) => AWNINGS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 5) % AWNINGS.length];
 
 export function useArcade(limit = 24) {
   const [games, setGames] = useState<ArcadeGame[] | null>(null);
@@ -20,50 +28,79 @@ export function useArcade(limit = 24) {
     if (!configured) return;
     sb().rpc('arcade_games', { p_limit: limit }).then(({ data, error }) => setGames(error ? [] : ((data as ArcadeGame[]) ?? [])));
   }, [limit, tick]);
-  // fresh "playing now" every 20 seconds while the page is open
   useEffect(() => { const t = setInterval(() => document.visibilityState === 'visible' && setTick((n) => n + 1), 20000); return () => clearInterval(t); }, []);
   return games;
 }
 
-/** A cabinet in the Arcade: the game, who made it, who's on it now, the score to beat. */
-export function Cabinet({ g, who }: { g: ArcadeGame; who: ReturnType<typeof usePeople> }) {
-  const maker = who(g.builder_id);
-  const champ = g.best_user ? who(g.best_user) : null;
-  const best = fmt(g.best, g.lower_is_better);
+/** The game running small, as a preview: loads when the booth is on screen, stops when it isn't. */
+function MiniScreen({ g }: { g: ArcadeGame }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false);
+  const [html, setHtml] = useState<string | null>(null);
+  const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  useEffect(() => {
+    const el = box.current; if (!el || still) return;
+    const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting), { rootMargin: '80px' });
+    io.observe(el); return () => io.disconnect();
+  }, [still]);
+  useEffect(() => {
+    if (!seen || html !== null) return;
+    const q = g.kind === 'a' ? sb().from('artifacts').select('content').eq('id', g.id) : sb().from('published').select('content').eq('id', g.id);
+    q.maybeSingle().then(({ data }) => setHtml((data as { content?: string } | null)?.content ?? ''));
+  }, [seen, html, g.kind, g.id]);
   return (
-    <Link href={`/play/${g.kind}/${g.id}`} className={`cabinet ${g.playing_now ? 'hot' : ''}`}>
-      <span className="cab-marquee">
-        <span className="cab-badge">{g.kind === 'p' ? 'Launched' : 'In the shipyard'}</span>
-        {g.multiplayer && <span className="cab-badge mp">Multiplayer</span>}
-      </span>
-      <span className="cab-title">{nice(g.title)}</span>
-      <span className="cab-by"><Avatar p={maker} size={18} /> {maker.name.split(' ')[0]}{g.kind === 'a' && g.edits > 1 ? ` · v${g.edits}` : ''} · {ago(g.updated_at)}</span>
-      <span className="cab-screen">
-        {g.playing_now > 0
-          ? <span className="cab-live"><i /> {g.playing_now} playing now</span>
-          : best ? <span className="cab-hi">HI {best}{champ ? ` · ${champ.name.split(' ')[0]}` : ''}</span>
-          : <span className="cab-hi dim">{g.runs ? `${g.runs} runs` : 'No runs yet'}</span>}
-      </span>
-      <span className="cab-play">▶ PLAY</span>
-    </Link>
+    <div className="booth-screen" ref={box} aria-hidden>
+      {seen && html ? (
+        <iframe title="" tabIndex={-1} sandbox="allow-scripts" srcDoc={withSdk(html)} loading="lazy" />
+      ) : (
+        <span className="booth-idle">{nice(g.title).slice(0, 1)}</span>
+      )}
+      <span className="booth-glass" />
+    </div>
   );
 }
 
-/** The Arcade band on the front page: what your crews are building, ready to play. */
-export default function Arcade({ games, compact = false }: { games: ArcadeGame[] | null; compact?: boolean }) {
+function Booth({ g, who }: { g: ArcadeGame; who: ReturnType<typeof usePeople> }) {
+  const maker = who(g.builder_id);
+  const champ = g.best_user ? who(g.best_user) : null;
+  const best = fmt(g.best, g.lower_is_better);
+  const href = `/play/${g.kind}/${g.id}`;
+  return (
+    <div className={`booth ${g.playing_now ? 'busy' : ''}`} style={{ ['--awn' as string]: awning(g.id) }}>
+      <span className="booth-awning" aria-hidden />
+      <span className="booth-sign">{nice(g.title)}</span>
+      <MiniScreen g={g} />
+      <span className="booth-chalk">
+        {g.playing_now ? <><i className="booth-dot" /> {g.playing_now} playing now</>
+          : best ? <>HI {best}{champ ? ` · ${champ.name.split(' ')[0]}` : ''}</>
+          : 'Be the first on the board'}
+      </span>
+      <span className="booth-by" title={`${maker.name} · ${g.kind === 'p' ? 'launched' : 'still being built'} · ${ago(g.updated_at)}`}><Avatar p={maker} size={18} /> {maker.name.split(' ')[0]} · {g.kind === 'p' ? 'launched' : g.edits > 1 ? `v${g.edits}` : 'new'} · {ago(g.updated_at)}{g.multiplayer ? ' · 👥' : ''}</span>
+      <Link href={href} className="booth-ticket">▶ Play</Link>
+    </div>
+  );
+}
+
+/** The pier: a row of booths. Shows six; the rest are a click away. */
+export default function Arcade({ games }: { games: ArcadeGame[] | null }) {
   const who = usePeople((games ?? []).flatMap((g) => [g.builder_id, g.best_user]));
-  if (!games) return <section className="band arcade"><p className="mute">Warming up the arcade…</p></section>;
-  if (!games.length) return null;
+  const [all, setAll] = useState(false);
+  if (!games || !games.length) return null;
   const now = games.reduce((n, g) => n + g.playing_now, 0);
+  const shown = all ? games : games.slice(0, 6);
   return (
     <section className="band arcade" id="arcade">
-      <div className="arcade-head">
-        <h2 className="band-h" data-flag="vessels">The Arcade</h2>
-        <span className="lbl">{now ? <><span className="live" /> {now} playing now · </> : null}{games.length} games from your crews</span>
+      <div className="band-row">
+        <h2 className="band-h" data-flag="vessels">The boardwalk arcade</h2>
+        <span className="lbl">{now ? <><span className="live" /> {now} playing now · </> : null}Games your crews made. Play one, then tell the captain what to fix.</span>
       </div>
-      <div className="cabinets">
-        {(compact ? games.slice(0, 8) : games).map((g) => <Cabinet key={`${g.kind}${g.id}`} g={g} who={who} />)}
+      <div className="pier">
+        <div className="booths">
+          {shown.map((g) => <Booth key={`${g.kind}${g.id}`} g={g} who={who} />)}
+        </div>
+        <span className="pier-posts" aria-hidden />
       </div>
+      {games.length > 6 && <button className="btn sm" style={{ alignSelf: 'center' }} onClick={() => setAll(!all)}>{all ? 'Fewer games' : `All ${games.length} games`}</button>}
     </section>
   );
 }
