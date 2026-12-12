@@ -8,15 +8,20 @@ Written 2026-12-11, at commit `9bc515b` and after. The repo is the source of tru
 ## 1. What Tugboat is (in one breath)
 
 **A game-first multiplayer site where friends build games with Claude, play them while they're being built, and
-launch them.** A builder works in the Claude app as usual; a little Mac menu-bar app ("the tug") streams their
-prompts and Claude's answers into Tugboat, where their crew watches live, plays the half-built game ("sea trials"),
-sends fixes back to the captain as ready-made prompts, and gets credited when it launches.
+launch them.** A builder works in Claude as usual, with **the Tugboat connector** added (since 2026-12-12; it replaced
+the Mac menu-bar "tug"). Claude publishes each playable version to the builder's Voyage in batches, where their crew
+plays the half-built game ("sea trials"), leaves fixes, and gets credited when Claude uses them and when it launches.
 
 The core loop, which every new feature should strengthen and never break:
 **watch it being built → play it half-finished → tell the captain what to fix → see your name in the credits → fork it.**
 
-The hardest idea for newcomers is **the tug**: attaching it connects your Claude to Tugboat (ON AIR); detaching
-makes it just you and Claude again. The onboarding on the Build page exists to teach exactly that.
+**The connector** (`supabase/functions/mcp`, a stateless MCP server): a builder gets a connector link on the Build page
+(`…/functions/v1/mcp/<tug_ key>`), adds it in Claude under Settings → Connectors → Add custom connector, and Claude
+gets five tools: `tugboat_voyages`, `tugboat_open` (also how forks get picked up), `tugboat_publish` (files + a note
+for the crew + `fixes_used` ids to credit), `tugboat_crew_fixes`, `tugboat_launch`. Its `initialize` instructions teach
+Claude the game SDK. Connector legs are sessions with `live = false` (updates come in batches, not streams); a
+builder's publishes within 6 hours share a leg. Decided with Evan: **the connector is the only way in**. The Mac
+helper, the `ingest` function, ON AIR and the tug onboarding are retired (code still in the repo; remove gradually).
 
 ## 2. Who you're working with
 
@@ -39,8 +44,8 @@ makes it just you and Claude again. The onboarding on the Build page exists to t
 | Auth providers | https://supabase.com/dashboard/project/fvgyrguqeclcaqfkfjkx/auth/providers |
 | Edge Functions | https://supabase.com/dashboard/project/fvgyrguqeclcaqfkfjkx/functions |
 | Google sign-in setup | https://console.cloud.google.com/auth/audience (currently **Testing**, friends added as test users) |
-| Mac helper | `helper/` (Swift). CI (`.github/workflows/helper.yml`) builds it; build number = run number; it self-updates when off deck. Installed at `~/Applications/Tugboat Helper.app` |
-| Evan's Tugboat folder | `~/Tugboat` on his Mac: text files saved there appear in his feed |
+| Claude connector | Edge function `mcp`; deployed by pasting `supabase/dashboard/mcp.ts` (Verify JWT **off**) |
+| Mac helper (retired) | `helper/` (Swift). Was installed at `~/Applications/Tugboat Helper.app` |
 
 ## 4. Stack and layout
 
@@ -144,6 +149,16 @@ interest, no Stripe), GitHub/X on profiles with a README card and repo badges, t
 reactions and comments, Tonight on the Boardwalk, the ship's bell, credits in the Crow's Nest, welcome-back note,
 guests, tug onboarding (diagram, self-ticking checklist with a Mac menu-bar mock-up, ON AIR pill), profile photos,
 renaming Voyages. Evan is **about to invite his first friend**.
+
+## 10b. Dec 12, 2026: the pivot
+
+Evan decided builders are people who already pay for Claude, so Tugboat stops reading the Claude window and becomes
+a **connector** (see section 1): builders keep typing in Claude; games arrive on Tugboat in batches. Forks, credits,
+sea trials and launches all stay. Lost on purpose: live typing, the full prompt log, ON AIR. His plan for the toolkit:
+**build a flagship game himself inside Tugboat**, and pull out the reusable pieces (saves, ratings, live data) as his
+game needs them, rather than designing generic blocks up front. Still to do for the pivot: remove the remaining tug
+words and screens (Voyage room's go-live/helm/docked bits, TugIntro, PickItUp, the helper download), maybe OAuth
+sign-in for the connector instead of a key in the link.
 
 ## 11. What's next (Evan's direction)
 

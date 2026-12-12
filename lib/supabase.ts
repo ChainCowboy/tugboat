@@ -13,3 +13,6 @@ export function sb(): SupabaseClient {
 }
 
 export const INGEST_URL = SUPABASE_URL ? `${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/ingest` : '';
+
+/** The Claude connector. A builder's connector link is this plus '/' and their Tugboat key. */
+export const MCP_URL = SUPABASE_URL ? `${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/mcp` : '';

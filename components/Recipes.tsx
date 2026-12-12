@@ -9,7 +9,8 @@ const TUGBOAT_API =
   'Multiplayer with Tugboat rooms: const room = Tugboat.room(); room.on("players", list => …) gives [{ id, name, color, host }] on join and leave; room.me is you; ' +
   'room.isHost() is true on exactly one player, who runs the shared logic (rounds, timers, scoring) and sends results with room.send(type, data); others receive room.on(type, (data, from) => …); ' +
   'room.setState(obj) shares your own position or move up to 20 times a second, received with room.on("state", (state, from) => …); keep messages under 8 KB. ' +
-  'Each player appears in their own color with their name. It must still work alone, with simple bots if it needs opponents. One self-contained HTML file, no external libraries.';
+  'Each player appears in their own color with their name. It must still work alone, with simple bots if it needs opponents. One self-contained HTML file, no external libraries. ' +
+  'Publish each playable version to Tugboat with the Tugboat connector.';
 
 export type Recipe = { id: string; name: string; tag: string; players: string; blurb: string; prompt: string };
 
@@ -49,13 +50,13 @@ export function StarterGames({ title = 'Start with a game', note }: { title?: st
   const { toast } = useUI();
   const [copied, setCopied] = useState<string | null>(null);
   const copy = async (r: Recipe) => {
-    try { await navigator.clipboard.writeText(recipePrompt(r)); setCopied(r.id); toast(`Copied the ${r.name} prompt. Attach your tug and paste it into Claude.`); }
+    try { await navigator.clipboard.writeText(recipePrompt(r)); setCopied(r.id); toast(`Copied the ${r.name} prompt. Paste it into Claude, with the Tugboat connector on.`); }
     catch { toast('Couldn’t copy'); }
   };
   return (
     <section className="band recipes">
       <h2 className="band-h" data-flag="vessels">{title}</h2>
-      <p className="mute" style={{ margin: '0 0 12px' }}>{note ?? 'Each one is a single prompt that builds a multiplayer game, ready for sea trials. Copy it, attach your tug, paste it into Claude, and press ▶ Play when it lands.'}</p>
+      <p className="mute" style={{ margin: '0 0 12px' }}>{note ?? 'Each one is a single prompt that builds a multiplayer game, ready for sea trials. Copy it, paste it into Claude (with the Tugboat connector on), and press ▶ Play when it lands.'}</p>
       <div className="recipe-grid">
         {RECIPES.map((r) => (
           <div key={r.id} className={`recipe r-${r.id}`}>

@@ -28,6 +28,17 @@ export const TAGS: Record<Tag, { label: string; icon: string }> = {
 
 export const LOG: LogEntry[] = [
   {
+    id: '2026-12-12-claude-connector', date: '2026-12-12', tag: 'build', big: true,
+    title: 'Build in Claude, launch on Tugboat: no Mac app needed',
+    blurb: 'Tugboat is now a connector you add to Claude. Build your game in Claude as usual, on any computer, and ask Claude to put it on Tugboat: each version lands in your Voyage, ready for your crew to play.',
+    bullets: [
+      'Ask Claude what your crew wants fixed. When Claude uses a fix, that crewmate gets the credit',
+      'Fork a game here, then tell Claude to open your fork and keep building',
+      'Tell Claude when it’s ready, and it asks two crewmates who played it to sign off on the launch',
+    ],
+    try: { label: 'Connect Claude', href: '/build' },
+  },
+  {
     id: '2026-12-11-guests', date: '2026-12-11', tag: 'crew', big: true,
     title: 'Come aboard, no sign-up needed',
     blurb: 'Anyone can now look around, watch builds and play every game without an account. Sign in only when you want to build, join a crew or chat.',

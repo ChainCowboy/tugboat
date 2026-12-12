@@ -7,7 +7,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { sb, configured } from '@/lib/supabase';
 import CrowsNest, { NudgeInbox } from './CrowsNest';
 import ShipsBell from './ShipsBell';
-import { OnAir } from './TugIntro';
 import { isMuted, onMute, setMuted } from './sound';
 import { Avatar, useKeys, useMe, useUI, guestBlocked, signInHref } from './ui';
 
@@ -125,7 +124,6 @@ export default function Shell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="me">
-          {!me?.guest && <OnAir />}
           <Link className="nestbtn chand" href="/shop" title="The Chandlery: the harbor store">⚓ Chandlery</Link>
           {me?.guest && <a className="btn pri sm guest-signin" href={signInHref()} title="Looking around is free. Sign in to build, join crews and chat.">Sign in</a>}
           {me && !me.guest && <button className="nestbtn" onClick={() => setNest(true)} title="Crow’s Nest: the lookout (K)">🔭 Crow’s Nest <kbd>K</kbd></button>}
